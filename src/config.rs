@@ -218,7 +218,7 @@ pub fn slugify(name: &str) -> String {
 // ── Local backup ──────────────────────────────────────────────────────────────
 
 fn ts_filename() -> String {
-    jiff::Zoned::now().strftime("%Y-%m-%d_%H%M%S").to_string()
+    jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S").to_string()
 }
 
 pub fn backup_local(cfg: &Config, slug: &str, json: &str) {

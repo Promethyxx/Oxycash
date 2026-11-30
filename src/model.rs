@@ -391,7 +391,7 @@ pub fn apply_recurring(data: &mut AppData) {
 
 // --- Current month detection
 pub fn detect_budget_month() -> &'static str {
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     let mi = if now.day() < 25 {
         (now.month() as i32 - 2).rem_euclid(12) as usize
     } else {
@@ -420,7 +420,7 @@ pub fn fmt_sign(n: f64) -> String {
 }
 
 pub fn today() -> String {
-    jiff::Zoned::now().strftime("%Y-%m-%d").to_string()
+    jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string()
 }
 
 // --- Partial export / import (debts, savings)
