@@ -31,7 +31,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     // Backup on window close
     {
         let state_ref = state.clone();
+        let ww = window.as_weak();
         window.window().on_close_requested(move || {
+            #[cfg(not(target_os = "android"))]
+            if let Some(w) = ww.upgrade() { crate::window_state::save(w.window()); }
             crate::sync::flush();
             let st = state_ref.lock().unwrap();
             st.storage.backup_on_exit();

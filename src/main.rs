@@ -14,6 +14,8 @@ mod callbacks_data;
 mod callbacks_settings;
 mod callbacks_misc;
 mod theme;
+#[cfg(not(target_os = "android"))]
+mod window_state;
 mod i18n;
 
 use std::sync::{Arc, Mutex};
@@ -71,6 +73,9 @@ fn run() {
     callbacks_misc::register(&window, &state);
 
     sync::refresh(&window, &state, None);
+
+    #[cfg(not(target_os = "android"))]
+    window_state::restore(&window);
 
     window.run().unwrap();
 }
