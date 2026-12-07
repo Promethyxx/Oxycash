@@ -10,20 +10,62 @@ use crate::webdav::{
     dav_backup_upload, dav_connect, dav_read_marker, dav_rename, dav_save,
     dav_test_http, dav_write_marker, log_dav, make_client, now_ts, ConnectResult,
 };
+use crate::sync;
 use crate::model::{AppData, apply_recurring};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SyncStatus { Dav, DavError, Local }
 
 pub struct Storage {
-    pub cfg:    Config,
-    pub data:   AppData,
-    pub dav_ok: bool,
+    pub cfg:      Config,
+    pub data:     AppData,
+    pub dav_ok:   bool,
+    pub syncing:  bool,
+    pub load_seq: u64,
+}
+
+pub enum Remote {
+    Loaded(AppData),
+    Pushed,
+    Failed,
+}
+
+pub fn fetch_remote(client: &reqwest::blocking::Client, cfg: &Config, slug: &str, local_json: &str) -> Remote {
+    let mut sources = Vec::new();
+    if cfg.has_dav()  { sources.push(cfg.dav_profile(slug)); }
+    if cfg.has_dav2() { sources.push(cfg.dav2_profile(slug)); }
+
+    // Try most-recent source first
+    if sources.len() == 2 && dav_read_marker(client, &sources[1]) > dav_read_marker(client, &sources[0]) {
+        sources.swap(0, 1);
+    }
+
+    for dp in sources {
+        match dav_connect(client, &dp, local_json, cfg) {
+            ConnectResult::Loaded(app) => return Remote::Loaded(app),
+            ConnectResult::Pushed      => return Remote::Pushed,
+            ConnectResult::Failed(e)   => log_dav(cfg, &format!("load: dav_connect failed: {}", e)),
+        }
+    }
+    Remote::Failed
+}
+
+pub fn upload(client: &reqwest::blocking::Client, cfg: &Config, slug: &str, json: &str, ts: u64) {
+    let mut targets = Vec::new();
+    if cfg.has_dav()  { targets.push(cfg.dav_profile(slug)); }
+    if cfg.has_dav2() { targets.push(cfg.dav2_profile(slug)); }
+
+    for dp in targets {
+        if dav_save(client, &dp, json, cfg) {
+            dav_write_marker(client, &dp, ts);
+            if cfg.backup_webdav { dav_backup_upload(client, &dp, json, cfg); }
+        }
+    }
 }
 
 impl Storage {
     pub fn new() -> Self {
-        Self { cfg: load_config(), data: AppData::default(), dav_ok: false }
+        Self { cfg: load_config(), data: AppData::default(), dav_ok: false, syncing: false, load_seq: 0 }
     }
 
     // ── Profile accessors ─────────────────────────────────────────────────────
@@ -111,6 +153,7 @@ impl Storage {
         }
 
         // DAV rename (data file + marker file)
+        sync::flush();
         if self.cfg.has_dav() {
             let old_dp = self.cfg.dav_profile(old_slug);
             dav_rename(&old_dp, &new_slug, &self.cfg);
@@ -177,70 +220,18 @@ impl Storage {
 
     // ── Load ──────────────────────────────────────────────────────────────────
 
-    pub fn load(&mut self) -> SyncStatus {
+    /// Load the local copy. The server version is fetched afterwards by `sync::refresh`.
+    pub fn load(&mut self) {
         let slug = self.cfg.active.clone();
-        let dav1 = self.cfg.has_dav();
-        let dav2 = self.cfg.has_dav2();
+        self.load_seq += 1;
+        self.syncing = self.cfg.has_dav() || self.cfg.has_dav2();
+        self.dav_ok  = false;
 
-        if dav1 || dav2 {
-            let dp1 = self.cfg.dav_profile(&slug);
-            let dp2 = self.cfg.dav2_profile(&slug);
-            let ts1 = if dav1 { dav_read_marker(&dp1) } else { 0 };
-            let ts2 = if dav2 { dav_read_marker(&dp2) } else { 0 };
-
-            let lf         = local_data_file(&self.cfg, &slug);
-            let local_json = std::fs::read_to_string(&lf)
-                .unwrap_or_else(|_| AppData::new_empty().to_json());
-
-            // Try most-recent source first
-            let sources: Vec<bool> = if ts2 > ts1 && dav2 { vec![false, true] }
-                                     else if dav1          { vec![true, false] }
-                                     else                  { vec![false] };
-
-            for use_dav1 in sources {
-                if use_dav1 && !dav1 { continue; }
-                if !use_dav1 && !dav2 { continue; }
-                let dp = if use_dav1 { self.cfg.dav_profile(&slug) } else { self.cfg.dav2_profile(&slug) };
-
-                match dav_connect(&dp, &local_json, &self.cfg) {
-                    ConnectResult::Loaded(mut app) => {
-                        apply_recurring(&mut app);
-                        let dir = base_dir(&self.cfg);
-                        if let Err(e) = std::fs::create_dir_all(&dir) {
-                            log_dav(&self.cfg, &format!("load: create_dir failed: {}", e));
-                        }
-                        if let Err(e) = std::fs::write(&lf, app.to_json()) {
-                            log_dav(&self.cfg, &format!("load: write mirror failed: {}", e));
-                        }
-                        self.data   = app;
-                        self.dav_ok = true;
-                        return SyncStatus::Dav;
-                    }
-                    ConnectResult::Pushed => {
-                        match std::fs::read_to_string(&lf) {
-                            Ok(text) => match AppData::from_json(&text) {
-                                Ok(mut app) => { apply_recurring(&mut app); self.data = app; }
-                                Err(e) => log_dav(&self.cfg, &format!("load/pushed: parse failed: {}", e)),
-                            },
-                            Err(e) => log_dav(&self.cfg, &format!("load/pushed: read failed: {}", e)),
-                        }
-                        self.dav_ok = true;
-                        return SyncStatus::Dav;
-                    }
-                    ConnectResult::Failed(e) => {
-                        log_dav(&self.cfg, &format!("load: dav_connect failed: {}", e));
-                        continue;
-                    }
-                }
-            }
-        }
-
-        self.dav_ok = false;
         let lf = local_data_file(&self.cfg, &slug);
         if lf.exists() {
             match std::fs::read_to_string(&lf) {
                 Ok(text) => match AppData::from_json(&text) {
-                    Ok(mut app) => { apply_recurring(&mut app); self.data = app; return SyncStatus::Local; }
+                    Ok(mut app) => { apply_recurring(&mut app); self.data = app; return; }
                     Err(e) => log_dav(&self.cfg, &format!("load: parse local failed: {}", e)),
                 },
                 Err(e) => log_dav(&self.cfg, &format!("load: read local failed: {}", e)),
@@ -257,7 +248,24 @@ impl Storage {
         if let Err(e) = std::fs::write(local_data_file(&self.cfg, &slug), self.data.to_json()) {
             log_dav(&self.cfg, &format!("load: write initial failed: {}", e));
         }
-        SyncStatus::Local
+    }
+
+    pub fn local_json(&self) -> String {
+        std::fs::read_to_string(local_data_file(&self.cfg, &self.cfg.active))
+            .unwrap_or_else(|_| self.data.to_json())
+    }
+
+    pub fn apply_remote(&mut self, remote: Remote) -> bool {
+        self.syncing = false;
+        self.dav_ok  = !matches!(remote, Remote::Failed);
+        if let Remote::Loaded(mut app) = remote {
+            apply_recurring(&mut app);
+            if let Err(e) = std::fs::write(local_data_file(&self.cfg, &self.cfg.active), app.to_json()) {
+                log_dav(&self.cfg, &format!("load: write mirror failed: {}", e));
+            }
+            self.data = app;
+        }
+        self.dav_ok
     }
 
     // ── Save ──────────────────────────────────────────────────────────────────
@@ -274,36 +282,8 @@ impl Storage {
             log_dav(&self.cfg, &format!("save: write local failed: {}", e));
         }
 
-        let dav1          = self.cfg.has_dav();
-        let dav2          = self.cfg.has_dav2();
-        let backup_webdav = self.cfg.backup_webdav;
-
-        if dav1 || dav2 {
-            let ts    = now_ts();
-            let dp1   = self.cfg.dav_profile(&slug);
-            let dp2   = self.cfg.dav2_profile(&slug);
-            let json2 = json.clone();
-            let cfg2  = self.cfg.clone();
-
-            std::thread::spawn(move || {
-                if dav1 {
-                    if let Ok(data) = AppData::from_json(&json2) {
-                        if dav_save(&dp1, &data, &cfg2) {
-                            dav_write_marker(&dp1, ts);
-                            if backup_webdav { dav_backup_upload(&dp1, &json2, &cfg2); }
-                        }
-                    }
-                }
-                if dav2 {
-                    if let Ok(data) = AppData::from_json(&json2) {
-                        if dav_save(&dp2, &data, &cfg2) {
-                            dav_write_marker(&dp2, ts);
-                            if backup_webdav { dav_backup_upload(&dp2, &json2, &cfg2); }
-                        }
-                    }
-                }
-            });
-
+        if self.cfg.has_dav() || self.cfg.has_dav2() {
+            sync::queue_save(self.cfg.clone(), slug, json, now_ts());
             self.dav_ok = true;
             return SyncStatus::Dav;
         }
@@ -319,6 +299,7 @@ impl Storage {
     pub fn backup_on_exit(&self) {
         let active_slug = self.cfg.active.clone();
         let active_json = self.data.to_json();
+        let client      = make_client().ok();
 
         for prof in &self.cfg.profiles {
             let slug = &prof.slug;
@@ -342,11 +323,13 @@ impl Storage {
 
             // DAV backup
             if self.cfg.backup_webdav {
-                if self.cfg.has_dav() {
-                    dav_backup_upload(&self.cfg.dav_profile(slug), &json, &self.cfg);
-                }
-                if self.cfg.has_dav2() {
-                    dav_backup_upload(&self.cfg.dav2_profile(slug), &json, &self.cfg);
+                if let Some(c) = &client {
+                    if self.cfg.has_dav() {
+                        dav_backup_upload(c, &self.cfg.dav_profile(slug), &json, &self.cfg);
+                    }
+                    if self.cfg.has_dav2() {
+                        dav_backup_upload(c, &self.cfg.dav2_profile(slug), &json, &self.cfg);
+                    }
                 }
             }
         }

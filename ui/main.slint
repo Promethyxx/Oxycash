@@ -53,17 +53,20 @@ component SyncBadge inherits Rectangle {
 
     height: 22px;
     border-radius: 8px;
-    background: status == "dav"     ? #7BC47F22
+    background: status == "syncing" ? #85CDCA22
+              : status == "dav"     ? #7BC47F22
               : status == "dav_err" ? #E0555522
               : #F2D38822;
 
     Text {
-        text: status == "dav"     ? "WebDAV"
+        text: status == "syncing" ? "Sync…"
+            : status == "dav"     ? "WebDAV"
             : status == "dav_err" ? "Offline"
             : "Local";
         font-size: 12px + Palette.font-offset;
         font-weight: 600;
-        color: status == "dav"     ? Palette.green
+        color: status == "syncing" ? Palette.teal
+             : status == "dav"     ? Palette.green
              : status == "dav_err" ? Palette.danger
              : Palette.amber;
         vertical-alignment: center;
@@ -102,6 +105,7 @@ export component AppWindow inherits Window {
     in property <string>    app-version:     "";
     in property <string>    profile-name:    "Default";
     in property <string>    sync-status:     "local";
+    in property <bool>      syncing:         false;
     in property <string>    currency:        "CHF";
     in property <bool>      is-dark:         true;
     in property <length>   status-bar-height: 0px;
@@ -548,6 +552,8 @@ export component AppWindow inherits Window {
                 show-charts <=> root.show-charts;
                 set-tab-visible(n, v) => { root.set-tab-visible(n, v); }
             }
+
+            if syncing : TouchArea { }
         }
     }
 

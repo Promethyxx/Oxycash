@@ -5,11 +5,10 @@ use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
 use crate::{AppWindow, Palette};
-use crate::compute::sync_frais_from_months;
 use crate::config::save_config;
 use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings, push_settings};
 use crate::state::AppState;
-use crate::storage::SyncStatus;
+use crate::sync;
 use crate::ui_helpers::{apply_theme, show_toast, status_str};
 use crate::webdav::{dav_test_http, make_client};
 use crate::push::push_i18n;
@@ -30,22 +29,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let pass: String = w.get_settings_dav_pass().into();
             st.storage.save_dav_config(&url, &user, &pass);
             w.set_settings_dav_status("Connexion en cours…".into());
-            let status = st.storage.load();
-            if status == SyncStatus::Dav {
-                w.set_settings_dav_status("Connecté ✓".into());
-                w.set_sync_status(status_str(SyncStatus::Dav).into());
-                sync_frais_from_months(&mut st);
-                push_month(&w, &st);
-                push_charts(&w, &st);
-                push_debts(&w, &st);
-                push_savings(&w, &st);
-                push_expenses(&w, &st);
-                show_toast(&w, "WebDAV connecté ✓");
-            } else {
-                w.set_settings_dav_status("Connexion échouée — vérifier URL/credentials".into());
-                w.set_sync_status(status_str(st.storage.status()).into());
-                show_toast(&w, "Connexion échouée");
-            }
+            st.storage.load();
+            drop(st);
+            sync::refresh(&w, &state_ref, Some(Box::new(|w, ok| {
+                if ok {
+                    w.set_settings_dav_status("Connecté ✓".into());
+                    show_toast(w, "WebDAV connecté ✓");
+                } else {
+                    w.set_settings_dav_status("Connexion échouée — vérifier URL/credentials".into());
+                    show_toast(w, "Connexion échouée");
+                }
+            })));
         });
     }
 
@@ -147,22 +141,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let enabled: bool   = w.get_settings_dav2_enabled();
             st.storage.save_dav2_config(&url, &user, &pass, enabled);
             w.set_settings_dav2_status("Connexion en cours…".into());
-            let status = st.storage.load();
-            if status == SyncStatus::Dav {
-                w.set_settings_dav2_status("Connecté ✓".into());
-                w.set_sync_status(status_str(SyncStatus::Dav).into());
-                sync_frais_from_months(&mut st);
-                push_month(&w, &st);
-                push_charts(&w, &st);
-                push_debts(&w, &st);
-                push_savings(&w, &st);
-                push_expenses(&w, &st);
-                show_toast(&w, "WebDAV2 connecté ✓");
-            } else {
-                w.set_settings_dav2_status("Connexion échouée — vérifier URL/credentials".into());
-                w.set_sync_status(status_str(st.storage.status()).into());
-                show_toast(&w, "WebDAV2 connexion échouée");
-            }
+            st.storage.load();
+            drop(st);
+            sync::refresh(&w, &state_ref, Some(Box::new(|w, ok| {
+                if ok {
+                    w.set_settings_dav2_status("Connecté ✓".into());
+                    show_toast(w, "WebDAV2 connecté ✓");
+                } else {
+                    w.set_settings_dav2_status("Connexion échouée — vérifier URL/credentials".into());
+                    show_toast(w, "WebDAV2 connexion échouée");
+                }
+            })));
         });
     }
 
@@ -325,13 +314,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if i < st.storage.cfg.profiles.len() {
                 let slug = st.storage.cfg.profiles[i].slug.clone();
                 st.storage.switch_profile(&slug);
-                push_month(&w, &st);
-                push_charts(&w, &st);
-                push_debts(&w, &st);
-                push_savings(&w, &st);
-                push_expenses(&w, &st);
-                push_settings(&w, &st);
-                w.set_sync_status(status_str(st.storage.status()).into());
+                drop(st);
+                sync::refresh(&w, &state_ref, None);
             }
         });
     }
@@ -347,9 +331,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 let slug = st.storage.cfg.profiles[i].slug.clone();
                 st.storage.delete_profile(&slug);
                 st.storage.load();
-                push_month(&w, &st);
-                push_settings(&w, &st);
-                w.set_sync_status(status_str(st.storage.status()).into());
+                drop(st);
+                sync::refresh(&w, &state_ref, None);
                 show_toast(&w, "Profile deleted");
             }
         });
@@ -366,9 +349,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if n.is_empty() { return; }
             let slug = st.storage.add_profile(n);
             st.storage.switch_profile(&slug);
-            push_month(&w, &st);
-            push_settings(&w, &st);
-            w.set_sync_status(status_str(st.storage.status()).into());
+            drop(st);
+            sync::refresh(&w, &state_ref, None);
             show_toast(&w, &format!("Profile '{}' created", n));
         });
     }

@@ -32,6 +32,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         window.window().on_close_requested(move || {
+            crate::sync::flush();
             let st = state_ref.lock().unwrap();
             st.storage.backup_on_exit();
             slint::CloseRequestResponse::HideWindow

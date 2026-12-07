@@ -2,7 +2,6 @@
 // AppState: shared application state wrapped in Arc<Mutex<AppState>>.
 use crate::model::{Line, Month};
 use crate::storage::Storage;
-use crate::storage::SyncStatus;
 use crate::webdav::log_dav;
 
 // Static empty vec returned when a month key is missing — avoids panic.
@@ -19,10 +18,7 @@ pub struct AppState {
 impl AppState {
     pub fn new() -> Self {
         let mut storage = Storage::new();
-        let status = storage.load();
-        if status == SyncStatus::Dav {
-            storage.dav_ok = true;
-        }
+        storage.load();
         let current_month = crate::model::detect_budget_month().to_string();
         Self {
             storage,

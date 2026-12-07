@@ -4,6 +4,7 @@ mod model;
 mod config;
 mod webdav;
 mod storage;
+mod sync;
 mod state;
 mod compute;
 mod ui_helpers;
@@ -68,6 +69,8 @@ fn run() {
     callbacks_data::register(&window, &state);
     callbacks_settings::register(&window, &state);
     callbacks_misc::register(&window, &state);
+
+    sync::refresh(&window, &state, None);
 
     window.run().unwrap();
 }

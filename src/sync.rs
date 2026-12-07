@@ -1,0 +1,138 @@
+// oxycash-rs - sync.rs
+// Single background thread for WebDAV traffic, so the UI never waits on the server.
+use std::collections::VecDeque;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use slint::ComponentHandle;
+
+use crate::AppWindow;
+use crate::compute::sync_frais_from_months;
+use crate::config::Config;
+use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings, push_settings, push_viability};
+use crate::state::AppState;
+use crate::storage::{fetch_remote, upload, Remote};
+use crate::ui_helpers::status_str;
+use crate::webdav::{log_dav, make_client};
+
+type Done = Box<dyn FnOnce(&AppWindow, bool) + Send>;
+
+enum Job {
+    Save  { cfg: Config, slug: String, json: String, ts: u64 },
+    Load  { cfg: Config, slug: String, local_json: String, done: Box<dyn FnOnce(Remote) + Send> },
+    Flush (Sender<()>),
+}
+
+fn queue() -> &'static Sender<Job> {
+    static QUEUE: OnceLock<Sender<Job>> = OnceLock::new();
+    QUEUE.get_or_init(|| {
+        let (tx, rx) = channel();
+        std::thread::spawn(move || worker(rx));
+        tx
+    })
+}
+
+fn enqueue(pending: &mut VecDeque<Job>, job: Job) {
+    if let Job::Save { slug: new, .. } = &job {
+        pending.retain(|j| !matches!(j, Job::Save { slug, .. } if slug == new));
+    }
+    pending.push_back(job);
+}
+
+fn worker(rx: Receiver<Job>) {
+    let mut client = None;
+    let mut pending = VecDeque::new();
+    loop {
+        if pending.is_empty() {
+            match rx.recv() {
+                Ok(job) => enqueue(&mut pending, job),
+                Err(_)  => return,
+            }
+        }
+        while let Ok(job) = rx.try_recv() { enqueue(&mut pending, job); }
+        let Some(job) = pending.pop_front() else { continue };
+
+        if let Job::Flush(ack) = job {
+            let _ = ack.send(());
+            continue;
+        }
+        if client.is_none() {
+            client = make_client().map_err(|e| {
+                if let Job::Save { cfg, .. } | Job::Load { cfg, .. } = &job { log_dav(cfg, &e); }
+            }).ok();
+        }
+        match job {
+            Job::Save { cfg, slug, json, ts } => {
+                if let Some(c) = &client { upload(c, &cfg, &slug, &json, ts); }
+            }
+            Job::Load { cfg, slug, local_json, done } => {
+                done(match &client {
+                    Some(c) => fetch_remote(c, &cfg, &slug, &local_json),
+                    None    => Remote::Failed,
+                });
+            }
+            Job::Flush(_) => {}
+        }
+    }
+}
+
+pub fn queue_save(cfg: Config, slug: String, json: String, ts: u64) {
+    let _ = queue().send(Job::Save { cfg, slug, json, ts });
+}
+
+/// Wait until every queued job is done.
+pub fn flush() {
+    let (tx, rx) = channel();
+    if queue().send(Job::Flush(tx)).is_ok() {
+        let _ = rx.recv_timeout(Duration::from_secs(10));
+    }
+}
+
+fn push_data(w: &AppWindow, st: &mut AppState) {
+    sync_frais_from_months(st);
+    push_month(w, st);
+    push_charts(w, st);
+    push_debts(w, st);
+    push_savings(w, st);
+    push_expenses(w, st);
+    push_viability(w, st);
+}
+
+fn push_status(w: &AppWindow, st: &AppState) {
+    w.set_syncing(st.storage.syncing);
+    w.set_sync_status(if st.storage.syncing { "syncing" } else { status_str(st.storage.status()) }.into());
+}
+
+/// Show the local copy right away, then replace it with the server version when it arrives.
+/// The content stays read-only in between.
+pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) {
+    let mut st = state.lock().unwrap();
+    push_data(w, &mut st);
+    push_settings(w, &st);
+    w.set_profile_name(st.storage.active_profile().name.clone().into());
+    push_status(w, &st);
+
+    if !st.storage.syncing { return; }
+
+    let seq  = st.storage.load_seq;
+    let weak = w.as_weak();
+    let state = state.clone();
+    let job = Job::Load {
+        cfg:        st.storage.cfg.clone(),
+        slug:       st.storage.cfg.active.clone(),
+        local_json: st.storage.local_json(),
+        done:       Box::new(move |remote| {
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(w) = weak.upgrade() else { return };
+                let mut st = state.lock().unwrap();
+                if st.storage.load_seq != seq { return; }
+                let ok = st.storage.apply_remote(remote);
+                push_data(&w, &mut st);
+                push_status(&w, &st);
+                if let Some(done) = done { done(&w, ok); }
+            });
+        }),
+    };
+    let _ = queue().send(job);
+}

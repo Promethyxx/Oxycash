@@ -148,23 +148,9 @@ pub enum ConnectResult {
     Failed(String),
 }
 
-pub fn dav_connect(dp: &DavProfile, local_json: &str, cfg: &Config) -> ConnectResult {
-    let client = match make_client() {
-        Ok(c)  => c,
-        Err(e) => return ConnectResult::Failed(format!("client: {}", e)),
-    };
-
-    let data_url   = match dav_full_url(dp)    { Some(u) => u, None => return ConnectResult::Failed("url/user/pass manquant".into()) };
-    let dir        = match dir_url(dp)          { Some(u) => u, None => return ConnectResult::Failed("url invalide".into()) };
-    let backup_dir = match backup_dir_url(dp)   { Some(u) => u, None => return ConnectResult::Failed("url invalide".into()) };
-    let auth       = auth_header(&dp.dav_user, &dp.dav_pass);
-
-    if let Err(e) = ensure_dir(&client, &dir, &auth, cfg) {
-        return ConnectResult::Failed(format!("étape 1 (oxycash_config/): {}", e));
-    }
-    if let Err(e) = ensure_dir(&client, &backup_dir, &auth, cfg) {
-        return ConnectResult::Failed(format!("étape 2 (backup/): {}", e));
-    }
+pub fn dav_connect(client: &reqwest::blocking::Client, dp: &DavProfile, local_json: &str, cfg: &Config) -> ConnectResult {
+    let data_url = match dav_full_url(dp) { Some(u) => u, None => return ConnectResult::Failed("url/user/pass manquant".into()) };
+    let auth     = auth_header(&dp.dav_user, &dp.dav_pass);
 
     log_dav(cfg, &format!("GET {}", data_url));
     let resp = match client.get(&data_url).header("Authorization", &auth).send() {
@@ -188,7 +174,7 @@ pub fn dav_connect(dp: &DavProfile, local_json: &str, cfg: &Config) -> ConnectRe
         }
         404 => {
             log_dav(cfg, "data file absent, first push");
-            match dav_put_raw(&client, &data_url, local_json, &auth, cfg) {
+            match dav_save(client, dp, local_json, cfg) {
                 true  => ConnectResult::Pushed,
                 false => ConnectResult::Failed("first push failed".into()),
             }
@@ -199,34 +185,38 @@ pub fn dav_connect(dp: &DavProfile, local_json: &str, cfg: &Config) -> ConnectRe
 
 // ── Save ──────────────────────────────────────────────────────────────────────
 
-pub fn dav_save(dp: &DavProfile, data: &AppData, cfg: &Config) -> bool {
-    let client = match make_client() {
-        Ok(c)  => c,
-        Err(e) => { log_dav(cfg, &format!("client err: {}", e)); return false; }
-    };
-    let data_url   = match dav_full_url(dp)    { Some(u) => u, None => return false };
-    let dir        = match dir_url(dp)          { Some(u) => u, None => return false };
-    let backup_dir = match backup_dir_url(dp)   { Some(u) => u, None => return false };
-    let auth       = auth_header(&dp.dav_user, &dp.dav_pass);
-
-    if let Err(e) = ensure_dir(&client, &dir, &auth, cfg) {
-        log_dav(cfg, &format!("ensure oxycash_config/ failed: {}", e)); return false;
+pub fn dav_save(client: &reqwest::blocking::Client, dp: &DavProfile, json: &str, cfg: &Config) -> bool {
+    match dav_full_url(dp) {
+        Some(url) => put_with_dirs(client, dp, &url, json, cfg),
+        None      => false,
     }
-    if let Err(e) = ensure_dir(&client, &backup_dir, &auth, cfg) {
-        log_dav(cfg, &format!("ensure backup/ failed: {}", e)); return false;
-    }
-    dav_put_raw(&client, &data_url, &data.to_json(), &auth, cfg)
 }
 
-fn dav_put_raw(client: &reqwest::blocking::Client, url: &str, body: &str, auth: &str, cfg: &Config) -> bool {
+/// PUT, creating the remote folders only when the server reports them missing.
+fn put_with_dirs(client: &reqwest::blocking::Client, dp: &DavProfile, url: &str, body: &str, cfg: &Config) -> bool {
+    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
+    match dav_put_raw(client, url, body, &auth, cfg) {
+        Some(404 | 409) => {}
+        status => return matches!(status, Some(200 | 201 | 204)),
+    }
+    for dir in [dir_url(dp), backup_dir_url(dp)].into_iter().flatten() {
+        if let Err(e) = ensure_dir(client, &dir, &auth, cfg) {
+            log_dav(cfg, &format!("ensure {} failed: {}", dir, e));
+            return false;
+        }
+    }
+    matches!(dav_put_raw(client, url, body, &auth, cfg), Some(200 | 201 | 204))
+}
+
+fn dav_put_raw(client: &reqwest::blocking::Client, url: &str, body: &str, auth: &str, cfg: &Config) -> Option<u16> {
     log_dav(cfg, &format!("PUT {}", url));
     match client.put(url)
         .header("Authorization", auth)
         .header("Content-Type", "application/json; charset=utf-8")
         .body(body.to_string()).send()
     {
-        Ok(r)  => { let s = r.status().as_u16(); log_dav(cfg, &format!("PUT status={}", s)); matches!(s, 200 | 201 | 204) }
-        Err(e) => { log_dav(cfg, &format!("PUT err: {}", e)); false }
+        Ok(r)  => { let s = r.status().as_u16(); log_dav(cfg, &format!("PUT status={}", s)); Some(s) }
+        Err(e) => { log_dav(cfg, &format!("PUT err: {}", e)); None }
     }
 }
 
@@ -248,18 +238,11 @@ pub fn dav_delete(dp: &DavProfile, url: &str, cfg: &Config) -> bool {
 
 // ── Backup upload ─────────────────────────────────────────────────────────────
 
-pub fn dav_backup_upload(dp: &DavProfile, json: &str, cfg: &Config) {
+pub fn dav_backup_upload(client: &reqwest::blocking::Client, dp: &DavProfile, json: &str, cfg: &Config) {
     let base = match dir_url(dp) { Some(u) => u, None => return };
     let ts   = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S").to_string();
     let url  = format!("{}backup/oxycash_{}_{}.json", base, dp.slug, ts);
-    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
-    if let Ok(client) = make_client() {
-        log_dav(cfg, &format!("BACKUP PUT {}", url));
-        let _ = client.put(&url)
-            .header("Authorization", &auth)
-            .header("Content-Type", "application/json; charset=utf-8")
-            .body(json.to_string()).send();
-    }
+    put_with_dirs(client, dp, &url, json, cfg);
 }
 
 // ── Sync marker ───────────────────────────────────────────────────────────────
@@ -270,9 +253,8 @@ pub fn now_ts() -> u64 {
         .unwrap_or_default().as_secs()
 }
 
-pub fn dav_read_marker(dp: &DavProfile) -> u64 {
+pub fn dav_read_marker(client: &reqwest::blocking::Client, dp: &DavProfile) -> u64 {
     let url    = match dav_marker_url(dp) { Some(u) => u, None => return 0 };
-    let client = match make_client()      { Ok(c) => c,  Err(_) => return 0 };
     let auth   = auth_header(&dp.dav_user, &dp.dav_pass);
     let resp   = match client.get(&url).header("Authorization", &auth).send() {
         Ok(r) if r.status().is_success() => r,
@@ -285,9 +267,8 @@ pub fn dav_read_marker(dp: &DavProfile) -> u64 {
         .unwrap_or(0)
 }
 
-pub fn dav_write_marker(dp: &DavProfile, ts: u64) -> bool {
+pub fn dav_write_marker(client: &reqwest::blocking::Client, dp: &DavProfile, ts: u64) -> bool {
     let url    = match dav_marker_url(dp) { Some(u) => u, None => return false };
-    let client = match make_client()      { Ok(c) => c,  Err(_) => return false };
     let auth   = auth_header(&dp.dav_user, &dp.dav_pass);
     let body   = format!("{{\"ts\":{},\"app\":\"Oxycash\",\"profile\":\"{}\"}}", ts, dp.slug);
     match client.put(&url)
