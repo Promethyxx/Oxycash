@@ -1,8 +1,23 @@
+## [1.0.0] - 2026-12-07
+
+### 🐛 Bug Fixes
+
+- Sync WebDAV in the background
+
+### 🎨 Styling
+
+- Match Oxycash header title
+
+### ⚙️ Miscellaneous Tasks
+
+- Build MSIX package for the Microsoft Store
+- Bump version to 1.0.0
 ## [0.10.5] - 2026-12-07
 
 ### 📚 Documentation
 
 - Update README roadmap
+- Update changelog
 
 ### ⚙️ Miscellaneous Tasks
 
