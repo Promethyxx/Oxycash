@@ -1,0 +1,23 @@
+# Privacy Policy – Oxycash
+
+Last updated: 2026-12-07
+
+The developer of Oxycash (Promethyxx) does not collect, receive, sell or share any personal data. Oxycash has no account, no analytics, no telemetry, no advertising and no server operated by the developer.
+
+Oxycash is a monthly budget app.
+
+## Data stored on your device
+
+Your budget entries, settings, local backups, a sync log and your WebDAV address and credentials are stored on your device. WebDAV passwords are stored unencrypted in the app's local configuration file.
+
+## Network connections
+
+Oxycash only connects to the network if you set up WebDAV. Your data and backups are then sent to the server **you** choose, using the credentials you entered. The developer has no access to that server. Its own privacy policy applies. Use an `https://` address so the connection is encrypted.
+
+## Deleting your data
+
+Remove the app's data folder (or uninstall the app on Android). Files synced to your WebDAV server must be deleted on that server.
+
+## Contact
+
+Questions: https://github.com/Promethyxx/Oxycash/issues

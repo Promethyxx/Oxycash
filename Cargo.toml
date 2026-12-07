@@ -27,14 +27,15 @@ tokio = { version = "1.54", features = ["rt", "rt-multi-thread", "macros"] }
 
 # --- Desktop (Windows + Linux) ---
 [target.'cfg(not(target_os = "android"))'.dependencies]
+dirs  = "7"
 rfd   = "0.18"
 slint = { version = "1.19", features = ["backend-winit", "renderer-femtovg"] }
 
 # --- Android ---
 [target.'cfg(target_os = "android")'.dependencies]
+dirs                     = "7"
 slint                    = { version = "1.19", features = ["backend-android-activity-06", "renderer-skia"] }
 android-activity         = { version = "0.6.1", features = ["native-activity"] }
-dirs                     = "7"
 webpki-roots             = "1.0.12"
 rustls                   = { version = "0.23", features = ["aws_lc_rs"] }
 

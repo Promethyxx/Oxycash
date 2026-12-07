@@ -138,6 +138,33 @@ pub fn set_android_data_dir(path: PathBuf) {
 
 // ── Paths ─────────────────────────────────────────────────────────────────────
 
+/// `oxycash_config` next to the executable when it is writable (portable use),
+/// otherwise the user's data directory (MSIX, Flatpak, Program Files).
+#[cfg(not(target_os = "android"))]
+pub fn app_dir() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let portable = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|p| p.join("oxycash_config")));
+        match portable {
+            Some(dir) if is_writable(&dir) => dir,
+            _ => dirs::data_local_dir()
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join("oxycash"),
+        }
+    })
+    .clone()
+}
+
+#[cfg(not(target_os = "android"))]
+fn is_writable(dir: &std::path::Path) -> bool {
+    let probe = dir.join(".write_test");
+    let ok = std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(probe);
+    ok
+}
+
 pub fn base_dir(cfg: &Config) -> PathBuf {
     #[cfg(target_os = "android")]
     {
@@ -149,9 +176,7 @@ pub fn base_dir(cfg: &Config) -> PathBuf {
         if !cfg.data_dir.trim().is_empty() {
             return PathBuf::from(cfg.data_dir.trim());
         }
-        let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("."));
-        exe.parent().unwrap_or(std::path::Path::new("."))
-            .join("oxycash_config")
+        app_dir()
     }
 }
 
@@ -167,10 +192,7 @@ pub fn default_conf_file() -> PathBuf {
     }
     #[cfg(not(target_os = "android"))]
     {
-        let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("."));
-        exe.parent().unwrap_or(std::path::Path::new("."))
-            .join("oxycash_config")
-            .join("config.json")
+        app_dir().join("config.json")
     }
 }
 
