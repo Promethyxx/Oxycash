@@ -320,11 +320,15 @@ jobs:
           | Android | ✅ | Oxycash_And.apk |
           | Linux x64 | ✅ | Oxycash_Lin_x64.flatpak |
           | Windows x64 | ✅ | Oxycash_Win_x64.exe |
+          | Windows x64 (Microsoft Store package) | ✅ | Oxycash_Win_x64.msix |
+
+          The `.msix` is unsigned and cannot be installed directly: it is the package submitted to the Microsoft Store.
 
           ## Linux install
           `flatpak install --user Oxycash_Lin_x64.flatpak`
         files: |
           Oxycash_Win_x64.exe
+          Oxycash_Win_x64.msix
           Oxycash_Lin_x64.flatpak
           Oxycash_And.apk
       env:
