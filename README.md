@@ -8,8 +8,8 @@
 <h3 align="center">Rust portable GUI budget app</h3>
 
 <p align="center">
-  <a href="../../releases"><img src="https://img.shields.io/github/v/release/Promethyxx/Oxycash" alt="Release"></a>
-  <a href="../../releases"><img src="https://img.shields.io/github/downloads/Promethyxx/Oxycash/total" alt="Downloads"></a>
+  <a href="https://github.com/Promethyxx/Oxycash/releases"><img src="https://img.shields.io/github/v/release/Promethyxx/Oxycash" alt="Release"></a>
+  <a href="https://github.com/Promethyxx/Oxycash/releases"><img src="https://img.shields.io/github/downloads/Promethyxx/Oxycash/total" alt="Downloads"></a>
   <a href="LICENSE.MD"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License"></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-2024%20edition-orange.svg" alt="Rust"></a>
 </p>
@@ -41,7 +41,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 
 ## Quick Start
 
-1. Download the latest release from [Releases](../../releases)
+1. Download the latest release from [Releases](https://github.com/Promethyxx/Oxycash/releases)
 2. Run the executable - no installation needed
 3. Set up your profile, it will be stored in a JSON
 4. You can import or export JSON profile or CSV and OFX data
