@@ -27,6 +27,7 @@ This project is licensed under the GNU General Public License v3.0 — see [LICE
 # Roadmap
 
 ## 🟢 IN PROGRESS
+- MS Store release
 ## 🟡 NEXT
 - WinGet release
 ### feat:
@@ -46,5 +47,5 @@ This project is licensed under the GNU General Public License v3.0 — see [LICE
 - Add languages: Portuguese, Spanish, German, Dutch, Italian, Arabic, Turkish, Mandarin, Korean, Russian, Japanese, Hindi, Polish, Ukrainian
 ## 🔵 LATER
 ### ci:
-- Automate WinGet updates through CI pull requests
+- Automate WinGet updates through CI
 ---
