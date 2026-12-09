@@ -17,7 +17,7 @@
 - **Platforms:** `Android` · `Linux x64` · `Windows x64`
 - **Languages:** English · French
 
-Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
+Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md) · License: [GPL-3.0](LICENSE.MD)
 
 ## Screenshots
 
@@ -47,10 +47,6 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 4. You can import or export JSON profile or CSV and OFX data
 5. You can use it locally or through Webdav
 6. Enjoy !
-
-## License
-
-This project is licensed under the GNU General Public License v3.0 — see [LICENSE.MD](LICENSE.MD) for details.
 
 ---
 # Roadmap
