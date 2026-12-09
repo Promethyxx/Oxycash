@@ -8,7 +8,7 @@
 - **Languages:** English · French
 
 ---
-Build: [BUILD.md](BUILD.md)
+Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 ---
 ## Quick Start
 
