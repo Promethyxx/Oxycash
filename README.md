@@ -26,9 +26,28 @@ This project is licensed under the GNU General Public License v3.0 — see Licen
 # Roadmap
 
 ## 🟢 IN PROGRESS
+- MS Store
+### feat
+- Native cloud storage integrations: OneDrive, Google Drive, Dropbox, iCloud, MEGA, pCloud, Proton Drive
+- Refunds and rebates as a percentage
+- Oxyshop ↔ Oxycash link
+- Automatic deduction of prices announced by Oxyshop
+- Shares tracking
+- Multi-user support
+- Import from CSV and XLSX
+- Encrypted environment
+
+### fix
+- Fix the viability calculation
+
+### refactor
+- Rename "Viability" to "Projection"
+
+### chore
+- Add languages: Portuguese, Spanish, German, Dutch, Italian, Arabic, Turkish, Mandarin, Korean, Russian, Japanese, Hindi, Polish, Ukrainian
 ## 🟡 NEXT
 - WinGet release
 ## 🔵 LATER
 - ci:  
-  - Automate WinGet updates through CI pull requests
+  - Automate WinGet, MS Store updates through CI
 ---
