@@ -4,26 +4,11 @@
 # Oxycash
 ### Rust portable GUI budget app.
 ---
-## Languages supported
-- English
-- French
+- **Platforms:** `Android` · `Linux x64` · `Windows x64`
+- **Languages:** English · French
+
 ---
-## Platforms
-| Oxycash | |
-|:---|:---:|
-| Android | ✅ |
-| Linux x64 | ✅ |
-| Windows x64 | ✅ |
----
-## Building from source
-### Android
-Requires the Android SDK and NDK, a JDK (`JAVA_HOME`) and cargo-apk2.
-* cargo install cargo-apk2 --locked
-* Set `CARGO_APK_RELEASE_KEYSTORE` and `CARGO_APK_RELEASE_KEYSTORE_PASSWORD`
-* cargo apk2 build --release --lib
-### Linux64, Windows
-* cargo build --features="desktop"
----
+Build: https://github.com/Promethyxx/Oxycash/blob/main/BUILD.md
 ## Quick Start
 
 1. Download the latest release from [Releases](../../releases)
