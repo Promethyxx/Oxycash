@@ -17,7 +17,7 @@
 - **Platforms:** `Android` · `Linux x64` · `Windows x64`
 - **Languages:** English · French
 
-Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md) · License: [GPL-3.0](LICENSE.MD)
+Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 
 ## Screenshots
 
