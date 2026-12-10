@@ -466,6 +466,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     }
 
     {
+        #[cfg(not(target_os = "android"))]
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_do_import(move || {

@@ -168,6 +168,7 @@ fn is_writable(dir: &std::path::Path) -> bool {
 pub fn base_dir(cfg: &Config) -> PathBuf {
     #[cfg(target_os = "android")]
     {
+        let _ = cfg;
         if let Some(p) = ANDROID_DATA_DIR.get() { return p.clone(); }
         return PathBuf::from(".");
     }
