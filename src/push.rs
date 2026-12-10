@@ -14,8 +14,7 @@ use crate::i18n;
 
 #[cfg(target_os = "android")]
 fn push_widget(state: &AppState) -> Result<(), String> {
-    let mi = (jiff::ZonedDateTime::now().month() - 1) as usize;
-    let key = MONTHS[mi];
+    let key = crate::model::detect_budget_month();
     let Some(m) = state.storage.data.months.get(key) else { return Err(format!("month {key} not found")) };
     let s = compute_summary(m);
     let tr = i18n::get_translations(&state.storage.cfg.lang);
