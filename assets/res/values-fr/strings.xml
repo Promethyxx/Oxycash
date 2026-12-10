@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Solde</string>
+    <string name="widget_description">Solde banque, cash et total du mois en cours</string>
+    <string name="widget_title">SOLDE</string>
+    <string name="widget_bank">Banque</string>
+    <string name="widget_cash">Cash</string>
+    <string name="widget_total">Total</string>
+</resources>

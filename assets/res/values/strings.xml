@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Balance</string>
+    <string name="widget_description">Bank, cash and total balance of the current month</string>
+    <string name="widget_title">BALANCE</string>
+    <string name="widget_bank">Bank</string>
+    <string name="widget_cash">Cash</string>
+    <string name="widget_total">Total</string>
+</resources>

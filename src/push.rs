@@ -10,9 +10,35 @@ use crate::state::AppState;
 use crate::ui_helpers::{color_for, hex_color, make_bool_model, make_line_items, make_payment_items};
 use crate::i18n;
 
+// ── Android widget ────────────────────────────────────────────────────────────
+
+#[cfg(target_os = "android")]
+fn push_widget(state: &AppState) {
+    let mi = (jiff::ZonedDateTime::now().month() - 1) as usize;
+    let key = MONTHS[mi];
+    let Some(m) = state.storage.data.months.get(key) else { return };
+    let s = compute_summary(m);
+    let tr = i18n::get_translations(&state.storage.cfg.lang);
+    let t = |k: &str| tr.get(k).copied().unwrap_or("").to_string();
+    let total_color = if s.balance > 0.01 { 0xFF7BC47F } else if s.balance < -0.01 { 0xFFE05555 } else { 0xFFE8E4DE };
+    crate::widget::update(crate::widget::WidgetData {
+        title:       format!("{} · {}", t("card_balance"), t(&key.to_lowercase())),
+        bank_label:  t("col_bank"),
+        bank:        fmt(s.balance_b),
+        cash_label:  t("col_cash"),
+        cash:        fmt(s.balance_c),
+        total_label: t("col_total"),
+        total:       format!("{} {}", fmt_sign(s.balance), state.storage.cfg.currency),
+        total_color,
+    });
+}
+
 // ── Month view ────────────────────────────────────────────────────────────────
 
 pub fn push_month(window: &AppWindow, state: &AppState) {
+    #[cfg(target_os = "android")]
+    push_widget(state);
+
     let Some(m) = state.month() else { return };
 
     // Summary cards

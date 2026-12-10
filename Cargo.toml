@@ -37,6 +37,8 @@ slint = { version = "1.19", features = ["backend-winit", "renderer-femtovg"] }
 dirs                     = "7"
 slint                    = { version = "1.19", features = ["backend-android-activity-06", "renderer-skia"] }
 android-activity         = { version = "0.6.1", features = ["native-activity"] }
+jni                      = "0.22"
+ndk-context              = "0.1.1"
 webpki-roots             = "1.0.12"
 rustls                   = { version = "0.23", features = ["aws_lc_rs"] }
 
@@ -74,6 +76,18 @@ value = "Oxycash_And"
 [[package.metadata.android.application.activity.intent_filter]]
 actions    = ["android.intent.action.MAIN"]
 categories = ["android.intent.category.LAUNCHER"]
+
+[[package.metadata.android.application.receiver]]
+name     = "android.appwidget.AppWidgetProvider"
+label    = "@string/widget_label"
+exported = true
+
+[[package.metadata.android.application.receiver.intent_filter]]
+actions = ["android.appwidget.action.APPWIDGET_UPDATE"]
+
+[[package.metadata.android.application.receiver.meta_data]]
+name     = "android.appwidget.provider"
+resource = "@xml/widget_balance_info"
 
 # --- Release profile ---
 [profile.release]

@@ -16,6 +16,8 @@ mod callbacks_misc;
 mod theme;
 #[cfg(not(target_os = "android"))]
 mod window_state;
+#[cfg(target_os = "android")]
+mod widget;
 mod i18n;
 
 use std::sync::{Arc, Mutex};
