@@ -23,17 +23,23 @@ pub struct WidgetData {
 
 static LAST: Mutex<Option<WidgetData>> = Mutex::new(None);
 
-pub fn update(data: WidgetData) {
+pub fn update(data: WidgetData) -> Result<(), String> {
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     if last.as_ref() == Some(&data) {
-        return;
+        return Ok(());
     }
-    if push(&data).is_ok() {
-        *last = Some(data);
+    match push(&data) {
+        Ok(true) => {
+            *last = Some(data);
+            Ok(())
+        }
+        Ok(false) => Err("layout widget_balance not found".into()),
+        Err(jni::errors::Error::CaughtJavaException { name, msg, .. }) => Err(format!("{name}: {msg}")),
+        Err(e) => Err(e.to_string()),
     }
 }
 
-fn push(d: &WidgetData) -> jni::errors::Result<()> {
+fn push(d: &WidgetData) -> jni::errors::Result<bool> {
     let ctx = ndk_context::android_context();
     let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
     vm.attach_current_thread(|env| {
@@ -48,7 +54,7 @@ fn push(d: &WidgetData) -> jni::errors::Result<()> {
 
         let layout = res_id(env, &res, &pkg, "widget_balance", "layout")?;
         if layout == 0 {
-            return Ok(());
+            return Ok(false);
         }
 
         let views = env.new_object(
@@ -139,7 +145,7 @@ fn push(d: &WidgetData) -> jni::errors::Result<()> {
             jni_sig!("(Landroid/content/ComponentName;Landroid/widget/RemoteViews;)V"),
             &[JValue::Object(&component), JValue::Object(&views)],
         )?;
-        Ok(())
+        Ok(true)
     })
 }
 

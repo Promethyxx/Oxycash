@@ -13,10 +13,10 @@ use crate::i18n;
 // ── Android widget ────────────────────────────────────────────────────────────
 
 #[cfg(target_os = "android")]
-fn push_widget(state: &AppState) {
+fn push_widget(state: &AppState) -> Result<(), String> {
     let mi = (jiff::ZonedDateTime::now().month() - 1) as usize;
     let key = MONTHS[mi];
-    let Some(m) = state.storage.data.months.get(key) else { return };
+    let Some(m) = state.storage.data.months.get(key) else { return Err(format!("month {key} not found")) };
     let s = compute_summary(m);
     let tr = i18n::get_translations(&state.storage.cfg.lang);
     let t = |k: &str| tr.get(k).copied().unwrap_or("").to_string();
@@ -30,14 +30,21 @@ fn push_widget(state: &AppState) {
         total_label: t("col_total"),
         total:       format!("{} {}", fmt_sign(s.balance), state.storage.cfg.currency),
         total_color,
-    });
+    })
 }
 
 // ── Month view ────────────────────────────────────────────────────────────────
 
 pub fn push_month(window: &AppWindow, state: &AppState) {
     #[cfg(target_os = "android")]
-    push_widget(state);
+    if let Err(e) = push_widget(state) {
+        window.set_toast_message(format!("Widget: {e}").into());
+        window.set_toast_show(true);
+        let w2 = slint::ComponentHandle::as_weak(window);
+        slint::Timer::single_shot(std::time::Duration::from_secs(15), move || {
+            if let Some(w) = w2.upgrade() { w.set_toast_show(false); }
+        });
+    }
 
     let Some(m) = state.month() else { return };
 
