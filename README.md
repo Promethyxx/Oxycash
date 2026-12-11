@@ -52,7 +52,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 # Roadmap
 
 ## 🟢 IN PROGRESS
-- MS Store release
+- Automate MS Store updates through CI
 ## 🟡 NEXT
 - WinGet release
 ### feat:
