@@ -1,8 +1,41 @@
+## [1.1.0] - 2026-12-11
+
+### 🐛 Bug Fixes
+
+- *(android)* Silence unused variable warnings in desktop-only code
+- *(android)* Use budget month for widget balance
+- *(android)* Remove widget diagnostic toast
+
+### 📚 Documentation
+
+- Update README
+- Update BUILD.md and align README with other projects
+- Update README
+- Update README
+- Add screenshots, features and badges to README
+- Move license to links line
+- Update README
+- Update README
+
+### ⚙️ Miscellaneous Tasks
+
+- Attach MSIX package to the release
+- Fix wrong location
+
+### 💼 Other
+
+- Add oxycash cargo profile for local release signing
+- Add oxycash cargo profile for local release signing
+- Android sdk version 28 >31
 ## [1.0.0] - 2026-12-07
 
 ### 🐛 Bug Fixes
 
 - Sync WebDAV in the background
+
+### 📚 Documentation
+
+- Update changelog
 
 ### 🎨 Styling
 
