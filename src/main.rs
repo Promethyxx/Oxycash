@@ -2,6 +2,7 @@ slint::include_modules!();
 
 mod model;
 mod config;
+mod profiles;
 mod webdav;
 mod storage;
 mod sync;

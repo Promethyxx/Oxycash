@@ -5,6 +5,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 
 use crate::config::{Config, DavProfile, base_dir, dav_filename, dav_marker_filename};
 use crate::model::AppData;
+use crate::profiles::{is_empty_data, parse_index, ProfileEntry};
 
 const UA: &str = "Oxycash-rs/0.1";
 
@@ -173,6 +174,10 @@ pub fn dav_connect(client: &reqwest::blocking::Client, dp: &DavProfile, local_js
             }
         }
         404 => {
+            if is_empty_data(local_json) {
+                log_dav(cfg, "data file absent, nothing to push yet");
+                return ConnectResult::Pushed;
+            }
             log_dav(cfg, "data file absent, first push");
             match dav_save(client, dp, local_json, cfg) {
                 true  => ConnectResult::Pushed,
@@ -243,6 +248,37 @@ pub fn dav_backup_upload(client: &reqwest::blocking::Client, dp: &DavProfile, js
     let ts   = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S").to_string();
     let url  = format!("{}backup/oxycash_{}_{}.json", base, dp.slug, ts);
     put_with_dirs(client, dp, &url, json, cfg);
+}
+
+// ── Profile index ─────────────────────────────────────────────────────────────
+
+fn index_url(dp: &DavProfile) -> Option<String> {
+    dir_url(dp).map(|d| format!("{}oxycash_profiles.json", d))
+}
+
+/// `Ok(None)` when the server has no index yet, `Err` when it cannot be read safely.
+pub fn dav_read_index(client: &reqwest::blocking::Client, dp: &DavProfile, cfg: &Config)
+    -> Result<Option<Vec<ProfileEntry>>, ()>
+{
+    let url  = index_url(dp).ok_or(())?;
+    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
+    let resp = client.get(&url).header("Authorization", &auth).send()
+        .map_err(|e| log_dav(cfg, &format!("profiles: GET err: {}", e)))?;
+    match resp.status().as_u16() {
+        200 => {
+            let text = resp.text().map_err(|e| log_dav(cfg, &format!("profiles: body err: {}", e)))?;
+            parse_index(&text).map(Some).ok_or_else(|| log_dav(cfg, "profiles: parse err"))
+        }
+        404 | 409 => Ok(None),
+        s => { log_dav(cfg, &format!("profiles: GET HTTP {}", s)); Err(()) }
+    }
+}
+
+pub fn dav_write_index(client: &reqwest::blocking::Client, dp: &DavProfile, json: &str, cfg: &Config) -> bool {
+    match index_url(dp) {
+        Some(url) => put_with_dirs(client, dp, &url, json, cfg),
+        None      => false,
+    }
 }
 
 // ── Sync marker ───────────────────────────────────────────────────────────────

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::{AppWindow, Palette};
 use crate::config::save_config;
-use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings, push_settings};
+use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings};
 use crate::state::AppState;
 use crate::sync;
 use crate::ui_helpers::{apply_theme, show_toast, status_str};
@@ -367,9 +367,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let _new_slug = st.storage.rename_profile(&old_slug, &n);
             // If slug changed, update active month key prefix is unaffected
             // (month keys are JAN/FEB/... not slug-based)
-            w.set_profile_name(st.storage.active_profile().name.clone().into());
-            w.set_sync_status(status_str(st.storage.status()).into());
-            push_settings(&w, &st);
+            st.storage.load();
+            drop(st);
+            sync::refresh(&w, &state_ref, None);
             show_toast(&w, &format!("Profile renamed to '{}'", n));
         });
     }

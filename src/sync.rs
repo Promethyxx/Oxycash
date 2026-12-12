@@ -12,7 +12,8 @@ use crate::compute::sync_frais_from_months;
 use crate::config::Config;
 use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings, push_settings, push_viability};
 use crate::state::AppState;
-use crate::storage::{fetch_remote, upload, Remote};
+use crate::profiles::ProfileSync;
+use crate::storage::{fetch_remote, sync_profiles, upload, ProfileChange, Remote};
 use crate::ui_helpers::status_str;
 use crate::webdav::{log_dav, make_client};
 
@@ -20,7 +21,7 @@ type Done = Box<dyn FnOnce(&AppWindow, bool) + Send>;
 
 enum Job {
     Save  { cfg: Config, slug: String, json: String, ts: u64 },
-    Load  { cfg: Config, slug: String, local_json: String, done: Box<dyn FnOnce(Remote) + Send> },
+    Load  { cfg: Config, slug: String, local_json: String, done: Box<dyn FnOnce(Option<ProfileSync>, Remote) + Send> },
     Flush (Sender<()>),
 }
 
@@ -67,10 +68,16 @@ fn worker(rx: Receiver<Job>) {
                 if let Some(c) = &client { upload(c, &cfg, &slug, &json, ts); }
             }
             Job::Load { cfg, slug, local_json, done } => {
-                done(match &client {
-                    Some(c) => fetch_remote(c, &cfg, &slug, &local_json),
-                    None    => Remote::Failed,
-                });
+                let Some(c) = &client else { done(None, Remote::Failed); continue };
+                let profiles = sync_profiles(c, &cfg);
+                let mut merged = cfg.clone();
+                if let Some(p) = &profiles { p.apply(&mut merged); }
+                let remote = if merged.profiles.iter().any(|p| p.slug == slug) {
+                    fetch_remote(c, &cfg, &slug, &local_json)
+                } else {
+                    Remote::Skipped
+                };
+                done(profiles, remote);
             }
             Job::Flush(_) => {}
         }
@@ -122,10 +129,23 @@ pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) 
         cfg:        st.storage.cfg.clone(),
         slug:       st.storage.cfg.active.clone(),
         local_json: st.storage.local_json(),
-        done:       Box::new(move |remote| {
+        done:       Box::new(move |profiles, remote| {
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(w) = weak.upgrade() else { return };
                 let mut st = state.lock().unwrap();
+                match profiles.map_or(ProfileChange::None, |p| st.storage.apply_profiles(&p)) {
+                    ProfileChange::Active => {
+                        st.storage.load();
+                        drop(st);
+                        refresh(&w, &state, done);
+                        return;
+                    }
+                    ProfileChange::List => {
+                        push_settings(&w, &st);
+                        w.set_profile_name(st.storage.active_profile().name.clone().into());
+                    }
+                    ProfileChange::None => {}
+                }
                 if st.storage.load_seq != seq { return; }
                 let ok = st.storage.apply_remote(remote);
                 push_data(&w, &mut st);

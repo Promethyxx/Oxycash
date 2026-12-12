@@ -1,3 +1,12 @@
+## [1.2.0] - 2026-12-12
+
+### 📚 Documentation
+
+- Update README
+
+### ⚙️ Miscellaneous Tasks
+
+- Publish updates to the Microsoft Store
 ## [1.1.0] - 2026-12-11
 
 ### 🐛 Bug Fixes
@@ -21,12 +30,15 @@
 
 - Attach MSIX package to the release
 - Fix wrong location
+- Install cargo-apk2 from fork with receiver support
+- Install cargo-apk2 from crates.io
 
 ### 💼 Other
 
 - Add oxycash cargo profile for local release signing
 - Add oxycash cargo profile for local release signing
 - Android sdk version 28 >31
+- Prepare for 1.1.0 docs: update changelog
 ## [1.0.0] - 2026-12-07
 
 ### 🐛 Bug Fixes

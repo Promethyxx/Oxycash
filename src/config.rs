@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
+use crate::profiles::ProfileEntry;
+
 // ── Profile ───────────────────────────────────────────────────────────────────
 // A profile is just a named data slot. DAV credentials are global (in Config).
 
@@ -10,11 +12,13 @@ use serde::{Deserialize, Serialize};
 pub struct Profile {
     pub name: String,
     pub slug: String,
+    #[serde(default)]
+    pub updated: u64,
 }
 
 impl Profile {
     pub fn default_profile() -> Self {
-        Self { name: "Default".into(), slug: "default".into() }
+        Self { name: "Default".into(), slug: "default".into(), updated: 0 }
     }
 }
 
@@ -23,6 +27,7 @@ impl Profile {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub profiles:      Vec<Profile>,
+    #[serde(default)]                      pub removed:       Vec<ProfileEntry>,
     #[serde(default = "default_slug")]     pub active:        String,
     #[serde(default = "default_lang")]     pub lang:          String,
     #[serde(default)]                      pub font_scale:    i32,
@@ -55,6 +60,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             profiles:     vec![Profile::default_profile()],
+            removed:      Vec::new(),
             active:       "default".into(),
             lang:         "en".into(),
             font_scale:   0,

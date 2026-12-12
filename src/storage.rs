@@ -7,9 +7,10 @@ use crate::config::{
     load_config, save_config, slugify, backup_local,
 };
 use crate::webdav::{
-    dav_backup_upload, dav_connect, dav_read_marker, dav_rename, dav_save,
-    dav_test_http, dav_write_marker, log_dav, make_client, now_ts, ConnectResult,
+    dav_backup_upload, dav_connect, dav_read_index, dav_read_marker, dav_rename, dav_save,
+    dav_test_http, dav_write_index, dav_write_marker, log_dav, make_client, now_ts, ConnectResult,
 };
+use crate::profiles::{index_json, is_empty_data, merge, same_entries, ProfileEntry, ProfileSync};
 use crate::sync;
 use crate::model::{AppData, apply_recurring};
 
@@ -28,6 +29,36 @@ pub enum Remote {
     Loaded(AppData),
     Pushed,
     Failed,
+    Skipped,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ProfileChange { None, List, Active }
+
+/// Merge the local profile list with the one on each server and publish the result.
+pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option<ProfileSync> {
+    let mut sources = Vec::new();
+    if cfg.has_dav()  { sources.push(cfg.dav_profile(&cfg.active)); }
+    if cfg.has_dav2() { sources.push(cfg.dav2_profile(&cfg.active)); }
+
+    let servers: Vec<_> = sources.into_iter()
+        .filter_map(|dp| dav_read_index(client, &dp, cfg).ok().map(|index| (dp, index)))
+        .collect();
+    if servers.is_empty() { return None; }
+
+    let remote = servers.iter()
+        .filter_map(|(_, index)| index.as_deref())
+        .fold(Vec::new(), |acc, index| merge(&acc, index));
+
+    let default_data = std::fs::read_to_string(local_data_file(cfg, "default")).unwrap_or_default();
+    let sync = ProfileSync::new(&cfg.entries(), &remote, is_empty_data(&default_data));
+
+    for (dp, index) in &servers {
+        if !index.as_deref().is_some_and(|i| same_entries(i, &sync.entries)) {
+            dav_write_index(client, dp, &index_json(&sync.entries), cfg);
+        }
+    }
+    Some(sync)
 }
 
 pub fn fetch_remote(client: &reqwest::blocking::Client, cfg: &Config, slug: &str, local_json: &str) -> Remote {
@@ -95,7 +126,8 @@ impl Storage {
         let mut slug = base.clone();
         let mut n = 2;
         while existing.contains(&slug) { slug = format!("{}_{}", base, n); n += 1; }
-        self.cfg.profiles.push(Profile { name: name.to_string(), slug: slug.clone() });
+        self.cfg.removed.retain(|e| e.slug != slug);
+        self.cfg.profiles.push(Profile { name: name.to_string(), slug: slug.clone(), updated: now_ts() });
         save_config(&self.cfg);
         slug
     }
@@ -103,6 +135,8 @@ impl Storage {
     pub fn delete_profile(&mut self, slug: &str) {
         if self.cfg.profiles.len() <= 1 { return; }
         self.cfg.profiles.retain(|p| p.slug != slug);
+        self.cfg.removed.retain(|e| e.slug != slug);
+        self.cfg.removed.push(ProfileEntry::tombstone(slug, now_ts(), None));
         let lf = local_data_file(&self.cfg, slug);
         if let Err(e) = std::fs::remove_file(&lf) {
             log_dav(&self.cfg, &format!("delete_profile: remove {:?} failed: {}", lf, e));
@@ -133,6 +167,7 @@ impl Storage {
         if new_slug == old_slug {
             if let Some(p) = self.cfg.profiles.iter_mut().find(|p| p.slug == old_slug) {
                 p.name = new_name.to_string();
+                p.updated = now_ts();
             }
             save_config(&self.cfg);
             return new_slug;
@@ -167,7 +202,10 @@ impl Storage {
         if let Some(p) = self.cfg.profiles.iter_mut().find(|p| p.slug == old_slug) {
             p.name = new_name.to_string();
             p.slug = new_slug.clone();
+            p.updated = now_ts();
         }
+        self.cfg.removed.retain(|e| e.slug != old_slug && e.slug != new_slug);
+        self.cfg.removed.push(ProfileEntry::tombstone(old_slug, now_ts(), Some(new_slug.clone())));
         if self.cfg.active == old_slug { self.cfg.active = new_slug.clone(); }
         save_config(&self.cfg);
         log_dav(&self.cfg, &format!("rename_profile: '{}' → '{}' ('{}')", old_slug, new_slug, new_name));
@@ -178,6 +216,29 @@ impl Storage {
         self.cfg.active = slug.to_string();
         save_config(&self.cfg);
         self.load();
+    }
+
+    /// Apply the merged profile list. Local data of vanished profiles is moved to the backup folder.
+    pub fn apply_profiles(&mut self, sync: &ProfileSync) -> ProfileChange {
+        let before = self.cfg.clone();
+        sync.apply(&mut self.cfg);
+        if self.cfg.entries() == before.entries() && self.cfg.active == before.active {
+            return ProfileChange::None;
+        }
+
+        for gone in before.profiles.iter().filter(|p| self.cfg.profiles.iter().all(|n| n.slug != p.slug)) {
+            let file = local_data_file(&self.cfg, &gone.slug);
+            if !file.exists() { continue; }
+            let dir = backup_dir(&self.cfg);
+            let _ = std::fs::create_dir_all(&dir);
+            let target = dir.join(format!("oxycash_{}_removed_{}.json", gone.slug, now_ts()));
+            if let Err(e) = std::fs::rename(&file, &target) {
+                log_dav(&self.cfg, &format!("profiles: move {:?} failed: {}", file, e));
+            }
+        }
+        save_config(&self.cfg);
+
+        if self.cfg.active == before.active { ProfileChange::List } else { ProfileChange::Active }
     }
 
     // ── DAV config ────────────────────────────────────────────────────────────
