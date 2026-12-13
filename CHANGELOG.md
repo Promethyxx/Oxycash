@@ -1,4 +1,4 @@
-## [1.4.0] - 2026-12-13
+## [1.5.0] - 2026-12-13
 
 ### 🚀 Features
 
@@ -8,6 +8,7 @@
 - Add Dropbox and Nextcloud browser sign-in
 - Add cloud folder setting
 - Add cloud folder setting
+- Add payment details, reminders, charts and optional master password
 
 ### 🐛 Bug Fixes
 
@@ -17,6 +18,7 @@
 ### 📚 Documentation
 
 - Update the list of languages
+- Update README and changelog
 
 ### ⚙️ Miscellaneous Tasks
 
