@@ -11,13 +11,13 @@ const FLAG_IMMUTABLE: i32 = 0x0400_0000;
 
 #[derive(Clone, PartialEq)]
 pub struct WidgetData {
-    pub title:       String,
-    pub bank_label:  String,
-    pub bank:        String,
-    pub cash_label:  String,
-    pub cash:        String,
+    pub title: String,
+    pub bank_label: String,
+    pub bank: String,
+    pub cash_label: String,
+    pub cash: String,
     pub total_label: String,
-    pub total:       String,
+    pub total: String,
     pub total_color: u32,
 }
 
@@ -34,7 +34,9 @@ pub fn update(data: WidgetData) -> Result<(), String> {
             Ok(())
         }
         Ok(false) => Err("layout widget_balance not found".into()),
-        Err(jni::errors::Error::CaughtJavaException { name, msg, .. }) => Err(format!("{name}: {msg}")),
+        Err(jni::errors::Error::CaughtJavaException { name, msg, .. }) => {
+            Err(format!("{name}: {msg}"))
+        }
         Err(e) => Err(e.to_string()),
     }
 }
@@ -149,14 +151,24 @@ fn push(d: &WidgetData) -> jni::errors::Result<bool> {
     })
 }
 
-fn res_id(env: &mut Env, res: &JObject, pkg: &JObject, name: &str, kind: &str) -> jni::errors::Result<i32> {
+fn res_id(
+    env: &mut Env,
+    res: &JObject,
+    pkg: &JObject,
+    name: &str,
+    kind: &str,
+) -> jni::errors::Result<i32> {
     let name = env.new_string(name)?;
     let kind = env.new_string(kind)?;
     env.call_method(
         res,
         jni_str!("getIdentifier"),
         jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
-        &[JValue::Object(&name), JValue::Object(&kind), JValue::Object(pkg)],
+        &[
+            JValue::Object(&name),
+            JValue::Object(&kind),
+            JValue::Object(pkg),
+        ],
     )?
     .i()
 }

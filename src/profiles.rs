@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Config, Profile};
-use crate::model::{apply_recurring, AppData};
+use crate::model::{AppData, apply_recurring};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProfileEntry {
@@ -20,7 +20,13 @@ pub struct ProfileEntry {
 
 impl ProfileEntry {
     pub fn tombstone(slug: &str, updated: u64, renamed_to: Option<String>) -> Self {
-        Self { slug: slug.into(), name: String::new(), updated, deleted: true, renamed_to }
+        Self {
+            slug: slug.into(),
+            name: String::new(),
+            updated,
+            deleted: true,
+            renamed_to,
+        }
     }
 
     fn live(profile: &Profile) -> Self {
@@ -44,7 +50,10 @@ pub fn parse_index(text: &str) -> Option<Vec<ProfileEntry>> {
 }
 
 pub fn index_json(entries: &[ProfileEntry]) -> String {
-    serde_json::to_string_pretty(&Index { profiles: entries.to_vec() }).unwrap_or_default()
+    serde_json::to_string_pretty(&Index {
+        profiles: entries.to_vec(),
+    })
+    .unwrap_or_default()
 }
 
 /// The newest entry wins for each slug; `incoming` wins a tie.
@@ -65,8 +74,12 @@ pub fn same_entries(a: &[ProfileEntry], b: &[ProfileEntry]) -> bool {
 }
 
 pub fn is_empty_data(json: &str) -> bool {
-    if json.trim().is_empty() { return true; }
-    let Ok(mut data) = AppData::from_json(json) else { return false };
+    if json.trim().is_empty() {
+        return true;
+    }
+    let Ok(mut data) = AppData::from_json(json) else {
+        return false;
+    };
     let mut empty = AppData::new_empty();
     apply_recurring(&mut data);
     apply_recurring(&mut empty);
@@ -90,30 +103,52 @@ impl ProfileSync {
             && remote.iter().any(|e| !e.deleted)
             && remote.iter().all(|e| e.slug != "default");
         let mut local = local.to_vec();
-        if drop_default { local.retain(|e| !is_untouched_default(e)); }
-        Self { entries: merge(&local, remote), drop_default }
+        if drop_default {
+            local.retain(|e| !is_untouched_default(e));
+        }
+        Self {
+            entries: merge(&local, remote),
+            drop_default,
+        }
     }
 
     pub fn apply(&self, cfg: &mut Config) {
         let mut current = cfg.entries();
-        if self.drop_default { current.retain(|e| !is_untouched_default(e)); }
+        if self.drop_default {
+            current.retain(|e| !is_untouched_default(e));
+        }
         let merged = merge(&current, &self.entries);
 
-        let live: Vec<Profile> = merged.iter()
+        let live: Vec<Profile> = merged
+            .iter()
             .filter(|e| !e.deleted)
-            .map(|e| Profile { name: e.name.clone(), slug: e.slug.clone(), updated: e.updated })
+            .map(|e| Profile {
+                name: e.name.clone(),
+                slug: e.slug.clone(),
+                updated: e.updated,
+            })
             .collect();
-        if live.is_empty() { return; }
+        if live.is_empty() {
+            return;
+        }
 
         let mut active = cfg.active.clone();
         for _ in 0..merged.len() {
-            if live.iter().any(|p| p.slug == active) { break; }
-            match merged.iter().find(|e| e.slug == active).and_then(|e| e.renamed_to.clone()) {
+            if live.iter().any(|p| p.slug == active) {
+                break;
+            }
+            match merged
+                .iter()
+                .find(|e| e.slug == active)
+                .and_then(|e| e.renamed_to.clone())
+            {
                 Some(next) => active = next,
                 None => break,
             }
         }
-        if live.iter().all(|p| p.slug != active) { active = live[0].slug.clone(); }
+        if live.iter().all(|p| p.slug != active) {
+            active = live[0].slug.clone();
+        }
 
         cfg.active = active;
         cfg.profiles = live;
@@ -123,7 +158,11 @@ impl ProfileSync {
 
 impl Config {
     pub fn entries(&self) -> Vec<ProfileEntry> {
-        self.profiles.iter().map(ProfileEntry::live).chain(self.removed.iter().cloned()).collect()
+        self.profiles
+            .iter()
+            .map(ProfileEntry::live)
+            .chain(self.removed.iter().cloned())
+            .collect()
     }
 }
 
@@ -133,8 +172,13 @@ mod tests {
 
     fn cfg(profiles: &[(&str, &str, u64)]) -> Config {
         Config {
-            profiles: profiles.iter()
-                .map(|&(slug, name, updated)| Profile { slug: slug.into(), name: name.into(), updated })
+            profiles: profiles
+                .iter()
+                .map(|&(slug, name, updated)| Profile {
+                    slug: slug.into(),
+                    name: name.into(),
+                    updated,
+                })
                 .collect(),
             active: profiles[0].0.into(),
             ..Config::default()
@@ -145,7 +189,11 @@ mod tests {
         cfg.profiles.iter().map(|p| p.slug.as_str()).collect()
     }
 
-    fn pull(device: &mut Config, remote: &[ProfileEntry], default_is_empty: bool) -> Vec<ProfileEntry> {
+    fn pull(
+        device: &mut Config,
+        remote: &[ProfileEntry],
+        default_is_empty: bool,
+    ) -> Vec<ProfileEntry> {
         let sync = ProfileSync::new(&device.entries(), remote, default_is_empty);
         sync.apply(device);
         sync.entries
@@ -175,7 +223,11 @@ mod tests {
         let mut b = cfg(&[("perso", "Perso", 0), ("old", "Old", 0)]);
         b.active = "old".into();
         let mut remote = vec![ProfileEntry::tombstone("old", 10, Some("new".into()))];
-        remote.push(ProfileEntry::live(&Profile { slug: "new".into(), name: "New".into(), updated: 10 }));
+        remote.push(ProfileEntry::live(&Profile {
+            slug: "new".into(),
+            name: "New".into(),
+            updated: 10,
+        }));
         pull(&mut b, &remote, false);
         assert_eq!(b.active, "new");
         assert_eq!(slugs(&b), ["perso", "new"]);
@@ -190,7 +242,11 @@ mod tests {
 
     #[test]
     fn empty_default_of_a_new_device_is_dropped() {
-        let remote = vec![ProfileEntry::live(&Profile { slug: "perso".into(), name: "Perso".into(), updated: 0 })];
+        let remote = vec![ProfileEntry::live(&Profile {
+            slug: "perso".into(),
+            name: "Perso".into(),
+            updated: 0,
+        })];
         let mut fresh = Config::default();
         let index = pull(&mut fresh, &remote, true);
         assert_eq!(slugs(&fresh), ["perso"]);

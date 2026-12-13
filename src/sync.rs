@@ -1,7 +1,7 @@
 // oxycash-rs - sync.rs
 // Single background thread for WebDAV traffic, so the UI never waits on the server.
 use std::collections::VecDeque;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -10,19 +10,31 @@ use slint::ComponentHandle;
 use crate::AppWindow;
 use crate::compute::sync_frais_from_months;
 use crate::config::Config;
-use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings, push_settings, push_viability};
-use crate::state::AppState;
 use crate::profiles::ProfileSync;
-use crate::storage::{fetch_remote, sync_profiles, upload, ProfileChange, Remote};
+use crate::push::{
+    push_charts, push_debts, push_expenses, push_month, push_savings, push_settings, push_viability,
+};
+use crate::state::{AppState, lock};
+use crate::storage::{ProfileChange, Remote, fetch_remote, sync_profiles, upload};
 use crate::ui_helpers::status_str;
 use crate::webdav::{log_dav, make_client};
 
 type Done = Box<dyn FnOnce(&AppWindow, bool) + Send>;
 
 enum Job {
-    Save  { cfg: Config, slug: String, json: String, ts: u64 },
-    Load  { cfg: Config, slug: String, local_json: String, done: Box<dyn FnOnce(Option<ProfileSync>, Remote) + Send> },
-    Flush (Sender<()>),
+    Save {
+        cfg: Config,
+        slug: String,
+        json: String,
+        ts: u64,
+    },
+    Load {
+        cfg: Config,
+        slug: String,
+        local_json: String,
+        done: Box<dyn FnOnce(Option<ProfileSync>, Remote) + Send>,
+    },
+    Flush(Sender<()>),
 }
 
 fn queue() -> &'static Sender<Job> {
@@ -48,30 +60,55 @@ fn worker(rx: Receiver<Job>) {
         if pending.is_empty() {
             match rx.recv() {
                 Ok(job) => enqueue(&mut pending, job),
-                Err(_)  => return,
+                Err(_) => return,
             }
         }
-        while let Ok(job) = rx.try_recv() { enqueue(&mut pending, job); }
-        let Some(job) = pending.pop_front() else { continue };
+        while let Ok(job) = rx.try_recv() {
+            enqueue(&mut pending, job);
+        }
+        let Some(job) = pending.pop_front() else {
+            continue;
+        };
 
         if let Job::Flush(ack) = job {
             let _ = ack.send(());
             continue;
         }
         if client.is_none() {
-            client = make_client().map_err(|e| {
-                if let Job::Save { cfg, .. } | Job::Load { cfg, .. } = &job { log_dav(cfg, &e); }
-            }).ok();
+            client = make_client()
+                .map_err(|e| {
+                    if let Job::Save { cfg, .. } | Job::Load { cfg, .. } = &job {
+                        log_dav(cfg, &e);
+                    }
+                })
+                .ok();
         }
         match job {
-            Job::Save { cfg, slug, json, ts } => {
-                if let Some(c) = &client { upload(c, &cfg, &slug, &json, ts); }
+            Job::Save {
+                cfg,
+                slug,
+                json,
+                ts,
+            } => {
+                if let Some(c) = &client {
+                    upload(c, &cfg, &slug, &json, ts);
+                }
             }
-            Job::Load { cfg, slug, local_json, done } => {
-                let Some(c) = &client else { done(None, Remote::Failed); continue };
+            Job::Load {
+                cfg,
+                slug,
+                local_json,
+                done,
+            } => {
+                let Some(c) = &client else {
+                    done(None, Remote::Failed);
+                    continue;
+                };
                 let profiles = sync_profiles(c, &cfg);
                 let mut merged = cfg.clone();
-                if let Some(p) = &profiles { p.apply(&mut merged); }
+                if let Some(p) = &profiles {
+                    p.apply(&mut merged);
+                }
                 let remote = if merged.profiles.iter().any(|p| p.slug == slug) {
                     fetch_remote(c, &cfg, &slug, &local_json)
                 } else {
@@ -85,7 +122,12 @@ fn worker(rx: Receiver<Job>) {
 }
 
 pub fn queue_save(cfg: Config, slug: String, json: String, ts: u64) {
-    let _ = queue().send(Job::Save { cfg, slug, json, ts });
+    let _ = queue().send(Job::Save {
+        cfg,
+        slug,
+        json,
+        ts,
+    });
 }
 
 /// Wait until every queued job is done.
@@ -108,31 +150,40 @@ fn push_data(w: &AppWindow, st: &mut AppState) {
 
 fn push_status(w: &AppWindow, st: &AppState) {
     w.set_syncing(st.storage.syncing);
-    w.set_sync_status(if st.storage.syncing { "syncing" } else { status_str(st.storage.status()) }.into());
+    w.set_sync_status(
+        if st.storage.syncing {
+            "syncing"
+        } else {
+            status_str(st.storage.status())
+        }
+        .into(),
+    );
 }
 
 /// Show the local copy right away, then replace it with the server version when it arrives.
 /// The content stays read-only in between.
 pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) {
-    let mut st = state.lock().unwrap();
+    let mut st = lock(state);
     push_data(w, &mut st);
     push_settings(w, &st);
     w.set_profile_name(st.storage.active_profile().name.clone().into());
     push_status(w, &st);
 
-    if !st.storage.syncing { return; }
+    if !st.storage.syncing {
+        return;
+    }
 
-    let seq  = st.storage.load_seq;
+    let seq = st.storage.load_seq;
     let weak = w.as_weak();
     let state = state.clone();
     let job = Job::Load {
-        cfg:        st.storage.cfg.clone(),
-        slug:       st.storage.cfg.active.clone(),
+        cfg: st.storage.cfg.clone(),
+        slug: st.storage.cfg.active.clone(),
         local_json: st.storage.local_json(),
-        done:       Box::new(move |profiles, remote| {
+        done: Box::new(move |profiles, remote| {
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(w) = weak.upgrade() else { return };
-                let mut st = state.lock().unwrap();
+                let mut st = lock(&state);
                 match profiles.map_or(ProfileChange::None, |p| st.storage.apply_profiles(&p)) {
                     ProfileChange::Active => {
                         st.storage.load();
@@ -146,11 +197,15 @@ pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) 
                     }
                     ProfileChange::None => {}
                 }
-                if st.storage.load_seq != seq { return; }
+                if st.storage.load_seq != seq {
+                    return;
+                }
                 let ok = st.storage.apply_remote(remote);
                 push_data(&w, &mut st);
                 push_status(&w, &st);
-                if let Some(done) = done { done(&w, ok); }
+                if let Some(done) = done {
+                    done(&w, ok);
+                }
             });
         }),
     };

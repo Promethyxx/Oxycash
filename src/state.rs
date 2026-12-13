@@ -1,18 +1,26 @@
 // oxycash-rs - state.rs
 // AppState: shared application state wrapped in Arc<Mutex<AppState>>.
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
 use crate::model::{Line, Month};
 use crate::storage::Storage;
 use crate::webdav::log_dav;
+
+pub type Shared = Arc<Mutex<AppState>>;
+
+pub fn lock(state: &Shared) -> MutexGuard<'_, AppState> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 // Static empty vec returned when a month key is missing — avoids panic.
 static EMPTY_LINES: Vec<Line> = Vec::new();
 
 pub struct AppState {
-    pub storage:        Storage,
-    pub current_month:  String,
-    pub sections_open:  [bool; 4],
+    pub storage: Storage,
+    pub current_month: String,
+    pub sections_open: [bool; 4],
     pub lines_expanded: [Vec<bool>; 4],
-    pub register_asc:   bool,
+    pub register_asc: bool,
 }
 
 impl AppState {
@@ -23,9 +31,9 @@ impl AppState {
         Self {
             storage,
             current_month,
-            sections_open:  [false; 4],
+            sections_open: [false; 4],
             lines_expanded: [vec![], vec![], vec![], vec![]],
-            register_asc:   false,
+            register_asc: false,
         }
     }
 
@@ -43,13 +51,17 @@ impl AppState {
             Some(m) => match si {
                 0 => &m.revenus,
                 1 => &m.retraits,
-                2 => &m.fixes,
+                2 => &m.fixed,
                 _ => &m.variables,
             },
             None => {
-                log_dav(&self.storage.cfg, &format!(
-                    "sec_lines: month '{}' not found in data", self.current_month
-                ));
+                log_dav(
+                    &self.storage.cfg,
+                    &format!(
+                        "sec_lines: month '{}' not found in data",
+                        self.current_month
+                    ),
+                );
                 &EMPTY_LINES
             }
         }
@@ -58,16 +70,19 @@ impl AppState {
     pub fn sec_lines_mut(&mut self, si: usize) -> &mut Vec<Line> {
         let mk = self.current_month.clone();
         if !self.storage.data.months.contains_key(&mk) {
-            log_dav(&self.storage.cfg, &format!(
-                "sec_lines_mut: month '{}' not found — inserting empty month", mk
-            ));
-            self.storage.data.months.insert(mk.clone(), Month::default());
+            log_dav(
+                &self.storage.cfg,
+                &format!(
+                    "sec_lines_mut: month '{}' not found — inserting empty month",
+                    mk
+                ),
+            );
         }
-        let m = self.storage.data.months.get_mut(&mk).unwrap();
+        let m = self.storage.data.months.entry(mk).or_default();
         match si {
             0 => &mut m.revenus,
             1 => &mut m.retraits,
-            2 => &mut m.fixes,
+            2 => &mut m.fixed,
             _ => &mut m.variables,
         }
     }
@@ -75,8 +90,21 @@ impl AppState {
     pub fn ensure_expanded(&mut self) {
         for si in 0..4 {
             let n = self.sec_lines(si).len();
-            let exp = &mut self.lines_expanded[si];
-            exp.resize(n, false);
+            if let Some(exp) = self.lines_expanded.get_mut(si) {
+                exp.resize(n, false);
+            }
         }
+    }
+}
+
+impl AppState {
+    pub fn collapse_lines(&mut self, si: usize) {
+        if let Some(lines) = self.lines_expanded.get_mut(si) {
+            lines.clear();
+        }
+    }
+
+    pub fn line_mut(&mut self, si: i32, li: i32) -> Option<&mut Line> {
+        self.sec_lines_mut(si as usize).get_mut(li as usize)
     }
 }

@@ -1,31 +1,40 @@
-slint::include_modules!();
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod ui {
+    slint::include_modules!();
+}
+pub use ui::*;
 
-mod model;
-mod config;
-mod profiles;
-mod webdav;
-mod storage;
-mod sync;
-mod state;
-mod compute;
-mod ui_helpers;
-mod push;
 mod callbacks_budget;
 mod callbacks_data;
-mod callbacks_settings;
 mod callbacks_misc;
+mod callbacks_settings;
+mod compute;
+mod config;
+mod i18n;
+mod model;
+mod money;
+mod profiles;
+mod push;
+mod secrets;
+mod state;
+mod storage;
+mod sync;
 mod theme;
-#[cfg(not(target_os = "android"))]
-mod window_state;
+mod ui_helpers;
+mod webdav;
 #[cfg(target_os = "android")]
 mod widget;
-mod i18n;
+#[cfg(not(target_os = "android"))]
+mod window_state;
 
 use std::sync::{Arc, Mutex};
 
 use compute::sync_frais_from_months;
-use push::{push_charts, push_debts, push_expenses, push_i18n, push_month, push_savings, push_settings, push_viability};
-use state::AppState;
+use push::{
+    push_charts, push_debts, push_expenses, push_i18n, push_month, push_savings, push_settings,
+    push_viability,
+};
+use state::{AppState, lock};
 use ui_helpers::{apply_theme, month_key_to_tab, status_str};
 
 #[cfg(target_os = "android")]
@@ -34,27 +43,40 @@ fn android_main(app: slint::android::AndroidApp) {
     if let Some(path) = app.internal_data_path() {
         config::set_android_data_dir(path);
     }
-    slint::android::init(app).unwrap();
-    run();
+    let result = slint::android::init(app)
+        .map_err(|e| e.to_string())
+        .and_then(|()| run().map_err(|e| e.to_string()));
+    if let Err(e) = result {
+        webdav::log_dav(&config::load_config(), &format!("start failed: {e}"));
+    }
 }
 
 #[cfg(not(target_os = "android"))]
-fn main() { run(); }
+fn main() -> Result<(), slint::PlatformError> {
+    run()
+}
 
-fn run() {
-    let state  = Arc::new(Mutex::new(AppState::new()));
-    let window = AppWindow::new().unwrap();
+fn run() -> Result<(), slint::PlatformError> {
+    let state = Arc::new(Mutex::new(AppState::new()));
+    let window = AppWindow::new()?;
 
     // Initial data push
     {
-        let mut st = state.lock().unwrap();
+        let mut st = lock(&state);
         sync_frais_from_months(&mut st);
         window.set_app_version(env!("CARGO_PKG_VERSION").into());
         window.set_current_tab(month_key_to_tab(&st.current_month));
         window.set_profile_name(st.storage.active_profile().name.clone().into());
         window.set_currency(st.storage.cfg.currency.clone().into());
         window.set_sync_status(status_str(st.storage.status()).into());
-        window.set_lang_label(if st.storage.cfg.lang == "en" { "FR" } else { "EN" }.into());
+        window.set_lang_label(
+            if st.storage.cfg.lang == "en" {
+                "FR"
+            } else {
+                "EN"
+            }
+            .into(),
+        );
         push_month(&window, &st);
         push_charts(&window, &st);
         push_debts(&window, &st);
@@ -80,5 +102,5 @@ fn run() {
     #[cfg(not(target_os = "android"))]
     window_state::restore(&window);
 
-    window.run().unwrap();
+    window.run()
 }

@@ -406,7 +406,7 @@ export component SettingsView inherits Flickable {
             HorizontalLayout {
                 spacing: 8px; height: 36px;
                 ActionBtn { label: I18n.cfg-save;  bg-color: Palette.gold;  text-color: #1a1a1a;    clicked => { root.save-dav(); } }
-                ActionBtn { label: "Test";          bg-color: Palette.teal;  text-color: #1a1a1a;    clicked => { root.test-dav(); } }
+                ActionBtn { label: I18n.cfg-test;          bg-color: Palette.teal;  text-color: #1a1a1a;    clicked => { root.test-dav(); } }
                 ActionBtn { label: I18n.cfg-clear;  bg-color: Palette.card;  text-color: Palette.text2; clicked => { root.clear-dav(); } }
             }
             if dav-status != "" : Text {
@@ -419,7 +419,7 @@ export component SettingsView inherits Flickable {
 
         // ── WebDAV secondaire ────────────────
         Card {
-            title: "WebDAV 2 (optionnel)";
+            title: I18n.cfg-webdav2;
 
             Rectangle {
                 height: 36px; border-radius: 8px;
@@ -430,7 +430,7 @@ export component SettingsView inherits Flickable {
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 12px; spacing: 8px;
                     Text {
-                        text: dav2-enabled ? "✓ Activé" : "Désactivé";
+                        text: dav2-enabled ? I18n.cfg-enabled : I18n.cfg-disabled;
                         font-size: 14px + Palette.font-offset; font-weight: 600;
                         color: dav2-enabled ? Palette.teal : Palette.text3;
                         horizontal-stretch: 1; vertical-alignment: center;
@@ -446,7 +446,7 @@ export component SettingsView inherits Flickable {
             HorizontalLayout {
                 spacing: 8px; height: 36px;
                 ActionBtn { label: I18n.cfg-save;  bg-color: Palette.gold;  text-color: #1a1a1a;    clicked => { root.save-dav2(); } }
-                ActionBtn { label: "Test";          bg-color: Palette.teal;  text-color: #1a1a1a;    clicked => { root.test-dav2(); } }
+                ActionBtn { label: I18n.cfg-test;          bg-color: Palette.teal;  text-color: #1a1a1a;    clicked => { root.test-dav2(); } }
                 ActionBtn { label: I18n.cfg-clear;  bg-color: Palette.card;  text-color: Palette.text2; clicked => { root.clear-dav2(); } }
             }
 
@@ -458,16 +458,16 @@ export component SettingsView inherits Flickable {
 
         // ── Backup ───────────────────────────
         Card {
-            title: "Backup";
+            title: I18n.cfg-backup;
 
             Toggle {
-                label: "Backup local";
+                label: I18n.cfg-backup-local;
                 value <=> root.backup-local;
                 changed(v) => { root.set-backup-local(v); }
             }
 
             Toggle {
-                label: "Backup WebDAV";
+                label: I18n.cfg-backup-webdav;
                 value <=> root.backup-webdav;
                 changed(v) => { root.set-backup-webdav(v); }
             }
@@ -476,7 +476,7 @@ export component SettingsView inherits Flickable {
             VerticalLayout {
                 spacing: 4px;
                 Text {
-                    text: "Dossier de données";
+                    text: I18n.cfg-data-dir;
                     font-size: 13px + Palette.font-offset;
                     color: Palette.text2;
                 }
@@ -507,7 +507,7 @@ export component SettingsView inherits Flickable {
                     }
                 }
                 Text {
-                    text: "Backups → " + backup-dir-display;
+                    text: I18n.cfg-backups + " → " + backup-dir-display;
                     font-size: 11px + Palette.font-offset;
                     color: Palette.text3;
                     wrap: word-wrap;

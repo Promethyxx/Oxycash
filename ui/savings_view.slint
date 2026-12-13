@@ -7,16 +7,16 @@ import { I18n } from "i18n.slint";
 
 export struct SavingsRowItem {
     name: string,
-    montant: float,
-    cible: float,
+    saved: float,
+    target: float,
     percent: int,
     idx: int,
 }
 
 export struct SavingsEntry {
     label: string,
-    montant: float,
-    cible: float,
+    saved: float,
+    target: float,
     percent: int,
     idx: int,
     open: bool,
@@ -124,7 +124,7 @@ export component SavingsView inherits Flickable {
                         width: 82px; height: 30px; border-radius: 6px;
                         border-width: 1px; border-color: Palette.card-border;
                         TextInput {
-                            text: proj.montant;
+                            text: proj.saved;
                             font-size: 14px + Palette.font-offset; color: Palette.teal;
                             horizontal-alignment: right; input-type: decimal;
                             vertical-alignment: center;
@@ -139,7 +139,7 @@ export component SavingsView inherits Flickable {
                         width: 82px; height: 30px; border-radius: 6px;
                         border-width: 1px; border-color: Palette.card-border;
                         TextInput {
-                            text: proj.cible;
+                            text: proj.target;
                             font-size: 14px + Palette.font-offset; color: Palette.gold;
                             horizontal-alignment: right; input-type: decimal;
                             vertical-alignment: center;
@@ -156,7 +156,7 @@ export component SavingsView inherits Flickable {
                 }
 
                 // Progress bar (project level)
-                if proj.cible > 0.0 : VerticalLayout {
+                if proj.target > 0.0 : VerticalLayout {
                     spacing: 2px;
                     Rectangle {
                         height: 8px; border-radius: 4px; background: Palette.card-border;
@@ -213,7 +213,7 @@ export component SavingsView inherits Flickable {
                                     border-radius: 5px; border-width: 1px;
                                     border-color: Palette.card-border;
                                     TextInput {
-                                        text: row.montant;
+                                        text: row.saved;
                                         font-size: 14px + Palette.font-offset; color: Palette.teal;
                                         horizontal-alignment: right; input-type: decimal;
                                         vertical-alignment: center;
@@ -229,7 +229,7 @@ export component SavingsView inherits Flickable {
                                     border-radius: 5px; border-width: 1px;
                                     border-color: Palette.card-border;
                                     TextInput {
-                                        text: row.cible;
+                                        text: row.target;
                                         font-size: 14px + Palette.font-offset; color: Palette.gold;
                                         horizontal-alignment: right; input-type: decimal;
                                         vertical-alignment: center;
@@ -246,7 +246,7 @@ export component SavingsView inherits Flickable {
                             }
 
                             // Row progress
-                            if row.cible > 0.0 : VerticalLayout {
+                            if row.target > 0.0 : VerticalLayout {
                                 spacing: 2px;
                                 Rectangle {
                                     height: 6px; border-radius: 3px; background: Palette.card-border;

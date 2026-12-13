@@ -59,10 +59,10 @@ component SyncBadge inherits Rectangle {
               : #F2D38822;
 
     Text {
-        text: status == "syncing" ? "Sync…"
+        text: status == "syncing" ? I18n.status-sync
             : status == "dav"     ? "WebDAV"
-            : status == "dav_err" ? "Offline"
-            : "Local";
+            : status == "dav_err" ? I18n.status-offline
+            : I18n.status-local;
         font-size: 12px + Palette.font-offset;
         font-weight: 600;
         color: status == "syncing" ? Palette.teal
@@ -170,9 +170,9 @@ export component AppWindow inherits Window {
     in property <[SavingsEntry]> savings-list: [];
 
     // Expenses properties
-    in property <ExpenseSection> expenses-fixed:       { label: "Fixed",       lines: [], total: 0.0 };
-    in property <ExpenseSection> expenses-occasional:  { label: "Occasional",  lines: [], total: 0.0 };
-    in property <ExpenseSection> expenses-withdrawals: { label: "Withdrawals", lines: [], total: 0.0 };
+    in property <ExpenseSection> expenses-fixed:       { label: "", lines: [], total: 0.0 };
+    in property <ExpenseSection> expenses-occasional:  { label: "", lines: [], total: 0.0 };
+    in property <ExpenseSection> expenses-withdrawals: { label: "", lines: [], total: 0.0 };
 
     // Viability properties
     in property <[ViaColumn]>  via-columns: [];

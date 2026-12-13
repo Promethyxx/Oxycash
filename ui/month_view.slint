@@ -15,8 +15,8 @@ export struct RegisterEntry { date: string, label: string, section: string, amou
 // ── Summary card ─────────────────────────────────────────────────
 component SummaryCard inherits Rectangle {
     in property <string> label;
-    in property <string> row1-label: "Bank"; in property <string> row1-val;
-    in property <string> row2-label: "Cash"; in property <string> row2-val;
+    in property <string> row1-label; in property <string> row1-val;
+    in property <string> row2-label; in property <string> row2-val;
     in property <string> total; in property <color> total-color;
     in property <bool> big: false;
 

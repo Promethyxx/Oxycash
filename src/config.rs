@@ -1,9 +1,10 @@
 // oxycash-rs - config.rs
 // Profile & Config structs, file-system paths, config I/O, local backup, slugify.
-use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 use crate::profiles::ProfileEntry;
+use crate::secrets;
 
 // ── Profile ───────────────────────────────────────────────────────────────────
 // A profile is just a named data slot. DAV credentials are global (in Config).
@@ -18,7 +19,11 @@ pub struct Profile {
 
 impl Profile {
     pub fn default_profile() -> Self {
-        Self { name: "Default".into(), slug: "default".into(), updated: 0 }
+        Self {
+            name: "Default".into(),
+            slug: "default".into(),
+            updated: 0,
+        }
     }
 }
 
@@ -26,49 +31,82 @@ impl Profile {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
-    pub profiles:      Vec<Profile>,
-    #[serde(default)]                      pub removed:       Vec<ProfileEntry>,
-    #[serde(default = "default_slug")]     pub active:        String,
-    #[serde(default = "default_lang")]     pub lang:          String,
-    #[serde(default)]                      pub font_scale:    i32,
-    #[serde(default = "default_currency")] pub currency:      String,
-    #[serde(default)]                      pub data_dir:      String,
-    #[serde(default = "default_true")]     pub backup_local:  bool,
-    #[serde(default = "default_true")]     pub backup_webdav: bool,
+    pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub removed: Vec<ProfileEntry>,
+    #[serde(default = "default_slug")]
+    pub active: String,
+    #[serde(default = "default_lang")]
+    pub lang: String,
+    #[serde(default)]
+    pub font_scale: i32,
+    #[serde(default = "default_currency")]
+    pub currency: String,
+    #[serde(default)]
+    pub data_dir: String,
+    #[serde(default = "default_true")]
+    pub backup_local: bool,
+    #[serde(default = "default_true")]
+    pub backup_webdav: bool,
     // WebDAV1 — global, shared by all profiles
-    #[serde(default)] pub dav_url:      String,
-    #[serde(default)] pub dav_user:     String,
-    #[serde(default)] pub dav_pass:     String,
+    #[serde(default)]
+    pub dav_url: String,
+    #[serde(default)]
+    pub dav_user: String,
+    #[serde(default)]
+    pub dav_pass: String,
     // WebDAV2 — optional secondary, global
-    #[serde(default)] pub dav2_url:     String,
-    #[serde(default)] pub dav2_user:    String,
-    #[serde(default)] pub dav2_pass:    String,
-    #[serde(default)] pub dav2_enabled: bool,
-    #[serde(default = "default_true")] pub show_debts: bool,
-    #[serde(default = "default_true")] pub show_savings: bool,
-    #[serde(default = "default_true")] pub show_expenses: bool,
-    #[serde(default = "default_true")] pub show_viability: bool,
-    #[serde(default = "default_true")] pub show_charts: bool,
+    #[serde(default)]
+    pub dav2_url: String,
+    #[serde(default)]
+    pub dav2_user: String,
+    #[serde(default)]
+    pub dav2_pass: String,
+    #[serde(default)]
+    pub dav2_enabled: bool,
+    #[serde(default = "default_true")]
+    pub show_debts: bool,
+    #[serde(default = "default_true")]
+    pub show_savings: bool,
+    #[serde(default = "default_true")]
+    pub show_expenses: bool,
+    #[serde(default = "default_true")]
+    pub show_viability: bool,
+    #[serde(default = "default_true")]
+    pub show_charts: bool,
 }
 
-fn default_slug()     -> String { "default".into() }
-fn default_lang()     -> String { "en".into() }
-fn default_currency() -> String { "CHF".into() }
-fn default_true()     -> bool   { true }
+fn default_slug() -> String {
+    "default".into()
+}
+fn default_lang() -> String {
+    "en".into()
+}
+fn default_currency() -> String {
+    "CHF".into()
+}
+fn default_true() -> bool {
+    true
+}
 
 impl Default for Config {
     fn default() -> Self {
         Self {
-            profiles:     vec![Profile::default_profile()],
-            removed:      Vec::new(),
-            active:       "default".into(),
-            lang:         "en".into(),
-            font_scale:   0,
-            currency:     "CHF".into(),
-            data_dir:     String::new(),
-            backup_local: true, backup_webdav: true,
-            dav_url:  String::new(), dav_user:  String::new(), dav_pass:  String::new(),
-            dav2_url: String::new(), dav2_user: String::new(), dav2_pass: String::new(),
+            profiles: vec![Profile::default_profile()],
+            removed: Vec::new(),
+            active: "default".into(),
+            lang: "en".into(),
+            font_scale: 0,
+            currency: "CHF".into(),
+            data_dir: String::new(),
+            backup_local: true,
+            backup_webdav: true,
+            dav_url: String::new(),
+            dav_user: String::new(),
+            dav_pass: String::new(),
+            dav2_url: String::new(),
+            dav2_user: String::new(),
+            dav2_pass: String::new(),
             dav2_enabled: false,
             show_debts: true,
             show_savings: true,
@@ -96,8 +134,8 @@ impl Config {
     /// Build a Profile-shaped struct for dav functions that expect credentials + slug.
     pub fn dav_profile(&self, slug: &str) -> DavProfile {
         DavProfile {
-            slug:     slug.to_string(),
-            dav_url:  self.dav_url.clone(),
+            slug: slug.to_string(),
+            dav_url: self.dav_url.clone(),
             dav_user: self.dav_user.clone(),
             dav_pass: self.dav_pass.clone(),
         }
@@ -105,8 +143,8 @@ impl Config {
 
     pub fn dav2_profile(&self, slug: &str) -> DavProfile {
         DavProfile {
-            slug:     slug.to_string(),
-            dav_url:  self.dav2_url.clone(),
+            slug: slug.to_string(),
+            dav_url: self.dav2_url.clone(),
             dav_user: self.dav2_user.clone(),
             dav_pass: self.dav2_pass.clone(),
         }
@@ -117,8 +155,8 @@ impl Config {
 /// Replaces the old per-profile DAV fields.
 #[derive(Debug, Clone)]
 pub struct DavProfile {
-    pub slug:     String,
-    pub dav_url:  String,
+    pub slug: String,
+    pub dav_url: String,
     pub dav_user: String,
     pub dav_pass: String,
 }
@@ -175,7 +213,9 @@ pub fn base_dir(cfg: &Config) -> PathBuf {
     #[cfg(target_os = "android")]
     {
         let _ = cfg;
-        if let Some(p) = ANDROID_DATA_DIR.get() { return p.clone(); }
+        if let Some(p) = ANDROID_DATA_DIR.get() {
+            return p.clone();
+        }
         return PathBuf::from(".");
     }
     #[cfg(not(target_os = "android"))]
@@ -194,7 +234,9 @@ pub fn backup_dir(cfg: &Config) -> PathBuf {
 pub fn default_conf_file() -> PathBuf {
     #[cfg(target_os = "android")]
     {
-        if let Some(p) = ANDROID_DATA_DIR.get() { return p.join("config.json"); }
+        if let Some(p) = ANDROID_DATA_DIR.get() {
+            return p.join("config.json");
+        }
         return PathBuf::from("config.json");
     }
     #[cfg(not(target_os = "android"))]
@@ -207,53 +249,155 @@ pub fn local_data_file(cfg: &Config, slug: &str) -> PathBuf {
     base_dir(cfg).join(format!("oxycash_{}.json", slug))
 }
 
-pub fn dav_filename(slug: &str)        -> String { format!("oxycash_{}.json", slug) }
-pub fn dav_marker_filename(slug: &str) -> String { format!("oxycash_{}.sync.json", slug) }
+pub fn dav_filename(slug: &str) -> String {
+    format!("oxycash_{}.json", slug)
+}
+pub fn dav_marker_filename(slug: &str) -> String {
+    format!("oxycash_{}.sync.json", slug)
+}
 
 // ── Config I/O ────────────────────────────────────────────────────────────────
 
-pub fn load_config() -> Config {
-    let path = default_conf_file();
-    if path.exists() {
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(mut cfg) = serde_json::from_str::<Config>(&text) {
-                if cfg.profiles.is_empty() {
-                    cfg.profiles.push(Profile::default_profile());
-                    cfg.active = "default".into();
-                }
-                // Migration: if old per-profile DAV fields exist, hoist them to Config level
-                // (handled transparently by serde #[serde(default)] on the new Config fields)
-                return cfg;
-            }
+/// Copy a file that can no longer be parsed, so that it is never silently overwritten.
+pub fn keep_unreadable(cfg: &Config, path: &std::path::Path) {
+    let mut name = path.as_os_str().to_owned();
+    name.push(format!(".corrupt-{}", ts_filename()));
+    if let Err(e) = std::fs::copy(path, &name) {
+        crate::webdav::log_dav(cfg, &format!("keep {:?} failed: {}", path, e));
+    }
+}
+
+/// Read passwords from the vault, and move any still written in the config file into it.
+fn unlock_passwords(cfg: &mut Config) {
+    let legacy = !cfg.dav_pass.is_empty() || !cfg.dav2_pass.is_empty();
+    let log = cfg.clone();
+    for (account, password) in [
+        (secrets::DAV, &mut cfg.dav_pass),
+        (secrets::DAV2, &mut cfg.dav2_pass),
+    ] {
+        if !password.is_empty() {
+            continue;
+        }
+        match secrets::load(account) {
+            Ok(found) => *password = found.unwrap_or_default(),
+            Err(e) => crate::webdav::log_dav(&log, &format!("vault: read {account} failed: {e}")),
         }
     }
-    Config::default()
+    if legacy {
+        save_config(cfg);
+    }
+}
+
+/// The config as written to disk. A password stays in it only if the vault refused it.
+fn lock_passwords(cfg: &Config) -> Config {
+    let mut stored = cfg.clone();
+    for (account, password) in [
+        (secrets::DAV, &mut stored.dav_pass),
+        (secrets::DAV2, &mut stored.dav2_pass),
+    ] {
+        if password.is_empty() {
+            continue;
+        }
+        match secrets::save(account, password) {
+            Ok(()) => password.clear(),
+            Err(e) => crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}")),
+        }
+    }
+    stored
+}
+
+fn read_config(path: &std::path::Path) -> Config {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Config::default();
+    };
+    match serde_json::from_str::<Config>(&text) {
+        Ok(mut cfg) => {
+            if cfg.profiles.is_empty() {
+                cfg.profiles.push(Profile::default_profile());
+                cfg.active = "default".into();
+            }
+            unlock_passwords(&mut cfg);
+            cfg
+        }
+        Err(e) => {
+            let cfg = Config::default();
+            crate::webdav::log_dav(&cfg, &format!("config unreadable: {e}"));
+            keep_unreadable(&cfg, path);
+            cfg
+        }
+    }
+}
+
+pub fn load_config() -> Config {
+    read_config(&default_conf_file())
 }
 
 pub fn save_config(cfg: &Config) {
     let path = base_dir(cfg).join("config.json");
-    if let Some(parent) = path.parent() { let _ = std::fs::create_dir_all(parent); }
-    if let Ok(json) = serde_json::to_string_pretty(cfg) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(&lock_passwords(cfg)) {
         let _ = std::fs::write(path, json);
     }
 }
 
 pub fn slugify(name: &str) -> String {
-    let s: String = name.to_lowercase()
-        .chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    let s: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '_' })
+        .collect();
     s.trim_matches('_').to_string()
 }
 
 // ── Local backup ──────────────────────────────────────────────────────────────
 
 fn ts_filename() -> String {
-    jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S").to_string()
+    jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%d_%H%M%S")
+        .to_string()
 }
 
 pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
-    if !cfg.backup_local { return; }
+    if !cfg.backup_local {
+        return;
+    }
     let dir = backup_dir(cfg);
     let _ = std::fs::create_dir_all(&dir);
     let fname = format!("oxycash_{}_{}.json", slug, ts_filename());
     let _ = std::fs::write(dir.join(&fname), json);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passwords_are_not_written_to_the_config() {
+        let cfg = Config {
+            dav_pass: "s3cret".into(),
+            ..Config::default()
+        };
+        let mut stored = lock_passwords(&cfg);
+        assert!(stored.dav_pass.is_empty());
+        unlock_passwords(&mut stored);
+        assert_eq!(stored.dav_pass, "s3cret");
+    }
+
+    #[test]
+    fn keeps_a_copy_of_an_unreadable_config() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash_cfg_{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("config.json");
+        std::fs::write(&path, "{broken")?;
+        assert_eq!(read_config(&path).profiles.len(), 1);
+        let kept = std::fs::read_dir(&dir)?
+            .flatten()
+            .filter(|f| f.file_name().to_string_lossy().contains(".corrupt-"))
+            .count();
+        std::fs::remove_dir_all(&dir)?;
+        assert_eq!(kept, 1);
+        Ok(())
+    }
 }

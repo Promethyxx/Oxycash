@@ -12,12 +12,12 @@ export struct ViaColumn {
     idx: int,
 }
 
-export struct ViaPalierCell {
+export struct ViaBracketCell {
     value: float,
 }
 
-export struct ViaPalier {
-    cells: [ViaPalierCell],
+export struct ViaBracket {
+    cells: [ViaBracketCell],
     balance: float,
     idx: int,
 }
@@ -26,14 +26,14 @@ export component ViabilityView inherits Flickable {
     content-width: self.width;
     in property <string>       currency: "CHF";
     in property <[ViaColumn]>  columns: [];
-    in property <[ViaPalier]>  paliers: [];
-    in property <int>          n-paliers: 5;
+    in property <[ViaBracket]>  brackets: [];
+    in property <int>          n-brackets: 5;
 
-    callback add-palier();
-    callback delete-palier(int);
+    callback add-bracket();
+    callback delete-bracket(int);
     callback update-cell(int, int, string);  // palier-idx, col-idx, value
-    callback generate-paliers();
-    callback clear-paliers();
+    callback generate-brackets();
+    callback clear-brackets();
     callback add-column();
     callback delete-column(int);
     callback update-column-name(int, string);
@@ -118,7 +118,7 @@ export component ViabilityView inherits Flickable {
 
             Rectangle {
                 horizontal-stretch: 1; height: 36px; border-radius: 8px; background: Palette.teal;
-                TouchArea { clicked => { root.generate-paliers(); } }
+                TouchArea { clicked => { root.generate-brackets(); } }
                 Text { text: I18n.via-generate; font-size: 15px + Palette.font-offset; font-weight: 600; color: #1a1a1a;
                     horizontal-alignment: center; vertical-alignment: center; }
             }
@@ -126,19 +126,19 @@ export component ViabilityView inherits Flickable {
             Rectangle {
                 width: 100px; height: 36px; border-radius: 8px;
                 border-width: 1px; border-color: Palette.danger;
-                TouchArea { clicked => { root.clear-paliers(); } }
+                TouchArea { clicked => { root.clear-brackets(); } }
                 Text { text: I18n.via-clear; font-size: 14px + Palette.font-offset; color: Palette.danger;
                     horizontal-alignment: center; vertical-alignment: center; }
             }
         }
 
         // ── Paliers table ──
-        if paliers.length == 0 : Text {
+        if brackets.length == 0 : Text {
             text: I18n.via-no-brackets;
             font-size: 14px + Palette.font-offset; color: Palette.text3; horizontal-alignment: center;
         }
 
-        if paliers.length > 0 : Rectangle {
+        if brackets.length > 0 : Rectangle {
             border-radius: 10px; background: Palette.card;
             border-width: 1px; border-color: Palette.card-border;
 
@@ -160,7 +160,7 @@ export component ViabilityView inherits Flickable {
                 Rectangle { height: 1px; background: Palette.card-border; }
 
                 // Data rows
-                for pal in paliers : HorizontalLayout {
+                for pal in brackets : HorizontalLayout {
                     spacing: 2px; height: 28px;
 
                     for cell[ci] in pal.cells : Rectangle {
@@ -187,7 +187,7 @@ export component ViabilityView inherits Flickable {
                 Rectangle {
                     height: 32px; border-radius: 8px;
                     border-width: 1px; border-color: Palette.card-border;
-                    TouchArea { clicked => { root.add-palier(); } }
+                    TouchArea { clicked => { root.add-bracket(); } }
                     Text { text: I18n.via-add-bracket; font-size: 14px + Palette.font-offset; color: Palette.text3;
                         horizontal-alignment: center; vertical-alignment: center; }
                 }

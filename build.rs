@@ -1,6 +1,7 @@
-fn main() {
-    slint_build::compile("ui/main.slint").unwrap();
+fn main() -> Result<(), slint_build::CompileError> {
+    slint_build::compile("ui/main.slint")?;
     windows_resources();
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]
@@ -13,8 +14,10 @@ fn windows_resources() {
     let icon = std::path::Path::new("assets/Oxycash_icon.ico");
     if icon.exists() {
         let mut res = winresource::WindowsResource::new();
-        res.set_icon(icon.to_str().unwrap());
-        res.compile().expect("Failed to compile Windows resources");
+        res.set_icon(&icon.to_string_lossy());
+        if let Err(e) = res.compile() {
+            println!("cargo::error=Failed to compile Windows resources: {e}");
+        }
     }
 }
 

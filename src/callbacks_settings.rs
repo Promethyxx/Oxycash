@@ -4,17 +4,21 @@
 use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
-use crate::{AppWindow, Palette};
 use crate::config::save_config;
+use crate::i18n::tr;
+use crate::push::push_i18n;
 use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings};
-use crate::state::AppState;
+use crate::state::{AppState, lock};
 use crate::sync;
 use crate::ui_helpers::{apply_theme, show_toast, status_str};
 use crate::webdav::{dav_test_http, make_client};
-use crate::push::push_i18n;
+use crate::{AppWindow, Palette};
+
+fn lang_of(state: &Arc<Mutex<AppState>>) -> String {
+    lock(state).storage.cfg.lang.clone()
+}
 
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
-
     // ── WebDAV1 ───────────────────────────────────────────────────────────────
 
     // Save + reconnect DAV1
@@ -22,24 +26,31 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_save_dav(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
-            let url:  String = w.get_settings_dav_url().into();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            let url: String = w.get_settings_dav_url().into();
             let user: String = w.get_settings_dav_user().into();
             let pass: String = w.get_settings_dav_pass().into();
             st.storage.save_dav_config(&url, &user, &pass);
-            w.set_settings_dav_status("Connexion en cours…".into());
+            w.set_settings_dav_status(tr(&st.storage.cfg.lang, "t_connecting").into());
             st.storage.load();
             drop(st);
-            sync::refresh(&w, &state_ref, Some(Box::new(|w, ok| {
-                if ok {
-                    w.set_settings_dav_status("Connecté ✓".into());
-                    show_toast(w, "WebDAV connecté ✓");
-                } else {
-                    w.set_settings_dav_status("Connexion échouée — vérifier URL/credentials".into());
-                    show_toast(w, "Connexion échouée");
-                }
-            })));
+            let lang = lang_of(&state_ref);
+            sync::refresh(
+                &w,
+                &state_ref,
+                Some(Box::new(move |w, ok| {
+                    if ok {
+                        w.set_settings_dav_status(tr(&lang, "t_connected").into());
+                        show_toast(w, &tr(&lang, "t_dav_connected"));
+                    } else {
+                        w.set_settings_dav_status(tr(&lang, "t_dav_failed_hint").into());
+                        show_toast(w, &tr(&lang, "t_dav_failed"));
+                    }
+                })),
+            );
         });
     }
 
@@ -49,13 +60,16 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let ww = window.as_weak();
         window.on_test_dav(move || {
             let ww2 = ww.clone();
-            let w   = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
-            let url:  String = w.get_settings_dav_url().into();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            let url: String = w.get_settings_dav_url().into();
             let user: String = w.get_settings_dav_user().into();
             let pass: String = w.get_settings_dav_pass().into();
             st.storage.save_dav_config(&url, &user, &pass);
             let dp = st.storage.cfg.dav_profile(&st.storage.cfg.active);
+            let lang = st.storage.cfg.lang.clone();
             drop(st);
             w.set_settings_dav_status("1/4 init client…".into());
 
@@ -64,9 +78,12 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
             macro_rules! step {
                 ($ww:expr, $msg:expr) => {{
-                    let ww_ = $ww.clone(); let msg_ = $msg.to_string();
+                    let ww_ = $ww.clone();
+                    let msg_ = $msg.to_string();
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(w) = ww_.upgrade() { w.set_settings_dav_status(msg_.into()); }
+                        if let Some(w) = ww_.upgrade() {
+                            w.set_settings_dav_status(msg_.into());
+                        }
                     });
                 }};
             }
@@ -74,29 +91,43 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             std::thread::spawn(move || {
                 let client = match make_client() {
                     Ok(c) => c,
-                    Err(e) => { step!(ww3, format!("1/4 FAIL client: {}", e)); return; }
+                    Err(e) => {
+                        step!(ww3, format!("1/4 FAIL client: {}", e));
+                        return;
+                    }
                 };
                 step!(ww3, "2/4 TCP 1.1.1.1…");
                 if let Err(e) = std::net::TcpStream::connect_timeout(
-                    &"1.1.1.1:443".parse().unwrap(), std::time::Duration::from_secs(4))
-                { step!(ww3, format!("2/4 FAIL réseau: {}", e)); return; }
+                    &std::net::SocketAddr::from(([1, 1, 1, 1], 443)),
+                    std::time::Duration::from_secs(4),
+                ) {
+                    step!(ww3, format!("2/4 FAIL {}: {}", tr(&lang, "t_network"), e));
+                    return;
+                }
 
                 step!(ww3, "3/4 DNS…");
                 let host = extract_host(&dp.dav_url);
-                let ip   = match resolve_dns(&host) {
+                let ip = match resolve_dns(&host, &lang) {
                     Ok(ip) => ip,
-                    Err(e) => { step!(ww3, e); return; }
+                    Err(e) => {
+                        step!(ww3, e);
+                        return;
+                    }
                 };
 
                 step!(ww3, format!("4/4 HTTPS {} → {}…", host, ip));
-                let (ok, msg) = dav_test_http(&dp, client);
+                let (ok, msg) = dav_test_http(&dp, client, &lang);
                 let msg2 = msg.clone();
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = ww3.upgrade() { w.set_settings_dav_status(format!("4/4 {}", msg2).into()); }
+                    if let Some(w) = ww3.upgrade() {
+                        w.set_settings_dav_status(format!("4/4 {}", msg2).into());
+                    }
                 });
                 let _ = slint::invoke_from_event_loop(move || {
-                    let mut st = state_ref2.lock().unwrap();
-                    if ok { st.storage.dav_ok = true; }
+                    let mut st = lock(&state_ref2);
+                    if ok {
+                        st.storage.dav_ok = true;
+                    }
                     let status = status_str(st.storage.status()).to_string();
                     drop(st);
                     if let Some(w) = ww2.upgrade() {
@@ -113,16 +144,18 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_clear_dav(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             st.storage.save_dav_config("", "", "");
             st.storage.dav_ok = false;
             w.set_settings_dav_url("".into());
             w.set_settings_dav_user("".into());
             w.set_settings_dav_pass("".into());
-            w.set_settings_dav_status("Config cleared".into());
+            w.set_settings_dav_status(tr(&st.storage.cfg.lang, "t_config_cleared").into());
             w.set_sync_status(status_str(st.storage.status()).into());
-            show_toast(&w, "Config cleared");
+            show_toast(&w, &tr(&st.storage.cfg.lang, "t_config_cleared"));
         });
     }
 
@@ -133,25 +166,32 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_save_dav2(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
-            let url:     String = w.get_settings_dav2_url().into();
-            let user:    String = w.get_settings_dav2_user().into();
-            let pass:    String = w.get_settings_dav2_pass().into();
-            let enabled: bool   = w.get_settings_dav2_enabled();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            let url: String = w.get_settings_dav2_url().into();
+            let user: String = w.get_settings_dav2_user().into();
+            let pass: String = w.get_settings_dav2_pass().into();
+            let enabled: bool = w.get_settings_dav2_enabled();
             st.storage.save_dav2_config(&url, &user, &pass, enabled);
-            w.set_settings_dav2_status("Connexion en cours…".into());
+            w.set_settings_dav2_status(tr(&st.storage.cfg.lang, "t_connecting").into());
             st.storage.load();
             drop(st);
-            sync::refresh(&w, &state_ref, Some(Box::new(|w, ok| {
-                if ok {
-                    w.set_settings_dav2_status("Connecté ✓".into());
-                    show_toast(w, "WebDAV2 connecté ✓");
-                } else {
-                    w.set_settings_dav2_status("Connexion échouée — vérifier URL/credentials".into());
-                    show_toast(w, "WebDAV2 connexion échouée");
-                }
-            })));
+            let lang = lang_of(&state_ref);
+            sync::refresh(
+                &w,
+                &state_ref,
+                Some(Box::new(move |w, ok| {
+                    if ok {
+                        w.set_settings_dav2_status(tr(&lang, "t_connected").into());
+                        show_toast(w, &format!("2 · {}", tr(&lang, "t_dav_connected")));
+                    } else {
+                        w.set_settings_dav2_status(tr(&lang, "t_dav_failed_hint").into());
+                        show_toast(w, &format!("2 · {}", tr(&lang, "t_dav_failed")));
+                    }
+                })),
+            );
         });
     }
 
@@ -161,14 +201,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let ww = window.as_weak();
         window.on_test_dav2(move || {
             let ww2 = ww.clone();
-            let w   = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
-            let url:     String = w.get_settings_dav2_url().into();
-            let user:    String = w.get_settings_dav2_user().into();
-            let pass:    String = w.get_settings_dav2_pass().into();
-            let enabled: bool   = w.get_settings_dav2_enabled();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            let url: String = w.get_settings_dav2_url().into();
+            let user: String = w.get_settings_dav2_user().into();
+            let pass: String = w.get_settings_dav2_pass().into();
+            let enabled: bool = w.get_settings_dav2_enabled();
             st.storage.save_dav2_config(&url, &user, &pass, enabled);
             let dp = st.storage.cfg.dav2_profile(&st.storage.cfg.active.clone());
+            let lang = st.storage.cfg.lang.clone();
             drop(st);
             w.set_settings_dav2_status("1/4 init client…".into());
 
@@ -177,9 +220,12 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
             macro_rules! step {
                 ($ww:expr, $msg:expr) => {{
-                    let ww_ = $ww.clone(); let msg_ = $msg.to_string();
+                    let ww_ = $ww.clone();
+                    let msg_ = $msg.to_string();
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(w) = ww_.upgrade() { w.set_settings_dav2_status(msg_.into()); }
+                        if let Some(w) = ww_.upgrade() {
+                            w.set_settings_dav2_status(msg_.into());
+                        }
                     });
                 }};
             }
@@ -187,28 +233,40 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             std::thread::spawn(move || {
                 let client = match make_client() {
                     Ok(c) => c,
-                    Err(e) => { step!(ww3, format!("1/4 FAIL client: {}", e)); return; }
+                    Err(e) => {
+                        step!(ww3, format!("1/4 FAIL client: {}", e));
+                        return;
+                    }
                 };
                 step!(ww3, "2/4 TCP 1.1.1.1…");
                 if let Err(e) = std::net::TcpStream::connect_timeout(
-                    &"1.1.1.1:443".parse().unwrap(), std::time::Duration::from_secs(4))
-                { step!(ww3, format!("2/4 FAIL réseau: {}", e)); return; }
+                    &std::net::SocketAddr::from(([1, 1, 1, 1], 443)),
+                    std::time::Duration::from_secs(4),
+                ) {
+                    step!(ww3, format!("2/4 FAIL {}: {}", tr(&lang, "t_network"), e));
+                    return;
+                }
 
                 step!(ww3, "3/4 DNS…");
                 let host = extract_host(&dp.dav_url);
-                let ip   = match resolve_dns(&host) {
+                let ip = match resolve_dns(&host, &lang) {
                     Ok(ip) => ip,
-                    Err(e) => { step!(ww3, e); return; }
+                    Err(e) => {
+                        step!(ww3, e);
+                        return;
+                    }
                 };
 
                 step!(ww3, format!("4/4 HTTPS {} → {}…", host, ip));
-                let (_ok, msg) = dav_test_http(&dp, client);
+                let (_ok, msg) = dav_test_http(&dp, client, &lang);
                 let msg2 = msg.clone();
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = ww3.upgrade() { w.set_settings_dav2_status(format!("4/4 {}", msg2).into()); }
+                    if let Some(w) = ww3.upgrade() {
+                        w.set_settings_dav2_status(format!("4/4 {}", msg2).into());
+                    }
                 });
                 let _ = slint::invoke_from_event_loop(move || {
-                    let st = state_ref2.lock().unwrap();
+                    let st = lock(&state_ref2);
                     let status = status_str(st.storage.status()).to_string();
                     drop(st);
                     if let Some(w) = ww2.upgrade() {
@@ -225,15 +283,20 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_clear_dav2(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             st.storage.save_dav2_config("", "", "", false);
             w.set_settings_dav2_url("".into());
             w.set_settings_dav2_user("".into());
             w.set_settings_dav2_pass("".into());
             w.set_settings_dav2_enabled(false);
-            w.set_settings_dav2_status("Config cleared".into());
-            show_toast(&w, "WebDAV2 cleared");
+            w.set_settings_dav2_status(tr(&st.storage.cfg.lang, "t_config_cleared").into());
+            show_toast(
+                &w,
+                &format!("2 · {}", tr(&st.storage.cfg.lang, "t_config_cleared")),
+            );
         });
     }
 
@@ -243,12 +306,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_save_currency(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             let cur: String = w.get_settings_currency_edit().into();
             st.storage.set_currency(&cur);
             w.set_currency(st.storage.cfg.currency.clone().into());
-            show_toast(&w, "Currency saved");
+            show_toast(&w, &tr(&st.storage.cfg.lang, "t_currency_saved"));
         });
     }
 
@@ -256,9 +321,15 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_toggle_lang(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
-            let new_lang = if st.storage.cfg.lang == "en" { "fr" } else { "en" };
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            let new_lang = if st.storage.cfg.lang == "en" {
+                "fr"
+            } else {
+                "en"
+            };
             st.storage.set_lang(new_lang);
             w.set_lang_label(if new_lang == "en" { "FR" } else { "EN" }.into());
             push_i18n(&w, new_lang);
@@ -269,7 +340,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let ww = window.as_weak();
         window.on_toggle_theme(move || {
-            let w = ww.unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
             let new_dark = !w.get_is_dark();
             w.set_is_dark(new_dark);
             apply_theme(&w, new_dark);
@@ -280,12 +353,21 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_font_scale_down(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             st.storage.cfg.font_scale = (st.storage.cfg.font_scale - 2).max(-6);
             save_config(&st.storage.cfg);
             Palette::get(&w).set_font_offset(st.storage.cfg.font_scale as f32);
-            show_toast(&w, &format!("Font {}", st.storage.cfg.font_scale));
+            show_toast(
+                &w,
+                &format!(
+                    "{} {}",
+                    tr(&st.storage.cfg.lang, "t_font"),
+                    st.storage.cfg.font_scale
+                ),
+            );
         });
     }
 
@@ -293,12 +375,21 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_font_scale_up(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             st.storage.cfg.font_scale = (st.storage.cfg.font_scale + 2).min(8);
             save_config(&st.storage.cfg);
             Palette::get(&w).set_font_offset(st.storage.cfg.font_scale as f32);
-            show_toast(&w, &format!("Font +{}", st.storage.cfg.font_scale));
+            show_toast(
+                &w,
+                &format!(
+                    "{} +{}",
+                    tr(&st.storage.cfg.lang, "t_font"),
+                    st.storage.cfg.font_scale
+                ),
+            );
         });
     }
 
@@ -308,8 +399,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_switch_profile(move |idx| {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             let i = idx as usize;
             if i < st.storage.cfg.profiles.len() {
                 let slug = st.storage.cfg.profiles[i].slug.clone();
@@ -324,8 +417,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_delete_profile(move |idx| {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             let i = idx as usize;
             if i < st.storage.cfg.profiles.len() && st.storage.cfg.profiles.len() > 1 {
                 let slug = st.storage.cfg.profiles[i].slug.clone();
@@ -333,7 +428,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 st.storage.load();
                 drop(st);
                 sync::refresh(&w, &state_ref, None);
-                show_toast(&w, "Profile deleted");
+                show_toast(&w, &tr(&lang_of(&state_ref), "t_profile_deleted"));
             }
         });
     }
@@ -342,16 +437,23 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_add_profile(move |name| {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             let n: String = name.into();
             let n = n.trim();
-            if n.is_empty() { return; }
+            if n.is_empty() {
+                return;
+            }
             let slug = st.storage.add_profile(n);
             st.storage.switch_profile(&slug);
             drop(st);
             sync::refresh(&w, &state_ref, None);
-            show_toast(&w, &format!("Profile '{}' created", n));
+            show_toast(
+                &w,
+                &format!("{} : {}", tr(&lang_of(&state_ref), "t_profile_created"), n),
+            );
         });
     }
 
@@ -360,8 +462,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_rename_profile(move |new_name| {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             let n: String = new_name.into();
             let old_slug = st.storage.cfg.active.clone();
             let _new_slug = st.storage.rename_profile(&old_slug, &n);
@@ -370,7 +474,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             st.storage.load();
             drop(st);
             sync::refresh(&w, &state_ref, None);
-            show_toast(&w, &format!("Profile renamed to '{}'", n));
+            show_toast(
+                &w,
+                &format!("{} : {}", tr(&lang_of(&state_ref), "t_profile_renamed"), n),
+            );
         });
     }
 
@@ -380,8 +487,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_set_backup_local(move |val| {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             st.storage.set_backup_local(val);
             w.set_settings_backup_local(val);
         });
@@ -391,8 +500,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_set_backup_webdav(move |val| {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             st.storage.set_backup_webdav(val);
             w.set_settings_backup_webdav(val);
         });
@@ -402,20 +513,22 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_set_data_dir(move |path| {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             let p: String = path.into();
             st.storage.set_data_dir(&p);
             w.set_settings_data_dir_display(st.storage.data_dir_display().into());
             w.set_settings_backup_dir_display(st.storage.backup_dir_display().into());
-            show_toast(&w, "Dossier sauvegardé ✓");
+            show_toast(&w, &tr(&st.storage.cfg.lang, "t_folder_saved"));
         });
     }
 
     {
         let state_ref = state.clone();
         window.on_set_tab_visible(move |name, val| {
-            let mut st = state_ref.lock().unwrap();
+            let mut st = lock(&state_ref);
             match name.as_str() {
                 "debts" => st.storage.cfg.show_debts = val,
                 "savings" => st.storage.cfg.show_savings = val,
@@ -434,10 +547,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_do_export(move || {
-            let w = ww.unwrap();
-            let st = state_ref.lock().unwrap();
-            let json  = st.storage.export_json();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let st = lock(&state_ref);
+            let json = st.storage.export_json();
             let fname = format!("oxycash_{}.json", st.storage.cfg.active);
+            let lang = st.storage.cfg.lang.clone();
             drop(st);
             #[cfg(not(target_os = "android"))]
             {
@@ -445,57 +561,61 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     .set_file_name(&fname)
                     .add_filter("JSON", &["json"])
                     .save_file();
-                match path {
-                    Some(p) => match std::fs::write(&p, &json) {
-                        Ok(_)  => show_toast(&w, "Exported ✓"),
-                        Err(e) => show_toast(&w, &format!("Error: {}", e)),
-                    },
-                    None => {}
+                if let Some(p) = path {
+                    match std::fs::write(&p, &json) {
+                        Ok(_) => show_toast(&w, &tr(&lang, "t_exported")),
+                        Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),
+                    }
                 }
             }
             #[cfg(target_os = "android")]
             {
-                let dir  = dirs::data_local_dir().unwrap_or_default();
+                let dir = dirs::data_local_dir().unwrap_or_default();
                 let path = dir.join(&fname);
                 match std::fs::write(&path, &json) {
-                    Ok(_)  => show_toast(&w, "Exported ✓"),
-                    Err(e) => show_toast(&w, &format!("Error: {}", e)),
+                    Ok(_) => show_toast(&w, &tr(&lang, "t_exported")),
+                    Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),
                 }
             }
         });
     }
 
     {
-        #[cfg(not(target_os = "android"))]
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_do_import(move || {
-            let w = ww.unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
             #[cfg(not(target_os = "android"))]
             {
-                let path = rfd::FileDialog::new().add_filter("JSON", &["json"]).pick_file();
-                match path {
-                    Some(p) => match std::fs::read_to_string(&p) {
+                let path = rfd::FileDialog::new()
+                    .add_filter("JSON", &["json"])
+                    .pick_file();
+                if let Some(p) = path {
+                    match std::fs::read_to_string(&p) {
                         Ok(raw) => {
-                            let mut st = state_ref.lock().unwrap();
+                            let mut st = lock(&state_ref);
                             if st.storage.import_json(&raw) {
                                 push_month(&w, &st);
                                 push_charts(&w, &st);
                                 push_debts(&w, &st);
                                 push_savings(&w, &st);
                                 push_expenses(&w, &st);
-                                show_toast(&w, "Import OK ✓");
+                                show_toast(&w, &tr(&st.storage.cfg.lang, "t_import_ok"));
                             } else {
-                                show_toast(&w, "Invalid JSON format");
+                                show_toast(&w, &tr(&st.storage.cfg.lang, "t_invalid"));
                             }
                         }
-                        Err(e) => show_toast(&w, &format!("Error: {}", e)),
-                    },
-                    None => {}
+                        Err(e) => show_toast(
+                            &w,
+                            &format!("{}: {}", tr(&lang_of(&state_ref), "t_error"), e),
+                        ),
+                    }
                 }
             }
             #[cfg(target_os = "android")]
-            show_toast(&w, "Import not available on Android");
+            show_toast(&w, &tr(&lang_of(&state_ref), "t_no_import"));
         });
     }
 
@@ -503,15 +623,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         let ww = window.as_weak();
         window.on_do_reset(move || {
-            let w = ww.unwrap();
-            let mut st = state_ref.lock().unwrap();
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
             st.storage.reset();
             push_month(&w, &st);
             push_charts(&w, &st);
             push_debts(&w, &st);
             push_savings(&w, &st);
             push_expenses(&w, &st);
-            show_toast(&w, "Reset ✓");
+            show_toast(&w, &tr(&st.storage.cfg.lang, "t_reset_done"));
         });
     }
 }
@@ -519,15 +641,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 // ── Private helpers ───────────────────────────────────────────────────────────
 
 pub fn extract_host(url: &str) -> String {
-    let s = url.trim()
-        .strip_prefix("https://").or_else(|| url.strip_prefix("http://"))
+    let s = url
+        .trim()
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
         .unwrap_or(url);
     s[..s.find('/').unwrap_or(s.len())].to_string()
 }
 
 /// Spawn a thread to resolve `host`:443, wait up to 6s, return the IP string or None.
 /// On failure, the error string is returned so the caller can feed it to their step! macro.
-pub fn resolve_dns(host: &str) -> Result<String, String> {
+pub fn resolve_dns(host: &str, lang: &str) -> Result<String, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     let host2 = host.to_string();
     std::thread::spawn(move || {
@@ -537,8 +661,8 @@ pub fn resolve_dns(host: &str) -> Result<String, String> {
     });
     match rx.recv_timeout(std::time::Duration::from_secs(6)) {
         Ok(Ok(Some(ip))) => Ok(ip),
-        Ok(Ok(None))     => Err(format!("3/4 FAIL DNS vide: {}", host)),
-        Ok(Err(e))       => Err(format!("3/4 FAIL DNS: {}", e)),
-        Err(_)           => Err("3/4 FAIL DNS timeout 6s".to_string()),
+        Ok(Ok(None)) => Err(format!("3/4 FAIL {}: {}", tr(lang, "t_dns_empty"), host)),
+        Ok(Err(e)) => Err(format!("3/4 FAIL DNS: {}", e)),
+        Err(_) => Err(format!("3/4 FAIL {} 6s", tr(lang, "t_dns_timeout"))),
     }
 }
