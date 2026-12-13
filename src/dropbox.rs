@@ -1,0 +1,192 @@
+// oxycash-rs - dropbox.rs
+// Files in the Oxycash app folder of the user's Dropbox. Names are relative to that folder.
+use reqwest::blocking::{Client, Response};
+
+use crate::oauth::{self, PORT, Provider};
+
+const APP_KEY: &str = "k5vrgwwfvo3a3p3";
+
+pub struct Api {
+    pub provider: Provider,
+    pub rpc_url: String,
+    pub content_url: String,
+}
+
+impl Default for Api {
+    fn default() -> Self {
+        Self {
+            provider: Provider {
+                authorize_url: "https://www.dropbox.com/oauth2/authorize".into(),
+                token_url: "https://api.dropboxapi.com/oauth2/token".into(),
+                client_id: APP_KEY.into(),
+                redirect: format!("http://localhost:{PORT}/"),
+                query: vec![("token_access_type", "offline")],
+            },
+            rpc_url: "https://api.dropboxapi.com/2/files".into(),
+            content_url: "https://content.dropboxapi.com/2/files".into(),
+        }
+    }
+}
+
+/// HTTP headers are ASCII: everything else is sent as a JSON `\u` escape.
+fn header_argument(value: &serde_json::Value) -> String {
+    let mut out = String::new();
+    for c in value.to_string().chars() {
+        if c.is_ascii() && c != '\u{7f}' {
+            out.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    out
+}
+
+fn check(response: Response) -> Result<(), String> {
+    if response.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("HTTP {}", response.status()))
+    }
+}
+
+/// `Ok(None)` when the file does not exist yet.
+pub fn download(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    name: &str,
+) -> Result<Option<String>, String> {
+    let token = oauth::access_token(&api.provider, client, refresh_token)?;
+    let argument = serde_json::json!({ "path": format!("/{name}") });
+    let response = client
+        .post(format!("{}/download", api.content_url))
+        .bearer_auth(token)
+        .header("Dropbox-API-Arg", header_argument(&argument))
+        .send()
+        .map_err(|e| e.to_string())?;
+    let status = response.status();
+    let text = response.text().map_err(|e| e.to_string())?;
+    if status.is_success() {
+        Ok(Some(text))
+    } else if status.as_u16() == 409 && text.contains("not_found") {
+        Ok(None)
+    } else {
+        Err(format!("HTTP {status}"))
+    }
+}
+
+pub fn upload(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    name: &str,
+    body: &str,
+) -> Result<(), String> {
+    let token = oauth::access_token(&api.provider, client, refresh_token)?;
+    let argument =
+        serde_json::json!({ "path": format!("/{name}"), "mode": "overwrite", "mute": true });
+    let response = client
+        .post(format!("{}/upload", api.content_url))
+        .bearer_auth(token)
+        .header("Dropbox-API-Arg", header_argument(&argument))
+        .header("Content-Type", "application/octet-stream")
+        .body(body.to_string())
+        .send()
+        .map_err(|e| e.to_string())?;
+    check(response)
+}
+
+pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), String> {
+    let token = oauth::access_token(&api.provider, client, refresh_token)?;
+    let response = client
+        .post(format!("{}/delete_v2", api.rpc_url))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "path": format!("/{name}") }))
+        .send()
+        .map_err(|e| e.to_string())?;
+    check(response)
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+
+    type Server = std::thread::JoinHandle<std::io::Result<Vec<String>>>;
+
+    pub fn serve(answers: Vec<(&'static str, &'static str)>) -> std::io::Result<(Api, Server)> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let base = format!("http://{}", listener.local_addr()?);
+        let server = std::thread::spawn(move || {
+            let mut requests = Vec::new();
+            for (status, body) in answers {
+                let mut reader = BufReader::new(listener.accept()?.0);
+                let mut head = String::new();
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line)?;
+                    if let Some(v) = line.to_lowercase().strip_prefix("content-length:") {
+                        length = v.trim().parse().unwrap_or(0);
+                    }
+                    if line.len() <= 2 {
+                        break;
+                    }
+                    head.push_str(&line);
+                }
+                let mut sent = vec![0; length];
+                reader.read_exact(&mut sent)?;
+                requests.push(format!("{head}{}", String::from_utf8_lossy(&sent)));
+                write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )?;
+            }
+            Ok(requests)
+        });
+        let mut api = Api::default();
+        api.provider.token_url = format!("{base}/token");
+        api.rpc_url = format!("{base}/rpc");
+        api.content_url = format!("{base}/content");
+        Ok((api, server))
+    }
+
+    #[test]
+    fn header_stays_ascii() {
+        let argument = header_argument(&serde_json::json!({ "path": "/épargne😀" }));
+        assert_eq!(argument, r#"{"path":"/\u00e9pargne\ud83d\ude00"}"#);
+    }
+
+    #[test]
+    fn reads_writes_and_deletes_in_the_app_folder() -> Result<(), String> {
+        let (api, server) = serve(vec![
+            ("200 OK", r#"{"access_token":"A","expires_in":14400}"#),
+            ("409 Conflict", r#"{"error_summary":"path/not_found/"}"#),
+            ("200 OK", "{}"),
+            ("200 OK", "{}"),
+            ("500 Internal Server Error", ""),
+        ])
+        .map_err(|e| e.to_string())?;
+        let client = Client::builder()
+            .no_proxy()
+            .build()
+            .map_err(|e| e.to_string())?;
+        assert_eq!(download(&api, &client, "R-files", "a.json")?, None);
+        upload(&api, &client, "R-files", "a.json", "{\"n\":1}")?;
+        delete(&api, &client, "R-files", "a.json")?;
+        assert!(download(&api, &client, "R-files", "a.json").is_err());
+        let seen = server
+            .join()
+            .map_err(|_| "server thread")?
+            .map_err(|e| e.to_string())?;
+        assert!(seen[0].starts_with("POST /token") && seen[0].contains("refresh_token=R-files"));
+        assert!(seen[1].starts_with("POST /content/download"));
+        assert!(seen[2].starts_with("POST /content/upload") && seen[2].ends_with("{\"n\":1}"));
+        assert!(seen[3].starts_with("POST /rpc/delete_v2"));
+        Ok(())
+    }
+}

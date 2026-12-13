@@ -49,6 +49,7 @@ component TabButton inherits Rectangle {
 }
 
 component SyncBadge inherits Rectangle {
+    in property <string> name;
     in property <string> status;
 
     height: 22px;
@@ -60,7 +61,7 @@ component SyncBadge inherits Rectangle {
 
     Text {
         text: status == "syncing" ? I18n.status-sync
-            : status == "dav"     ? "WebDAV"
+            : status == "dav"     ? root.name
             : status == "dav_err" ? I18n.status-offline
             : I18n.status-local;
         font-size: 12px + Palette.font-offset;
@@ -107,6 +108,14 @@ export component AppWindow inherits Window {
     in property <string>    profile-name:    "Default";
     in property <string>    sync-status:     "local";
     in property <bool>      syncing:         false;
+    in property <string>    cloud-name:      "WebDAV";
+    in-out property <int>    cloud-provider: 0;
+    in-out property <string> cloud-server:   "";
+    in-out property <bool>   cloud-waiting:  false;
+    in property <bool>       nextcloud-connected: false;
+    in property <bool>       dropbox-connected:   false;
+    callback cloud-connect();
+    callback cloud-disconnect();
     in property <string>    currency:        "CHF";
     in property <bool>      is-dark:         true;
     in property <length>   status-bar-height: 0px;
@@ -301,7 +310,7 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                         }
 
-                        SyncBadge { status: sync-status; }
+                        SyncBadge { status: sync-status; name: cloud-name; }
 
                         Rectangle {
                             height: 26px;
@@ -509,6 +518,13 @@ export component AppWindow inherits Window {
                 lang:          settings-lang;
                 set-lang(code) => { root.set-lang(code); }
                 dav-status:    settings-dav-status;
+                cloud-provider <=> root.cloud-provider;
+                cloud-server   <=> root.cloud-server;
+                cloud-waiting:       root.cloud-waiting;
+                nextcloud-connected: root.nextcloud-connected;
+                dropbox-connected:   root.dropbox-connected;
+                cloud-connect    => { root.cloud-connect(); }
+                cloud-disconnect => { root.cloud-disconnect(); }
                 dav-url   <=>  settings-dav-url;
                 dav-user  <=>  settings-dav-user;
                 dav-pass  <=>  settings-dav-pass;

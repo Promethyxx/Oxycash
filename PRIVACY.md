@@ -8,15 +8,15 @@ Oxycash is a monthly budget app.
 
 ## Data stored on your device
 
-Your budget entries, settings, local backups, a sync log and your WebDAV address and credentials are stored on your device. WebDAV passwords are stored in your system's secure vault (Windows Credential Manager, the Secret Service on Linux, such as KWallet or GNOME Keyring, or the Android Keystore). If no vault is available, they are stored unencrypted in the app's local configuration file.
+Your budget entries, settings, local backups, a sync log and your WebDAV or Nextcloud address and credentials are stored on your device. WebDAV passwords and the Dropbox sign-in token are stored in your system's secure vault (Windows Credential Manager, the Secret Service on Linux, such as KWallet or GNOME Keyring, or the Android Keystore). If no vault is available, they are stored unencrypted in the app's local configuration file.
 
 ## Network connections
 
-Oxycash only connects to the network if you set up WebDAV. Your data and backups are then sent to the server **you** choose, using the credentials you entered. The developer has no access to that server. Its own privacy policy applies. Use an `https://` address so the connection is encrypted.
+Oxycash only connects to the network if you set up synchronization. Your data and backups are then sent to the service **you** choose: a WebDAV or Nextcloud server, or the `Apps/Oxycash` folder of your Dropbox. The developer has no access to that server. Its own privacy policy applies. Use an `https://` address so the connection is encrypted.
 
 ## Deleting your data
 
-Use **Clear** in the WebDAV settings to remove a saved password, then remove the app's data folder (or uninstall the app on Android). Files synced to your WebDAV server must be deleted on that server.
+Use **Clear** in the Cloud settings to remove a saved password or token, then remove the app's data folder (or uninstall the app on Android). Files synced to a service must be deleted on that service.
 
 ## Contact
 

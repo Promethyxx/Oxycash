@@ -14,6 +14,7 @@ use crate::{
     AppWindow, DebtItem, ExpenseLine, ExpenseSection, I18n, LangItem, ProfileItem, ProjBracket,
     ProjBracketCell, ProjColumn, RegisterEntry, SavingsEntry, SavingsRowItem,
 };
+use crate::{callbacks_cloud, nextcloud};
 
 // ── Android widget ────────────────────────────────────────────────────────────
 
@@ -557,6 +558,23 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_settings_dav2_pass(cfg.dav2_pass.clone().into());
     window.set_settings_dav2_enabled(cfg.dav2_enabled);
 
+    let nextcloud_server = nextcloud::server_of(&cfg.dav_url);
+    let (provider, name) = if cfg.has_dropbox() {
+        (callbacks_cloud::DROPBOX, "Dropbox")
+    } else if nextcloud_server.is_some() {
+        (callbacks_cloud::NEXTCLOUD, "Nextcloud")
+    } else if cfg.has_dav() {
+        (callbacks_cloud::WEBDAV, "WebDAV")
+    } else {
+        (callbacks_cloud::NEXTCLOUD, "WebDAV")
+    };
+    window.set_cloud_provider(provider);
+    window.set_cloud_name(name.into());
+    window.set_cloud_server(nextcloud_server.unwrap_or_default().into());
+    window.set_dropbox_connected(cfg.has_dropbox());
+    window
+        .set_nextcloud_connected(!cfg.has_dropbox() && cfg.has_dav() && nextcloud_server.is_some());
+
     let prof = state.storage.active_profile();
     window.set_settings_currency_edit(cfg.currency.clone().into());
     window.set_profile_name(prof.name.clone().into());
@@ -702,6 +720,12 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_dark_to_light, "cfg_dark_to_light");
     set!(set_cfg_light_to_dark, "cfg_light_to_dark");
     set!(set_cfg_webdav, "cfg_webdav");
+    set!(set_cfg_cloud, "cfg_cloud");
+    set!(set_cfg_server, "cfg_server");
+    set!(set_cfg_sign_in, "cfg_sign_in");
+    set!(set_cfg_browser_wait, "cfg_browser_wait");
+    set!(set_cfg_cancel, "rec_cancel");
+    set!(set_cfg_connected, "t_connected");
     set!(set_cfg_url, "cfg_url");
     set!(set_cfg_user, "cfg_user");
     set!(set_cfg_password, "cfg_password");

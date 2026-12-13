@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 use crate::profiles::ProfileEntry;
+use crate::remote::Target;
 use crate::secrets;
 
 // ── Profile ───────────────────────────────────────────────────────────────────
@@ -64,6 +65,9 @@ pub struct Config {
     pub dav2_pass: String,
     #[serde(default)]
     pub dav2_enabled: bool,
+    // Replaces WebDAV1 as the main service when set
+    #[serde(default)]
+    pub dropbox_token: String,
     #[serde(default = "default_true")]
     pub show_debts: bool,
     #[serde(default = "default_true")]
@@ -108,6 +112,7 @@ impl Default for Config {
             dav2_user: String::new(),
             dav2_pass: String::new(),
             dav2_enabled: false,
+            dropbox_token: String::new(),
             show_debts: true,
             show_savings: true,
             show_expenses: true,
@@ -129,6 +134,27 @@ impl Config {
             && !self.dav2_url.trim().is_empty()
             && !self.dav2_user.trim().is_empty()
             && !self.dav2_pass.trim().is_empty()
+    }
+
+    pub fn has_dropbox(&self) -> bool {
+        !self.dropbox_token.is_empty()
+    }
+
+    /// Where a profile is synchronised: the main service first, then WebDAV 2.
+    pub fn targets(&self, slug: &str) -> Vec<Target> {
+        let mut targets = Vec::new();
+        if self.has_dropbox() {
+            targets.push(Target::Dropbox {
+                token: self.dropbox_token.clone(),
+                slug: slug.to_string(),
+            });
+        } else if self.has_dav() {
+            targets.push(Target::Dav(self.dav_profile(slug)));
+        }
+        if self.has_dav2() {
+            targets.push(Target::Dav(self.dav2_profile(slug)));
+        }
+        targets
     }
 
     /// Build a Profile-shaped struct for dav functions that expect credentials + slug.
@@ -268,11 +294,13 @@ pub fn keep_unreadable(cfg: &Config, path: &std::path::Path) {
 
 /// Read passwords from the vault, and move any still written in the config file into it.
 fn unlock_passwords(cfg: &mut Config) {
-    let legacy = !cfg.dav_pass.is_empty() || !cfg.dav2_pass.is_empty();
+    let legacy =
+        !cfg.dav_pass.is_empty() || !cfg.dav2_pass.is_empty() || !cfg.dropbox_token.is_empty();
     let log = cfg.clone();
     for (account, password) in [
         (secrets::DAV, &mut cfg.dav_pass),
         (secrets::DAV2, &mut cfg.dav2_pass),
+        (secrets::DROPBOX, &mut cfg.dropbox_token),
     ] {
         if !password.is_empty() {
             continue;
@@ -293,6 +321,7 @@ fn lock_passwords(cfg: &Config) -> Config {
     for (account, password) in [
         (secrets::DAV, &mut stored.dav_pass),
         (secrets::DAV2, &mut stored.dav2_pass),
+        (secrets::DROPBOX, &mut stored.dropbox_token),
     ] {
         if password.is_empty() {
             continue;

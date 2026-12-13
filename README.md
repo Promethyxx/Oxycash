@@ -37,7 +37,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - 27 languages
 - Tabs you can show or hide
 - Light and dark themes, adjustable font size
-- Local JSON storage, with optional WebDAV synchronization (Nextcloud, kDrive...)
+- Local JSON storage, with optional synchronization through Nextcloud, Dropbox or WebDAV (kDrive...)
 - Import and export of JSON profiles, CSV and OFX data
 
 ## Quick Start
@@ -60,7 +60,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 ## 🟡 NEXT
 - WinGet release
 ### feat:
-- Native cloud storage integrations: OneDrive, Google Drive, Dropbox, iCloud, MEGA, pCloud, Proton Drive
+- Native cloud storage integrations: OneDrive, Google Drive, iCloud, MEGA, pCloud, Proton Drive
 - Refunds and rebates as a percentage
 - Oxyshop ↔ Oxycash link
 - Automatic deduction of prices announced by Oxyshop

@@ -10,10 +10,7 @@ use crate::model::{AppData, apply_recurring};
 use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
 use crate::secrets;
 use crate::sync;
-use crate::webdav::{
-    ConnectResult, dav_backup_upload, dav_connect, dav_read_index, dav_read_marker, dav_rename,
-    dav_save, dav_write_index, dav_write_marker, log_dav, make_client, now_ts,
-};
+use crate::webdav::{ConnectResult, log_dav, make_client, now_ts};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SyncStatus {
@@ -46,20 +43,14 @@ pub enum ProfileChange {
 
 /// Merge the local profile list with the one on each server and publish the result.
 pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option<ProfileSync> {
-    let mut sources = Vec::new();
-    if cfg.has_dav() {
-        sources.push(cfg.dav_profile(&cfg.active));
-    }
-    if cfg.has_dav2() {
-        sources.push(cfg.dav2_profile(&cfg.active));
-    }
-
-    let servers: Vec<_> = sources
+    let servers: Vec<_> = cfg
+        .targets(&cfg.active)
         .into_iter()
-        .filter_map(|dp| {
-            dav_read_index(client, &dp, cfg)
+        .filter_map(|target| {
+            target
+                .read_index(client, cfg)
                 .ok()
-                .map(|index| (dp, index))
+                .map(|index| (target, index))
         })
         .collect();
     if servers.is_empty() {
@@ -74,12 +65,12 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
     let default_data = std::fs::read_to_string(local_data_file(cfg, "default")).unwrap_or_default();
     let sync = ProfileSync::new(&cfg.entries(), &remote, is_empty_data(&default_data));
 
-    for (dp, index) in &servers {
+    for (target, index) in &servers {
         if !index
             .as_deref()
             .is_some_and(|i| same_entries(i, &sync.entries))
         {
-            dav_write_index(client, dp, &index_json(&sync.entries), cfg);
+            target.write_index(client, &index_json(&sync.entries), cfg);
         }
     }
     Some(sync)
@@ -91,45 +82,29 @@ pub fn fetch_remote(
     slug: &str,
     local_json: &str,
 ) -> Remote {
-    let mut sources = Vec::new();
-    if cfg.has_dav() {
-        sources.push(cfg.dav_profile(slug));
-    }
-    if cfg.has_dav2() {
-        sources.push(cfg.dav2_profile(slug));
-    }
+    let mut sources = cfg.targets(slug);
 
     // Try most-recent source first
-    if sources.len() == 2
-        && dav_read_marker(client, &sources[1]) > dav_read_marker(client, &sources[0])
-    {
+    if sources.len() == 2 && sources[1].read_marker(client) > sources[0].read_marker(client) {
         sources.swap(0, 1);
     }
 
-    for dp in sources {
-        match dav_connect(client, &dp, local_json, cfg) {
+    for target in sources {
+        match target.connect(client, local_json, cfg) {
             ConnectResult::Loaded(app) => return Remote::Loaded(app),
             ConnectResult::Pushed => return Remote::Pushed,
-            ConnectResult::Failed(e) => log_dav(cfg, &format!("load: dav_connect failed: {}", e)),
+            ConnectResult::Failed(e) => log_dav(cfg, &format!("load: connect failed: {}", e)),
         }
     }
     Remote::Failed
 }
 
 pub fn upload(client: &reqwest::blocking::Client, cfg: &Config, slug: &str, json: &str, ts: u64) {
-    let mut targets = Vec::new();
-    if cfg.has_dav() {
-        targets.push(cfg.dav_profile(slug));
-    }
-    if cfg.has_dav2() {
-        targets.push(cfg.dav2_profile(slug));
-    }
-
-    for dp in targets {
-        if dav_save(client, &dp, json, cfg) {
-            dav_write_marker(client, &dp, ts);
+    for target in cfg.targets(slug) {
+        if target.save(client, json, cfg) {
+            target.write_marker(client, ts, cfg);
             if cfg.backup_webdav {
-                dav_backup_upload(client, &dp, json, cfg);
+                target.backup(client, json, cfg);
             }
         }
     }
@@ -261,15 +236,15 @@ impl Storage {
             }
         }
 
-        // DAV rename (data file + marker file)
+        // Remote rename (data file + marker file)
         sync::flush();
-        if self.cfg.has_dav() {
-            let old_dp = self.cfg.dav_profile(old_slug);
-            dav_rename(&old_dp, &new_slug, &self.cfg);
-        }
-        if self.cfg.has_dav2() {
-            let old_dp2 = self.cfg.dav2_profile(old_slug);
-            dav_rename(&old_dp2, &new_slug, &self.cfg);
+        match make_client() {
+            Ok(client) => {
+                for target in self.cfg.targets(old_slug) {
+                    target.rename(&client, &new_slug, &self.cfg);
+                }
+            }
+            Err(e) => log_dav(&self.cfg, &format!("rename_profile: {e}")),
         }
 
         // Update config
@@ -365,13 +340,22 @@ impl Storage {
         save_config(&self.cfg);
     }
 
+    /// An empty token signs out of Dropbox.
+    pub fn save_dropbox_token(&mut self, token: &str) {
+        self.cfg.dropbox_token = token.to_string();
+        if token.is_empty() {
+            forget_password(&self.cfg, secrets::DROPBOX);
+        }
+        save_config(&self.cfg);
+    }
+
     // ── Load ──────────────────────────────────────────────────────────────────
 
     /// Load the local copy. The server version is fetched afterwards by `sync::refresh`.
     pub fn load(&mut self) {
         let slug = self.cfg.active.clone();
         self.load_seq += 1;
-        self.syncing = self.cfg.has_dav() || self.cfg.has_dav2();
+        self.syncing = !self.cfg.targets(&slug).is_empty();
         self.dav_ok = false;
 
         let lf = local_data_file(&self.cfg, &slug);
@@ -441,7 +425,7 @@ impl Storage {
             log_dav(&self.cfg, &format!("save: write local failed: {}", e));
         }
 
-        if self.cfg.has_dav() || self.cfg.has_dav2() {
+        if !self.cfg.targets(&slug).is_empty() {
             sync::queue_save(self.cfg.clone(), slug, json, now_ts());
             self.dav_ok = true;
             return SyncStatus::Dav;
@@ -483,15 +467,12 @@ impl Storage {
             // Local backup
             backup_local(&self.cfg, slug, &json);
 
-            // DAV backup
+            // Remote backup
             if self.cfg.backup_webdav
                 && let Some(c) = &client
             {
-                if self.cfg.has_dav() {
-                    dav_backup_upload(c, &self.cfg.dav_profile(slug), &json, &self.cfg);
-                }
-                if self.cfg.has_dav2() {
-                    dav_backup_upload(c, &self.cfg.dav2_profile(slug), &json, &self.cfg);
+                for target in self.cfg.targets(slug) {
+                    target.backup(c, &json, &self.cfg);
                 }
             }
         }
@@ -503,7 +484,7 @@ impl Storage {
         if self.dav_ok {
             return SyncStatus::Dav;
         }
-        if self.cfg.has_dav() || self.cfg.has_dav2() {
+        if !self.cfg.targets(&self.cfg.active).is_empty() {
             return SyncStatus::DavError;
         }
         SyncStatus::Local

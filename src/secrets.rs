@@ -1,4 +1,4 @@
-//! WebDAV passwords live in the system vault: Windows Credential Manager,
+//! WebDAV passwords and the Dropbox token live in the system vault: Windows Credential Manager,
 //! Secret Service (KWallet, GNOME Keyring) or the Android Keystore.
 
 use std::sync::OnceLock;
@@ -9,6 +9,7 @@ const SERVICE: &str = "io.github.promethyxx.oxycash";
 
 pub const DAV: &str = "webdav";
 pub const DAV2: &str = "webdav2";
+pub const DROPBOX: &str = "dropbox";
 
 #[cfg(all(not(test), target_os = "windows"))]
 fn open_store() -> Result<()> {

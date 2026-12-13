@@ -37,6 +37,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let url: String = w.get_settings_dav_url().into();
             let user: String = w.get_settings_dav_user().into();
             let pass: String = w.get_settings_dav_pass().into();
+            st.storage.save_dropbox_token("");
             st.storage.save_dav_config(&url, &user, &pass);
             w.set_settings_dav_status(tr(&st.storage.cfg.lang, "t_connecting").into());
             st.storage.load();
@@ -159,6 +160,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             w.set_settings_dav_pass("".into());
             w.set_settings_dav_status(tr(&st.storage.cfg.lang, "t_config_cleared").into());
             w.set_sync_status(status_str(st.storage.status()).into());
+            push_settings(&w, &st);
             show_toast(&w, &tr(&st.storage.cfg.lang, "t_config_cleared"));
         });
     }

@@ -5,17 +5,22 @@ mod ui {
 pub use ui::*;
 
 mod callbacks_budget;
+mod callbacks_cloud;
 mod callbacks_data;
 mod callbacks_misc;
 mod callbacks_settings;
 mod compute;
 mod config;
+mod dropbox;
 mod fonts;
 mod i18n;
 mod model;
 mod money;
+mod nextcloud;
+mod oauth;
 mod profiles;
 mod push;
+mod remote;
 mod secrets;
 mod state;
 mod storage;
@@ -91,6 +96,7 @@ fn run() -> Result<(), slint::PlatformError> {
     callbacks_data::register(&window, &state);
     callbacks_settings::register(&window, &state);
     callbacks_misc::register(&window, &state);
+    callbacks_cloud::register(&window, &state);
 
     sync::refresh(&window, &state, None);
 

@@ -192,6 +192,18 @@ export component SettingsView inherits Flickable {
 
     property <bool> lang-open: false;
 
+    // Main cloud service: 0 Nextcloud, 1 Dropbox, 2 WebDAV
+    in-out property <int>    cloud-provider: 0;
+    in-out property <string> cloud-server: "";
+    in property <bool>       cloud-waiting: false;
+    in property <bool>       nextcloud-connected: false;
+    in property <bool>       dropbox-connected: false;
+
+    property <[string]> cloud-names: ["Nextcloud", "Dropbox", "WebDAV"];
+    property <bool> cloud-open: false;
+
+    callback cloud-connect();
+    callback cloud-disconnect();
     callback toggle-theme;
     callback set-lang(string);
     callback save-dav();
@@ -470,18 +482,112 @@ export component SettingsView inherits Flickable {
             }
         }
 
-        // ── WebDAV primaire ──────────────────
+        // ── Cloud ────────────────────────────
         Card {
-            title: I18n.cfg-webdav;
-            InputField { label-text: I18n.cfg-url;      value <=> root.dav-url; }
-            InputField { label-text: I18n.cfg-user;     value <=> root.dav-user; }
-            InputField { label-text: I18n.cfg-password; value <=> root.dav-pass; is-password: true; }
-            HorizontalLayout {
-                spacing: 8px; height: 36px;
-                ActionBtn { label: I18n.cfg-save;  bg-color: Palette.gold;  text-color: #1a1a1a;    clicked => { root.save-dav(); } }
-                ActionBtn { label: I18n.cfg-test;          bg-color: Palette.teal;  text-color: #1a1a1a;    clicked => { root.test-dav(); } }
-                ActionBtn { label: I18n.cfg-clear;  bg-color: Palette.card;  text-color: Palette.text2; clicked => { root.clear-dav(); } }
+            title: "☁️ " + I18n.cfg-cloud;
+
+            Rectangle {
+                height: 40px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: root.cloud-open ? Palette.gold : Palette.card-border;
+                TouchArea {
+                    enabled: !root.cloud-waiting;
+                    clicked => { root.cloud-open = !root.cloud-open; }
+                }
+                Text {
+                    x: 12px;
+                    width: parent.width - 48px;
+                    height: parent.height;
+                    text: root.cloud-names[root.cloud-provider];
+                    font-size: 15px + Palette.font-offset;
+                    font-weight: 600;
+                    color: Palette.text;
+                    vertical-alignment: center;
+                }
+                Text {
+                    x: parent.width - 28px;
+                    height: parent.height;
+                    text: root.cloud-open ? "▲" : "▼";
+                    font-size: 12px + Palette.font-offset;
+                    color: Palette.text2;
+                    vertical-alignment: center;
+                }
             }
+            if root.cloud-open : VerticalLayout {
+                spacing: 2px;
+                for name[i] in root.cloud-names : Rectangle {
+                    height: 36px;
+                    border-radius: 8px;
+                    border-width: i == root.cloud-provider ? 1px : 0px;
+                    border-color: Palette.gold;
+                    TouchArea {
+                        clicked => {
+                            root.cloud-provider = i;
+                            root.cloud-open = false;
+                        }
+                    }
+                    Text {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        height: parent.height;
+                        text: name;
+                        font-size: 14px + Palette.font-offset;
+                        color: i == root.cloud-provider ? Palette.gold : Palette.text;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            if root.cloud-provider == 0 : InputField {
+                label-text: I18n.cfg-server;
+                value <=> root.cloud-server;
+            }
+            if (root.cloud-provider == 0 && root.nextcloud-connected)
+                || (root.cloud-provider == 1 && root.dropbox-connected) : Text {
+                text: "✅ " + I18n.cfg-connected;
+                font-size: 14px + Palette.font-offset;
+                color: Palette.teal;
+                wrap: word-wrap;
+            }
+            if root.cloud-waiting : Text {
+                text: I18n.cfg-browser-wait;
+                font-size: 13px + Palette.font-offset;
+                color: Palette.gold;
+                wrap: word-wrap;
+            }
+            if root.cloud-provider != 2 : HorizontalLayout {
+                spacing: 8px; height: 36px;
+                ActionBtn {
+                    label: root.cloud-waiting ? I18n.cfg-cancel : I18n.cfg-sign-in;
+                    bg-color: Palette.gold; text-color: #1a1a1a;
+                    clicked => { root.cloud-connect(); }
+                }
+                if root.cloud-provider == 0 && root.nextcloud-connected : ActionBtn {
+                    label: I18n.cfg-clear;
+                    bg-color: Palette.card; text-color: Palette.text2;
+                    clicked => { root.clear-dav(); }
+                }
+                if root.cloud-provider == 1 && root.dropbox-connected : ActionBtn {
+                    label: I18n.cfg-clear;
+                    bg-color: Palette.card; text-color: Palette.text2;
+                    clicked => { root.cloud-disconnect(); }
+                }
+            }
+
+            if root.cloud-provider == 2 : VerticalLayout {
+                spacing: 6px;
+                InputField { label-text: I18n.cfg-url;      value <=> root.dav-url; }
+                InputField { label-text: I18n.cfg-user;     value <=> root.dav-user; }
+                InputField { label-text: I18n.cfg-password; value <=> root.dav-pass; is-password: true; }
+                HorizontalLayout {
+                    spacing: 8px; height: 36px;
+                    ActionBtn { label: I18n.cfg-save;  bg-color: Palette.gold;  text-color: #1a1a1a;    clicked => { root.save-dav(); } }
+                    ActionBtn { label: I18n.cfg-test;  bg-color: Palette.teal;  text-color: #1a1a1a;    clicked => { root.test-dav(); } }
+                    ActionBtn { label: I18n.cfg-clear; bg-color: Palette.card;  text-color: Palette.text2; clicked => { root.clear-dav(); } }
+                }
+            }
+
             if dav-status != "" : Text {
                 text: dav-status;
                 font-size: 13px + Palette.font-offset;

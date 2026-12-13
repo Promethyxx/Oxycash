@@ -1,0 +1,224 @@
+// oxycash-rs - callbacks_cloud.rs
+// Browser sign-in to Nextcloud and Dropbox.
+use slint::ComponentHandle;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use crate::config::backup_local;
+use crate::i18n::tr;
+use crate::push::push_settings;
+use crate::state::{AppState, lock};
+use crate::ui_helpers::{show_toast, status_str};
+use crate::webdav::{log_dav, make_client};
+use crate::{AppWindow, dropbox, nextcloud, oauth, sync};
+
+pub const NEXTCLOUD: i32 = 0;
+pub const DROPBOX: i32 = 1;
+pub const WEBDAV: i32 = 2;
+
+const GIVE_UP_AFTER: Duration = Duration::from_secs(10 * 60);
+const POLL_EVERY: Duration = Duration::from_secs(2);
+
+/// Only the latest attempt counts: starting or cancelling one retires the others.
+static ATTEMPT: AtomicU64 = AtomicU64::new(0);
+
+enum Connected {
+    Nextcloud {
+        url: String,
+        user: String,
+        pass: String,
+    },
+    Dropbox(String),
+}
+
+#[cfg(not(target_os = "android"))]
+fn open_browser(url: &str) -> Result<(), String> {
+    webbrowser::open(url).map_err(|e| format!("browser: {e}"))
+}
+
+#[cfg(target_os = "android")]
+fn open_browser(url: &str) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{JavaVM, jni_sig, jni_str};
+
+    const FLAG_ACTIVITY_NEW_TASK: i32 = 0x1000_0000;
+
+    let ctx = ndk_context::android_context();
+    let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        let context = unsafe { JObject::from_raw(env, ctx.context().cast()) };
+        let text = env.new_string(url)?;
+        let uri = env
+            .call_static_method(
+                jni_str!("android/net/Uri"),
+                jni_str!("parse"),
+                jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                &[JValue::Object(text.as_ref())],
+            )?
+            .l()?;
+        let action = env.new_string("android.intent.action.VIEW")?;
+        let intent = env.new_object(
+            jni_str!("android/content/Intent"),
+            jni_sig!("(Ljava/lang/String;Landroid/net/Uri;)V"),
+            &[JValue::Object(action.as_ref()), JValue::Object(&uri)],
+        )?;
+        env.call_method(
+            &intent,
+            jni_str!("addFlags"),
+            jni_sig!("(I)Landroid/content/Intent;"),
+            &[JValue::Int(FLAG_ACTIVITY_NEW_TASK)],
+        )?;
+        env.call_method(
+            &context,
+            jni_str!("startActivity"),
+            jni_sig!("(Landroid/content/Intent;)V"),
+            &[JValue::Object(&intent)],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| format!("browser: {e}"))
+}
+
+fn cancelled(attempt: u64) -> bool {
+    ATTEMPT.load(Ordering::SeqCst) != attempt
+}
+
+fn sign_in_nextcloud(server: &str, attempt: u64) -> Result<Option<Connected>, String> {
+    let client = make_client()?;
+    let login = nextcloud::start(&client, server)?;
+    open_browser(&login.login)?;
+    let started = Instant::now();
+    while started.elapsed() < GIVE_UP_AFTER {
+        std::thread::sleep(POLL_EVERY);
+        if cancelled(attempt) {
+            return Ok(None);
+        }
+        // The network can drop while the app is in the background: keep trying.
+        let Ok(Some(creds)) = nextcloud::poll(&client, &login.poll) else {
+            continue;
+        };
+        let url = nextcloud::files_url(&creds.server, &creds.login_name)
+            .ok_or("invalid server answer")?;
+        return Ok(Some(Connected::Nextcloud {
+            url,
+            user: creds.login_name,
+            pass: creds.app_password,
+        }));
+    }
+    Err("timeout".into())
+}
+
+fn sign_in_dropbox(attempt: u64) -> Result<Option<Connected>, String> {
+    let client = make_client()?;
+    let api = dropbox::Api::default();
+    let login = oauth::start(&api.provider)?;
+    open_browser(&login.url)?;
+    let Some(code) = login.wait(GIVE_UP_AFTER, || cancelled(attempt))? else {
+        return Ok(None);
+    };
+    let token = login.finish(&api.provider, &client, &code)?;
+    Ok(Some(Connected::Dropbox(token)))
+}
+
+fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
+    let mut st = lock(state);
+    // The data found on the service replaces what is on screen.
+    let json = st.storage.data.to_json();
+    backup_local(&st.storage.cfg, &st.storage.cfg.active, &json);
+    match connected {
+        Connected::Nextcloud { url, user, pass } => {
+            // A folder already chosen inside the same account is kept.
+            let url = if st.storage.cfg.dav_url.starts_with(&url) {
+                st.storage.cfg.dav_url.clone()
+            } else {
+                url
+            };
+            st.storage.save_dropbox_token("");
+            st.storage.save_dav_config(&url, &user, &pass);
+        }
+        Connected::Dropbox(token) => st.storage.save_dropbox_token(&token),
+    }
+    st.storage.load();
+    let lang = st.storage.cfg.lang.clone();
+    drop(st);
+    sync::refresh(
+        w,
+        state,
+        Some(Box::new(move |w, ok| {
+            let key = if ok { "t_connected" } else { "t_dav_failed" };
+            show_toast(w, &tr(&lang, key));
+        })),
+    );
+}
+
+pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    {
+        let state = state.clone();
+        let weak = window.as_weak();
+        window.on_cloud_connect(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let attempt = ATTEMPT.fetch_add(1, Ordering::SeqCst) + 1;
+            if w.get_cloud_waiting() {
+                w.set_cloud_waiting(false);
+                return;
+            }
+            w.set_settings_dav_status("".into());
+            let provider = w.get_cloud_provider();
+            let server = if provider == NEXTCLOUD {
+                let Some(server) = nextcloud::normalize_server(&w.get_cloud_server()) else {
+                    let lang = lock(&state).storage.cfg.lang.clone();
+                    show_toast(&w, &tr(&lang, "t_dav_missing"));
+                    return;
+                };
+                server
+            } else {
+                String::new()
+            };
+            w.set_cloud_waiting(true);
+
+            let state = state.clone();
+            let weak = w.as_weak();
+            std::thread::spawn(move || {
+                let result = if provider == DROPBOX {
+                    sign_in_dropbox(attempt)
+                } else {
+                    sign_in_nextcloud(&server, attempt)
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(w) = weak.upgrade() else { return };
+                    if cancelled(attempt) {
+                        return;
+                    }
+                    w.set_cloud_waiting(false);
+                    match result {
+                        Ok(Some(connected)) => apply(&w, &state, connected),
+                        Ok(None) => {}
+                        Err(e) => {
+                            log_dav(&lock(&state).storage.cfg, &format!("sign-in: {e}"));
+                            w.set_settings_dav_status(e.as_str().into());
+                            show_toast(&w, &e);
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let state = state.clone();
+        let weak = window.as_weak();
+        window.on_cloud_disconnect(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let mut st = lock(&state);
+            st.storage.save_dropbox_token("");
+            st.storage.load();
+            let lang = st.storage.cfg.lang.clone();
+            w.set_sync_status(status_str(st.storage.status()).into());
+            push_settings(&w, &st);
+            drop(st);
+            sync::refresh(&w, &state, None);
+            show_toast(&w, &tr(&lang, "t_config_cleared"));
+        });
+    }
+}
