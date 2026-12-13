@@ -36,14 +36,7 @@ fn push_widget(state: &AppState) -> Result<(), String> {
 
 pub fn push_month(window: &AppWindow, state: &AppState) {
     #[cfg(target_os = "android")]
-    if let Err(e) = push_widget(state) {
-        window.set_toast_message(format!("Widget: {e}").into());
-        window.set_toast_show(true);
-        let w2 = slint::ComponentHandle::as_weak(window);
-        slint::Timer::single_shot(std::time::Duration::from_secs(15), move || {
-            if let Some(w) = w2.upgrade() { w.set_toast_show(false); }
-        });
-    }
+    let _ = push_widget(state);
 
     let Some(m) = state.month() else { return };
 
