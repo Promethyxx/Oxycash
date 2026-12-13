@@ -213,10 +213,10 @@ pub fn base_dir(cfg: &Config) -> PathBuf {
     #[cfg(target_os = "android")]
     {
         let _ = cfg;
-        if let Some(p) = ANDROID_DATA_DIR.get() {
-            return p.clone();
-        }
-        return PathBuf::from(".");
+        ANDROID_DATA_DIR
+            .get()
+            .cloned()
+            .unwrap_or_else(|| PathBuf::from("."))
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -234,10 +234,9 @@ pub fn backup_dir(cfg: &Config) -> PathBuf {
 pub fn default_conf_file() -> PathBuf {
     #[cfg(target_os = "android")]
     {
-        if let Some(p) = ANDROID_DATA_DIR.get() {
-            return p.join("config.json");
-        }
-        return PathBuf::from("config.json");
+        ANDROID_DATA_DIR
+            .get()
+            .map_or_else(|| PathBuf::from("config.json"), |p| p.join("config.json"))
     }
     #[cfg(not(target_os = "android"))]
     {
