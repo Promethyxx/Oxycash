@@ -18,6 +18,18 @@ const SOURCES: &[(&str, &str)] = &[
     ("ja", include_str!("../i18n/ja.toml")),
     ("ko", include_str!("../i18n/ko.toml")),
     ("hi", include_str!("../i18n/hi.toml")),
+    ("bn", include_str!("../i18n/bn.toml")),
+    ("mr", include_str!("../i18n/mr.toml")),
+    ("ta", include_str!("../i18n/ta.toml")),
+    ("te", include_str!("../i18n/te.toml")),
+    ("th", include_str!("../i18n/th.toml")),
+    ("vi", include_str!("../i18n/vi.toml")),
+    ("id", include_str!("../i18n/id.toml")),
+    ("tl", include_str!("../i18n/tl.toml")),
+    ("sw", include_str!("../i18n/sw.toml")),
+    ("ha", include_str!("../i18n/ha.toml")),
+    ("pcm", include_str!("../i18n/pcm.toml")),
+    ("am", include_str!("../i18n/am.toml")),
 ];
 
 type Table = HashMap<String, String>;

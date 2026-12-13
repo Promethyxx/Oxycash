@@ -4,12 +4,17 @@ use std::sync::Arc;
 
 use slint::fontique_012::{fontique, shared_collection};
 
-const FONTS: [&[u8]; 5] = [
+const FONTS: [&[u8]; 10] = [
     include_bytes!("../assets/fonts/NotoSans.ttf"),
     include_bytes!("../assets/fonts/NotoSansDevanagari.ttf"),
     include_bytes!("../assets/fonts/NotoSansSC.ttf"),
     include_bytes!("../assets/fonts/NotoSansJP.ttf"),
     include_bytes!("../assets/fonts/NotoSansKR.ttf"),
+    include_bytes!("../assets/fonts/NotoSansEthiopic.ttf"),
+    include_bytes!("../assets/fonts/NotoSansBengali.ttf"),
+    include_bytes!("../assets/fonts/NotoSansTamil.ttf"),
+    include_bytes!("../assets/fonts/NotoSansTelugu.ttf"),
+    include_bytes!("../assets/fonts/NotoSansThai.ttf"),
 ];
 
 fn register_into(collection: &mut fontique::Collection) {
@@ -41,6 +46,11 @@ pub fn prefer(lang: &str) {
         (*b"Kana", &cjk[..]),
         (*b"Hang", &cjk[..]),
         (*b"Deva", &["Noto Sans Devanagari"][..]),
+        (*b"Ethi", &["Noto Sans Ethiopic"][..]),
+        (*b"Beng", &["Noto Sans Bengali"][..]),
+        (*b"Taml", &["Noto Sans Tamil"][..]),
+        (*b"Telu", &["Noto Sans Telugu"][..]),
+        (*b"Thai", &["Noto Sans Thai"][..]),
     ] {
         let ids: Vec<_> = families
             .iter()
@@ -64,9 +74,17 @@ mod tests {
             ..Default::default()
         });
         register_into(&mut collection);
-        for name in ["Noto Sans", "Noto Sans Devanagari"]
-            .into_iter()
-            .chain(cjk_order("en"))
+        for name in [
+            "Noto Sans",
+            "Noto Sans Devanagari",
+            "Noto Sans Ethiopic",
+            "Noto Sans Bengali",
+            "Noto Sans Tamil",
+            "Noto Sans Telugu",
+            "Noto Sans Thai",
+        ]
+        .into_iter()
+        .chain(cjk_order("en"))
         {
             assert!(collection.family_id(name).is_some(), "{name}");
         }

@@ -34,7 +34,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - Debts, savings and expenses (fixed, variable, withdrawals)
 - Projection and charts
 - Multiple profiles and 10 currencies
-- 15 languages
+- 27 languages
 - Tabs you can show or hide
 - Light and dark themes, adjustable font size
 - Local JSON storage, with optional WebDAV synchronization (Nextcloud, kDrive...)
@@ -56,7 +56,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 ### fix:
 - Fix the projection calculation
 ### chore:
-- Add languages: Amharic, Arabic, Bengali, Egyptian Arabic, Hausa, Indonesian, Iranian Persian,  Marathi, Nigerian Pidgin, Swahili, Tagalog, Tamil, Telugu, Thai, Turkish, Urdu, Vietnamese
+- Add languages: Arabic, Egyptian Arabic, Iranian Persian, Urdu
 ## 🟡 NEXT
 - WinGet release
 ### feat:
