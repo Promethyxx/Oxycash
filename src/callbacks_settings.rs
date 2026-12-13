@@ -5,9 +5,13 @@ use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
 use crate::config::save_config;
-use crate::i18n::{next_lang, tr};
+use crate::fonts;
+use crate::i18n::tr;
 use crate::push::push_i18n;
-use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings};
+use crate::push::{
+    push_charts, push_debts, push_expenses, push_month, push_projection, push_savings,
+    push_settings,
+};
 use crate::state::{AppState, lock};
 use crate::sync;
 use crate::ui_helpers::{apply_theme, show_toast, status_str};
@@ -320,16 +324,21 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_toggle_lang(move || {
+        window.on_set_lang(move |code| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
-            let new_lang = next_lang(&st.storage.cfg.lang);
-            st.storage.set_lang(new_lang);
-            w.set_lang_label(next_lang(new_lang).to_uppercase().into());
-            push_i18n(&w, new_lang);
-            show_toast(&w, &format!("🌐 {}", new_lang.to_uppercase()));
+            st.storage.set_lang(&code);
+            fonts::prefer(&code);
+            push_i18n(&w, &code);
+            push_month(&w, &st);
+            push_charts(&w, &st);
+            push_debts(&w, &st);
+            push_savings(&w, &st);
+            push_expenses(&w, &st);
+            push_projection(&w, &st);
+            push_settings(&w, &st);
         });
     }
 
@@ -531,7 +540,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 "debts" => st.storage.cfg.show_debts = val,
                 "savings" => st.storage.cfg.show_savings = val,
                 "expenses" => st.storage.cfg.show_expenses = val,
-                "viability" => st.storage.cfg.show_viability = val,
+                "projection" => st.storage.cfg.show_projection = val,
                 "charts" => st.storage.cfg.show_charts = val,
                 _ => return,
             }

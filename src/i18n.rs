@@ -5,6 +5,19 @@ use std::sync::OnceLock;
 const SOURCES: &[(&str, &str)] = &[
     ("en", include_str!("../i18n/en.toml")),
     ("fr", include_str!("../i18n/fr.toml")),
+    ("es", include_str!("../i18n/es.toml")),
+    ("pt", include_str!("../i18n/pt.toml")),
+    ("de", include_str!("../i18n/de.toml")),
+    ("nl", include_str!("../i18n/nl.toml")),
+    ("it", include_str!("../i18n/it.toml")),
+    ("pl", include_str!("../i18n/pl.toml")),
+    ("uk", include_str!("../i18n/uk.toml")),
+    ("ru", include_str!("../i18n/ru.toml")),
+    ("tr", include_str!("../i18n/tr.toml")),
+    ("zh", include_str!("../i18n/zh.toml")),
+    ("ja", include_str!("../i18n/ja.toml")),
+    ("ko", include_str!("../i18n/ko.toml")),
+    ("hi", include_str!("../i18n/hi.toml")),
 ];
 
 type Table = HashMap<String, String>;
@@ -38,14 +51,15 @@ pub fn tr(lang: &str, key: &str) -> String {
         .to_string()
 }
 
-/// The language that follows `lang`, wrapping around.
-pub fn next_lang(lang: &str) -> &'static str {
-    let at = SOURCES.iter().position(|(code, _)| *code == lang);
+/// Every language as `(code, native name)`, in the order of `SOURCES`.
+pub fn languages() -> Vec<(&'static str, &'static str)> {
     SOURCES
         .iter()
-        .cycle()
-        .nth(at.map_or(0, |i| i + 1))
-        .map_or("en", |(code, _)| code)
+        .map(|&(code, _)| {
+            let name = get_translations(code).get("lang_name").copied();
+            (code, name.unwrap_or(code))
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 // oxycash-rs - callbacks_data.rs
-// Callbacks: debt management, savings projects/rows, viability columns/paliers.
+// Callbacks: debt management, savings projects/rows, projection columns/paliers.
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 
@@ -9,11 +9,11 @@ use crate::compute::{
 };
 use crate::i18n::tr;
 use crate::model::{
-    Debt, SavingsProject, SavingsRow, ViabilityBracket, ViabilityColumn, debts_from_json,
+    Debt, ProjectionBracket, ProjectionColumn, SavingsProject, SavingsRow, debts_from_json,
     debts_to_json, new_debt_id, savings_from_json, savings_to_json,
 };
 use crate::money::round2;
-use crate::push::{push_debts, push_month, push_savings, push_viability};
+use crate::push::{push_debts, push_month, push_projection, push_savings};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::show_toast;
 
@@ -548,38 +548,38 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    // ── Viability ─────────────────────────────────────────────────────────────
+    // ── Projection ─────────────────────────────────────────────────────────────
 
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_add_via_bracket(move || {
+        window.on_add_proj_bracket(move || {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
-            let nc = st.storage.data.viability.columns.len();
-            st.storage.data.viability.brackets.push(ViabilityBracket {
+            let nc = st.storage.data.projection.columns.len();
+            st.storage.data.projection.brackets.push(ProjectionBracket {
                 values: vec![0.0; nc],
             });
             st.storage.save();
-            push_viability(&w, &st);
+            push_projection(&w, &st);
         });
     }
 
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_delete_via_bracket(move |idx| {
+        window.on_delete_proj_bracket(move |idx| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.viability.brackets.len() {
-                st.storage.data.viability.brackets.remove(i);
+            if i < st.storage.data.projection.brackets.len() {
+                st.storage.data.projection.brackets.remove(i);
                 st.storage.save();
-                push_viability(&w, &st);
+                push_projection(&w, &st);
             }
         });
     }
@@ -587,7 +587,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_via_cell(move |pi, ci, val| {
+        window.on_update_proj_cell(move |pi, ci, val| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
@@ -595,8 +595,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let p = pi as usize;
             let c = ci as usize;
             let v: String = val.into();
-            if p < st.storage.data.viability.brackets.len() {
-                let pal = &mut st.storage.data.viability.brackets[p];
+            if p < st.storage.data.projection.brackets.len() {
+                let pal = &mut st.storage.data.projection.brackets[p];
                 while pal.values.len() <= c {
                     pal.values.push(0.0);
                 }
@@ -604,7 +604,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     pal.values[c] = n;
                 }
                 st.storage.save();
-                push_viability(&w, &st);
+                push_projection(&w, &st);
             }
         });
     }
@@ -617,7 +617,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            let vc = &st.storage.data.viability;
+            let vc = &st.storage.data.projection;
             let n = vc.n_brackets as usize;
             let cols = &vc.columns;
             if cols.is_empty() {
@@ -639,11 +639,11 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         }
                     })
                     .collect();
-                brackets.push(ViabilityBracket { values: vals });
+                brackets.push(ProjectionBracket { values: vals });
             }
-            st.storage.data.viability.brackets = brackets;
+            st.storage.data.projection.brackets = brackets;
             st.storage.save();
-            push_viability(&w, &st);
+            push_projection(&w, &st);
         });
     }
 
@@ -655,54 +655,54 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            st.storage.data.viability.brackets.clear();
+            st.storage.data.projection.brackets.clear();
             st.storage.save();
-            push_viability(&w, &st);
+            push_projection(&w, &st);
         });
     }
 
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_add_via_column(move || {
+        window.on_add_proj_column(move || {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
             let name = tr(&st.storage.cfg.lang, "def_item");
-            st.storage.data.viability.columns.push(ViabilityColumn {
+            st.storage.data.projection.columns.push(ProjectionColumn {
                 name,
                 value: 0.0,
                 is_income: false,
                 delta_type: "fixed".into(),
                 delta_val: 0.0,
             });
-            for p in &mut st.storage.data.viability.brackets {
+            for p in &mut st.storage.data.projection.brackets {
                 p.values.push(0.0);
             }
             st.storage.save();
-            push_viability(&w, &st);
+            push_projection(&w, &st);
         });
     }
 
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_delete_via_column(move |idx| {
+        window.on_delete_proj_column(move |idx| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.viability.columns.len() {
-                st.storage.data.viability.columns.remove(i);
-                for p in &mut st.storage.data.viability.brackets {
+            if i < st.storage.data.projection.columns.len() {
+                st.storage.data.projection.columns.remove(i);
+                for p in &mut st.storage.data.projection.brackets {
                     if i < p.values.len() {
                         p.values.remove(i);
                     }
                 }
                 st.storage.save();
-                push_viability(&w, &st);
+                push_projection(&w, &st);
             }
         });
     }
@@ -710,16 +710,16 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_via_column_name(move |idx, name| {
+        window.on_update_proj_column_name(move |idx, name| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.viability.columns.len() {
-                st.storage.data.viability.columns[i].name = name.into();
+            if i < st.storage.data.projection.columns.len() {
+                st.storage.data.projection.columns[i].name = name.into();
                 st.storage.save();
-                push_viability(&w, &st);
+                push_projection(&w, &st);
             }
         });
     }
@@ -727,17 +727,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_toggle_via_column_income(move |idx| {
+        window.on_toggle_proj_column_income(move |idx| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.viability.columns.len() {
-                st.storage.data.viability.columns[i].is_income =
-                    !st.storage.data.viability.columns[i].is_income;
+            if i < st.storage.data.projection.columns.len() {
+                st.storage.data.projection.columns[i].is_income =
+                    !st.storage.data.projection.columns[i].is_income;
                 st.storage.save();
-                push_viability(&w, &st);
+                push_projection(&w, &st);
             }
         });
     }

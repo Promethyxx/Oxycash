@@ -283,9 +283,9 @@ pub struct Expenses {
     pub withdrawals: Vec<ExpenseEntry>,
 }
 
-// --- Viability
+// --- Projection
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct ViabilityColumn {
+pub struct ProjectionColumn {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
@@ -304,19 +304,19 @@ fn default_fixed() -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct ViabilityBracket {
+pub struct ProjectionBracket {
     #[serde(rename = "valeurs")]
     pub values: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViabilityConfig {
+pub struct ProjectionConfig {
     #[serde(default)]
     #[serde(rename = "colonnes")]
-    pub columns: Vec<ViabilityColumn>,
+    pub columns: Vec<ProjectionColumn>,
     #[serde(default)]
     #[serde(rename = "paliers")]
-    pub brackets: Vec<ViabilityBracket>,
+    pub brackets: Vec<ProjectionBracket>,
     #[serde(default = "default_n_brackets")]
     #[serde(rename = "n_paliers")]
     pub n_brackets: u32,
@@ -326,54 +326,54 @@ fn default_n_brackets() -> u32 {
     5
 }
 
-impl Default for ViabilityConfig {
+impl Default for ProjectionConfig {
     fn default() -> Self {
         Self {
-            columns: default_viability_columns(),
+            columns: default_projection_columns(),
             brackets: vec![],
             n_brackets: 5,
         }
     }
 }
 
-fn default_viability_columns() -> Vec<ViabilityColumn> {
+fn default_projection_columns() -> Vec<ProjectionColumn> {
     vec![
-        ViabilityColumn {
+        ProjectionColumn {
             name: "Salaire".into(),
             value: 0.0,
             is_income: true,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
-        ViabilityColumn {
+        ProjectionColumn {
             name: "Loyer".into(),
             value: 0.0,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
-        ViabilityColumn {
+        ProjectionColumn {
             name: "Assurance".into(),
             value: 0.0,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
-        ViabilityColumn {
+        ProjectionColumn {
             name: "Frais min.".into(),
             value: 0.0,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
-        ViabilityColumn {
+        ProjectionColumn {
             name: "Tax/mo".into(),
             value: 0.0,
             is_income: false,
             delta_type: "pct".into(),
             delta_val: 0.0,
         },
-        ViabilityColumn {
+        ProjectionColumn {
             name: "Subside".into(),
             value: 0.0,
             is_income: true,
@@ -399,7 +399,7 @@ pub struct AppData {
     pub expenses: Expenses,
     #[serde(default)]
     #[serde(rename = "viabilite")]
-    pub viability: ViabilityConfig,
+    pub projection: ProjectionConfig,
 }
 
 impl AppData {

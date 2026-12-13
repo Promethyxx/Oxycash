@@ -32,8 +32,9 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 
 - Monthly budget: income, withdrawals, paid, to pay, forecast and balance, split between bank and cash
 - Debts, savings and expenses (fixed, variable, withdrawals)
-- Viability and charts
+- Projection and charts
 - Multiple profiles and 10 currencies
+- 15 languages
 - Tabs you can show or hide
 - Light and dark themes, adjustable font size
 - Local JSON storage, with optional WebDAV synchronization (Nextcloud, kDrive...)
@@ -52,7 +53,10 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 # Roadmap
 
 ## 🟢 IN PROGRESS
-- Automate MS Store updates through CI
+### fix:
+- Fix the projection calculation
+### chore:
+- Add languages: Amharic, Arabic, Bengali, Egyptian Arabic, Hausa, Indonesian, Iranian Persian,  Marathi, Nigerian Pidgin, Swahili, Tagalog, Tamil, Telugu, Thai, Turkish, Urdu, Vietnamese
 ## 🟡 NEXT
 - WinGet release
 ### feat:
@@ -65,11 +69,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - Import from CSV and XLSX
 - Encrypted environment
 ### fix:
-- Fix the viability calculation
-### refactor:
-- Rename "Viability" to "Projection"
-### chore:
-- Add languages: Portuguese, Spanish, German, Dutch, Italian, Arabic, Turkish, Mandarin, Korean, Russian, Japanese, Hindi, Polish, Ukrainian
+- Fix the projection calculation
 ## 🔵 LATER
 ### ci:
 - Automate WinGet updates through CI

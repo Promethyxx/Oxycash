@@ -12,7 +12,8 @@ use crate::compute::sync_expenses_from_months;
 use crate::config::Config;
 use crate::profiles::ProfileSync;
 use crate::push::{
-    push_charts, push_debts, push_expenses, push_month, push_savings, push_settings, push_viability,
+    push_charts, push_debts, push_expenses, push_month, push_projection, push_savings,
+    push_settings,
 };
 use crate::state::{AppState, lock};
 use crate::storage::{ProfileChange, Remote, fetch_remote, sync_profiles, upload};
@@ -145,7 +146,7 @@ fn push_data(w: &AppWindow, st: &mut AppState) {
     push_debts(w, st);
     push_savings(w, st);
     push_expenses(w, st);
-    push_viability(w, st);
+    push_projection(w, st);
 }
 
 fn push_status(w: &AppWindow, st: &AppState) {

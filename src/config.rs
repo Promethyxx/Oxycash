@@ -70,8 +70,8 @@ pub struct Config {
     pub show_savings: bool,
     #[serde(default = "default_true")]
     pub show_expenses: bool,
-    #[serde(default = "default_true")]
-    pub show_viability: bool,
+    #[serde(default = "default_true", rename = "show_viability")]
+    pub show_projection: bool,
     #[serde(default = "default_true")]
     pub show_charts: bool,
 }
@@ -111,7 +111,7 @@ impl Default for Config {
             show_debts: true,
             show_savings: true,
             show_expenses: true,
-            show_viability: true,
+            show_projection: true,
             show_charts: true,
         }
     }

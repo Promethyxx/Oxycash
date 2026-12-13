@@ -1,5 +1,6 @@
 // oxycash-rs - ui/i18n.slint
 export global I18n {
+    in-out property <string> cfg-language;
     in-out property <string> jan; in-out property <string> feb;
     in-out property <string> mar; in-out property <string> apr;
     in-out property <string> mai; in-out property <string> jun;
@@ -7,7 +8,7 @@ export global I18n {
     in-out property <string> sep; in-out property <string> oct;
     in-out property <string> nov; in-out property <string> dec;
     in-out property <string> tab-debts; in-out property <string> tab-savings;
-    in-out property <string> tab-expenses; in-out property <string> tab-viability;
+    in-out property <string> tab-expenses; in-out property <string> tab-projection;
     in-out property <string> tab-charts; in-out property <string> tab-config;
     in-out property <string> card-income; in-out property <string> card-withdrawals;
     in-out property <string> card-paid; in-out property <string> card-to-pay;
@@ -47,12 +48,12 @@ export global I18n {
     in-out property <string> sav-title;
     in-out property <string> sav-add-project; in-out property <string> sav-add-entry;
     in-out property <string> exp-title; in-out property <string> exp-name; in-out property <string> exp-total;
-    in-out property <string> via-title; in-out property <string> via-subtitle;
-    in-out property <string> via-columns; in-out property <string> via-add-col;
-    in-out property <string> via-generate; in-out property <string> via-clear;
-    in-out property <string> via-add-bracket;
-    in-out property <string> via-no-brackets;
-    in-out property <string> via-balance;
+    in-out property <string> proj-title; in-out property <string> proj-subtitle;
+    in-out property <string> proj-columns; in-out property <string> proj-add-col;
+    in-out property <string> proj-generate; in-out property <string> proj-clear;
+    in-out property <string> proj-add-bracket;
+    in-out property <string> proj-no-brackets;
+    in-out property <string> proj-balance;
     in-out property <string> charts-title; in-out property <string> charts-income;
     in-out property <string> charts-paid; in-out property <string> charts-to-pay;
     in-out property <string> charts-withdrawals; in-out property <string> charts-forecast;

@@ -5,17 +5,17 @@ import { I18n }         from "i18n.slint";
 export { Palette }
 export { I18n }
 import { MonthView, LineItem, PaymentItem, RegisterEntry } from "month_view.slint";
-import { SettingsView, ProfileItem } from "settings.slint";
+import { SettingsView, ProfileItem, LangItem } from "settings.slint";
 import { ChartsView }   from "charts_view.slint";
 import { DebtsView, DebtItem }    from "debts_view.slint";
 import { SavingsView, SavingsEntry, SavingsRowItem }  from "savings_view.slint";
 import { ExpensesView, ExpenseSection, ExpenseLine } from "expenses_view.slint";
-import { ViabilityView, ViaColumn, ViaBracket, ViaBracketCell } from "viability_view.slint";
+import { ProjectionView, ProjColumn, ProjBracket, ProjBracketCell } from "projection_view.slint";
 
 export enum Tab {
     JAN, FEB, MAR, APR, MAI, JUN,
     JUL, AUG, SEP, OCT, NOV, DEC,
-    Debts, Savings, Expenses, Viability, Charts, Config
+    Debts, Savings, Expenses, Projection, Charts, Config
 }
 
 component TabButton inherits Rectangle {
@@ -98,6 +98,7 @@ export component AppWindow inherits Window {
     title: "Oxycash";
     icon: @image-url("../assets/Oxycash_icon.png");
     background: Palette.bg;
+    default-font-family: "Noto Sans";
     min-width: 320px;
     min-height: 480px;
 
@@ -109,7 +110,6 @@ export component AppWindow inherits Window {
     in property <string>    currency:        "CHF";
     in property <bool>      is-dark:         true;
     in property <length>   status-bar-height: 0px;
-    in property <string>   lang-label:      "FR";
     in property <string>    toast-message:   "";
     in property <bool>      toast-show:      false;
     // Backup
@@ -174,13 +174,15 @@ export component AppWindow inherits Window {
     in property <ExpenseSection> expenses-occasional:  { label: "", lines: [], total: 0.0 };
     in property <ExpenseSection> expenses-withdrawals: { label: "", lines: [], total: 0.0 };
 
-    // Viability properties
-    in property <[ViaColumn]>  via-columns: [];
-    in property <[ViaBracket]>  via-brackets: [];
-    in property <int>          via-n-brackets: 5;
+    // Projection properties
+    in property <[ProjColumn]>  proj-columns: [];
+    in property <[ProjBracket]>  proj-brackets: [];
+    in property <int>          proj-n-brackets: 5;
 
     // Settings properties
     in property <[ProfileItem]> settings-profiles:  [];
+    in property <[LangItem]>    settings-languages: [];
+    in property <string>        settings-lang: "en";
     in property <string>        settings-dav-status: "";
     in-out property <string>    settings-dav-url:   "";
     in-out property <string>    settings-dav-user:  "";
@@ -196,13 +198,13 @@ export component AppWindow inherits Window {
     in-out property <bool>      show-debts: true;
     in-out property <bool>      show-savings: true;
     in-out property <bool>      show-expenses: true;
-    in-out property <bool>      show-viability: true;
+    in-out property <bool>      show-projection: true;
     in-out property <bool>      show-charts: true;
 
     callback tab-changed(Tab);
     callback save-requested();
     callback toggle-theme();
-    callback toggle-lang();
+    callback set-lang(string);
     callback font-scale-down();
     callback font-scale-up();
     callback go-config();
@@ -235,15 +237,15 @@ export component AppWindow inherits Window {
     callback add-saving-row(int);
     callback delete-saving-row(int, int);
     callback update-saving-row-field(int, int, string, string);
-    callback add-via-bracket();
-    callback delete-via-bracket(int);
-    callback update-via-cell(int, int, string);
+    callback add-proj-bracket();
+    callback delete-proj-bracket(int);
+    callback update-proj-cell(int, int, string);
     callback generate-via();
     callback clear-via();
-    callback add-via-column();
-    callback delete-via-column(int);
-    callback update-via-column-name(int, string);
-    callback toggle-via-column-income(int);
+    callback add-proj-column();
+    callback delete-proj-column(int);
+    callback update-proj-column-name(int, string);
+    callback toggle-proj-column-income(int);
     callback save-dav();
     callback test-dav();
     callback clear-dav();
@@ -339,15 +341,6 @@ export component AppWindow inherits Window {
                                 horizontal-alignment: center; vertical-alignment: center; }
                         }
 
-                        // Lang toggle
-                        Rectangle {
-                            width: 36px; height: 36px; border-radius: 8px;
-                            border-width: 1px; border-color: Palette.gold;
-                            TouchArea { clicked => { root.toggle-lang(); } }
-                            Text { text: lang-label; font-size: 12px + Palette.font-offset; font-weight: 700; color: Palette.gold;
-                                horizontal-alignment: center; vertical-alignment: center; }
-                        }
-
                         // Theme toggle
                         Rectangle {
                             width: 36px; height: 36px; border-radius: 18px;
@@ -386,7 +379,7 @@ export component AppWindow inherits Window {
                         if show-debts : TabButton { label: I18n.tab-debts;     active: current-tab == Tab.Debts;     special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Debts); } }
                         if show-savings : TabButton { label: I18n.tab-savings;   active: current-tab == Tab.Savings;   special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Savings); } }
                         if show-expenses : TabButton { label: I18n.tab-expenses;  active: current-tab == Tab.Expenses;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Expenses); } }
-                        if show-viability : TabButton { label: I18n.tab-viability; active: current-tab == Tab.Viability; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Viability); } }
+                        if show-projection : TabButton { label: I18n.tab-projection; active: current-tab == Tab.Projection; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Projection); } }
                         if show-charts : TabButton { label: I18n.tab-charts;    active: current-tab == Tab.Charts;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Charts); } }
                         TabButton { label: I18n.tab-config;    active: current-tab == Tab.Config;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Config); } }
                     }
@@ -470,20 +463,20 @@ export component AppWindow inherits Window {
                 occasional:  expenses-occasional;
                 withdrawals: expenses-withdrawals;
             }
-            if current-tab == Tab.Viability : ViabilityView {
+            if current-tab == Tab.Projection : ProjectionView {
                 currency:     currency;
-                columns:      via-columns;
-                brackets:      via-brackets;
-                n-brackets:    via-n-brackets;
-                add-bracket              => { root.add-via-bracket(); }
-                delete-bracket(i)        => { root.delete-via-bracket(i); }
-                update-cell(p, c, v)    => { root.update-via-cell(p, c, v); }
+                columns:      proj-columns;
+                brackets:      proj-brackets;
+                n-brackets:    proj-n-brackets;
+                add-bracket              => { root.add-proj-bracket(); }
+                delete-bracket(i)        => { root.delete-proj-bracket(i); }
+                update-cell(p, c, v)    => { root.update-proj-cell(p, c, v); }
                 generate-brackets        => { root.generate-via(); }
                 clear-brackets           => { root.clear-via(); }
-                add-column              => { root.add-via-column(); }
-                delete-column(i)        => { root.delete-via-column(i); }
-                update-column-name(i,n) => { root.update-via-column-name(i, n); }
-                toggle-column-income(i) => { root.toggle-via-column-income(i); }
+                add-column              => { root.add-proj-column(); }
+                delete-column(i)        => { root.delete-proj-column(i); }
+                update-column-name(i,n) => { root.update-proj-column-name(i, n); }
+                toggle-column-income(i) => { root.toggle-proj-column-income(i); }
             }
             if current-tab == Tab.Charts    : ChartsView {
                 currency:              currency;
@@ -512,6 +505,9 @@ export component AppWindow inherits Window {
                 currency:      currency;
                 is-dark:       is-dark;
                 profiles:      settings-profiles;
+                languages:     settings-languages;
+                lang:          settings-lang;
+                set-lang(code) => { root.set-lang(code); }
                 dav-status:    settings-dav-status;
                 dav-url   <=>  settings-dav-url;
                 dav-user  <=>  settings-dav-user;
@@ -548,7 +544,7 @@ export component AppWindow inherits Window {
                 show-debts <=> root.show-debts;
                 show-savings <=> root.show-savings;
                 show-expenses <=> root.show-expenses;
-                show-viability <=> root.show-viability;
+                show-projection <=> root.show-projection;
                 show-charts <=> root.show-charts;
                 set-tab-visible(n, v) => { root.set-tab-visible(n, v); }
             }

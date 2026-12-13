@@ -144,6 +144,11 @@ component InputField inherits Rectangle {
     }
 }
 
+export struct LangItem {
+    code: string,
+    name: string,
+}
+
 export component SettingsView inherits Flickable {
     content-width: self.width;
 
@@ -166,13 +171,16 @@ export component SettingsView inherits Flickable {
     in-out property <bool>   dav2-enabled: false;
     in property <string>     dav2-status:  "";
 
+    in property <[LangItem]> languages: [];
+    in property <string>     lang: "en";
+
     // Currency
     in-out property <string> currency-edit: "CHF";
 
     in-out property <bool> show-debts: true;
     in-out property <bool> show-savings: true;
     in-out property <bool> show-expenses: true;
-    in-out property <bool> show-viability: true;
+    in-out property <bool> show-projection: true;
     in-out property <bool> show-charts: true;
 
     // Backup
@@ -183,6 +191,7 @@ export component SettingsView inherits Flickable {
     in property <string>     backup-dir-display: "";
 
     callback toggle-theme;
+    callback set-lang(string);
     callback save-dav();
     callback test-dav();
     callback clear-dav();
@@ -374,7 +383,7 @@ export component SettingsView inherits Flickable {
             Toggle { label: I18n.tab-debts; value <=> root.show-debts; changed(v) => { root.set-tab-visible("debts", v); } }
             Toggle { label: I18n.tab-savings; value <=> root.show-savings; changed(v) => { root.set-tab-visible("savings", v); } }
             Toggle { label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }
-            Toggle { label: I18n.tab-viability; value <=> root.show-viability; changed(v) => { root.set-tab-visible("viability", v); } }
+            Toggle { label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible("projection", v); } }
             Toggle { label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible("charts", v); } }
         }
 
@@ -392,6 +401,35 @@ export component SettingsView inherits Flickable {
                         text: is-dark ? I18n.cfg-dark-to-light : I18n.cfg-light-to-dark;
                         font-size: 15px + Palette.font-offset; font-weight: 600;
                         color: Palette.text; vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // ── Language ─────────────────────────
+        Card {
+            title: I18n.cfg-language;
+            Rectangle {
+                height: ceil(languages.length / 3) * 42px - 6px;
+                for item[i] in languages : Rectangle {
+                    x: mod(i, 3) * (self.width + 6px);
+                    y: floor(i / 3) * 42px;
+                    width: (parent.width - 12px) / 3;
+                    height: 36px;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: item.code == root.lang ? Palette.gold : Palette.card-border;
+                    TouchArea { clicked => { root.set-lang(item.code); } }
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: item.name;
+                        font-size: 14px + Palette.font-offset;
+                        font-weight: item.code == root.lang ? 700 : 400;
+                        color: item.code == root.lang ? Palette.gold : Palette.text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
             }

@@ -10,8 +10,8 @@ use crate::model::today;
 use crate::model::{Line, MONTHS, Payment, Recurring};
 use crate::money::round2;
 use crate::push::{
-    push_charts, push_debts, push_expenses, push_month, push_register, push_savings, push_settings,
-    push_viability,
+    push_charts, push_debts, push_expenses, push_month, push_projection, push_register,
+    push_savings, push_settings,
 };
 use crate::state::{AppState, lock};
 use crate::ui_helpers::tab_to_month_key;
@@ -42,7 +42,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     Tab::Debts => push_debts(&w, &st),
                     Tab::Savings => push_savings(&w, &st),
                     Tab::Expenses => push_expenses(&w, &st),
-                    Tab::Viability => push_viability(&w, &st),
+                    Tab::Projection => push_projection(&w, &st),
                     Tab::Config => push_settings(&w, &st),
                     _ => {}
                 }

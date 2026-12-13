@@ -11,8 +11,8 @@ use crate::ui_helpers::{
     color_for, hex_color, make_bool_model, make_line_items, make_payment_items,
 };
 use crate::{
-    AppWindow, DebtItem, ExpenseLine, ExpenseSection, I18n, ProfileItem, RegisterEntry,
-    SavingsEntry, SavingsRowItem, ViaBracket, ViaBracketCell, ViaColumn,
+    AppWindow, DebtItem, ExpenseLine, ExpenseSection, I18n, LangItem, ProfileItem, ProjBracket,
+    ProjBracketCell, ProjColumn, RegisterEntry, SavingsEntry, SavingsRowItem,
 };
 
 // ── Android widget ────────────────────────────────────────────────────────────
@@ -457,47 +457,47 @@ pub fn push_expenses(window: &AppWindow, state: &AppState) {
     ));
 }
 
-// ── Viability ─────────────────────────────────────────────────────────────────
+// ── Projection ─────────────────────────────────────────────────────────────────
 
 /// Default columns are stored under fixed names and translated on screen.
 fn column_label(name: &str, lang: &str) -> String {
     let key = match name {
-        "Salaire" => "via_salary",
-        "Loyer" => "via_rent",
-        "Assurance" => "via_insurance",
-        "Frais min." => "via_min_costs",
-        "Tax/mo" => "via_tax",
-        "Subside" => "via_subsidy",
+        "Salaire" => "proj_salary",
+        "Loyer" => "proj_rent",
+        "Assurance" => "proj_insurance",
+        "Frais min." => "proj_min_costs",
+        "Tax/mo" => "proj_tax",
+        "Subside" => "proj_subsidy",
         _ => return name.to_string(),
     };
     i18n::tr(lang, key)
 }
 
-pub fn push_viability(window: &AppWindow, state: &AppState) {
-    let vc = &state.storage.data.viability;
+pub fn push_projection(window: &AppWindow, state: &AppState) {
+    let vc = &state.storage.data.projection;
 
-    let cols: Vec<ViaColumn> = vc
+    let cols: Vec<ProjColumn> = vc
         .columns
         .iter()
         .enumerate()
-        .map(|(i, c)| ViaColumn {
+        .map(|(i, c)| ProjColumn {
             name: column_label(&c.name, &state.storage.cfg.lang).into(),
             is_income: c.is_income,
             delta_type: c.delta_type.clone().into(),
             idx: i as i32,
         })
         .collect();
-    window.set_via_columns(ModelRc::new(VecModel::from(cols)));
+    window.set_proj_columns(ModelRc::new(VecModel::from(cols)));
 
-    let pals: Vec<ViaBracket> = vc
+    let pals: Vec<ProjBracket> = vc
         .brackets
         .iter()
         .enumerate()
         .map(|(pi, p)| {
-            let cells: Vec<ViaBracketCell> = p
+            let cells: Vec<ProjBracketCell> = p
                 .values
                 .iter()
-                .map(|&v| ViaBracketCell { value: v as f32 })
+                .map(|&v| ProjBracketCell { value: v as f32 })
                 .collect();
             let balance: f64 = vc
                 .columns
@@ -508,15 +508,15 @@ pub fn push_viability(window: &AppWindow, state: &AppState) {
                     if c.is_income { v } else { -v }
                 })
                 .sum();
-            ViaBracket {
+            ProjBracket {
                 cells: ModelRc::new(VecModel::from(cells)),
                 balance: balance as f32,
                 idx: pi as i32,
             }
         })
         .collect();
-    window.set_via_brackets(ModelRc::new(VecModel::from(pals)));
-    window.set_via_n_brackets(vc.n_brackets as i32);
+    window.set_proj_brackets(ModelRc::new(VecModel::from(pals)));
+    window.set_proj_n_brackets(vc.n_brackets as i32);
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────────
@@ -537,6 +537,16 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
         })
         .collect();
     window.set_settings_profiles(ModelRc::new(VecModel::from(items)));
+
+    let languages: Vec<LangItem> = i18n::languages()
+        .into_iter()
+        .map(|(code, name)| LangItem {
+            code: code.into(),
+            name: name.into(),
+        })
+        .collect();
+    window.set_settings_languages(ModelRc::new(VecModel::from(languages)));
+    window.set_settings_lang(cfg.lang.as_str().into());
 
     // DAV credentials are global
     window.set_settings_dav_url(cfg.dav_url.clone().into());
@@ -559,7 +569,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_show_debts(cfg.show_debts);
     window.set_show_savings(cfg.show_savings);
     window.set_show_expenses(cfg.show_expenses);
-    window.set_show_viability(cfg.show_viability);
+    window.set_show_projection(cfg.show_projection);
     window.set_show_charts(cfg.show_charts);
 }
 
@@ -575,6 +585,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
             }
         };
     }
+    set!(set_cfg_language, "cfg_language");
     set!(set_jan, "jan");
     set!(set_feb, "feb");
     set!(set_mar, "mar");
@@ -590,7 +601,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_tab_debts, "tab_debts");
     set!(set_tab_savings, "tab_savings");
     set!(set_tab_expenses, "tab_expenses");
-    set!(set_tab_viability, "tab_viability");
+    set!(set_tab_projection, "tab_projection");
     set!(set_tab_charts, "tab_charts");
     set!(set_tab_config, "tab_config");
     set!(set_card_income, "card_income");
@@ -663,15 +674,15 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_exp_title, "exp_title");
     set!(set_exp_name, "exp_name");
     set!(set_exp_total, "exp_total");
-    set!(set_via_title, "via_title");
-    set!(set_via_subtitle, "via_subtitle");
-    set!(set_via_columns, "via_columns");
-    set!(set_via_add_col, "via_add_col");
-    set!(set_via_generate, "via_generate");
-    set!(set_via_clear, "via_clear");
-    set!(set_via_add_bracket, "via_add_bracket");
-    set!(set_via_no_brackets, "via_no_brackets");
-    set!(set_via_balance, "via_balance");
+    set!(set_proj_title, "proj_title");
+    set!(set_proj_subtitle, "proj_subtitle");
+    set!(set_proj_columns, "proj_columns");
+    set!(set_proj_add_col, "proj_add_col");
+    set!(set_proj_generate, "proj_generate");
+    set!(set_proj_clear, "proj_clear");
+    set!(set_proj_add_bracket, "proj_add_bracket");
+    set!(set_proj_no_brackets, "proj_no_brackets");
+    set!(set_proj_balance, "proj_balance");
     set!(set_charts_title, "charts_title");
     set!(set_charts_income, "charts_income");
     set!(set_charts_paid, "charts_paid");

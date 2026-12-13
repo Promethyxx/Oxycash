@@ -10,6 +10,7 @@ mod callbacks_misc;
 mod callbacks_settings;
 mod compute;
 mod config;
+mod fonts;
 mod i18n;
 mod model;
 mod money;
@@ -31,8 +32,8 @@ use std::sync::{Arc, Mutex};
 
 use compute::sync_expenses_from_months;
 use push::{
-    push_charts, push_debts, push_expenses, push_i18n, push_month, push_savings, push_settings,
-    push_viability,
+    push_charts, push_debts, push_expenses, push_i18n, push_month, push_projection, push_savings,
+    push_settings,
 };
 use state::{AppState, lock};
 use ui_helpers::{apply_theme, month_key_to_tab, status_str};
@@ -69,13 +70,14 @@ fn run() -> Result<(), slint::PlatformError> {
         window.set_profile_name(st.storage.active_profile().name.clone().into());
         window.set_currency(st.storage.cfg.currency.clone().into());
         window.set_sync_status(status_str(st.storage.status()).into());
-        window.set_lang_label(i18n::next_lang(&st.storage.cfg.lang).to_uppercase().into());
+        fonts::register();
+        fonts::prefer(&st.storage.cfg.lang);
         push_month(&window, &st);
         push_charts(&window, &st);
         push_debts(&window, &st);
         push_savings(&window, &st);
         push_expenses(&window, &st);
-        push_viability(&window, &st);
+        push_projection(&window, &st);
         push_settings(&window, &st);
         apply_theme(&window, true);
         #[cfg(target_os = "android")]
