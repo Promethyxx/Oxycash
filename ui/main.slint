@@ -10,7 +10,7 @@ import { ChartsView }   from "charts_view.slint";
 import { DebtsView, DebtItem }    from "debts_view.slint";
 import { SavingsView, SavingsEntry, SavingsRowItem }  from "savings_view.slint";
 import { ExpensesView, ExpenseSection, ExpenseLine } from "expenses_view.slint";
-import { ViabilityView, ViaColumn, ViaPalier, ViaPalierCell } from "viability_view.slint";
+import { ViabilityView, ViaColumn, ViaBracket, ViaBracketCell } from "viability_view.slint";
 
 export enum Tab {
     JAN, FEB, MAR, APR, MAI, JUN,
@@ -176,8 +176,8 @@ export component AppWindow inherits Window {
 
     // Viability properties
     in property <[ViaColumn]>  via-columns: [];
-    in property <[ViaPalier]>  via-paliers: [];
-    in property <int>          via-n-paliers: 5;
+    in property <[ViaBracket]>  via-brackets: [];
+    in property <int>          via-n-brackets: 5;
 
     // Settings properties
     in property <[ProfileItem]> settings-profiles:  [];
@@ -208,7 +208,7 @@ export component AppWindow inherits Window {
     callback go-config();
     callback toggle-section(int);
     callback toggle-line(int, int);
-    callback update-banque(int, int, string);
+    callback update-bank(int, int, string);
     callback update-cash(int, int, string);
     callback update-name(int, int, string);
     callback delete-line(int, int);
@@ -235,8 +235,8 @@ export component AppWindow inherits Window {
     callback add-saving-row(int);
     callback delete-saving-row(int, int);
     callback update-saving-row-field(int, int, string, string);
-    callback add-via-palier();
-    callback delete-via-palier(int);
+    callback add-via-bracket();
+    callback delete-via-bracket(int);
     callback update-via-cell(int, int, string);
     callback generate-via();
     callback clear-via();
@@ -425,7 +425,7 @@ export component AppWindow inherits Window {
                 save-requested  => { root.save-requested(); }
                 toggle-section(i)      => { root.toggle-section(i); }
                 toggle-line(s, l)      => { root.toggle-line(s, l); }
-                update-banque(s, l, v) => { root.update-banque(s, l, v); }
+                update-bank(s, l, v) => { root.update-bank(s, l, v); }
                 update-cash(s, l, v)   => { root.update-cash(s, l, v); }
                 update-name(s, l, v)   => { root.update-name(s, l, v); }
                 delete-line(s, l)      => { root.delete-line(s, l); }
@@ -473,13 +473,13 @@ export component AppWindow inherits Window {
             if current-tab == Tab.Viability : ViabilityView {
                 currency:     currency;
                 columns:      via-columns;
-                paliers:      via-paliers;
-                n-paliers:    via-n-paliers;
-                add-palier              => { root.add-via-palier(); }
-                delete-palier(i)        => { root.delete-via-palier(i); }
+                brackets:      via-brackets;
+                n-brackets:    via-n-brackets;
+                add-bracket              => { root.add-via-bracket(); }
+                delete-bracket(i)        => { root.delete-via-bracket(i); }
                 update-cell(p, c, v)    => { root.update-via-cell(p, c, v); }
-                generate-paliers        => { root.generate-via(); }
-                clear-paliers           => { root.clear-via(); }
+                generate-brackets        => { root.generate-via(); }
+                clear-brackets           => { root.clear-via(); }
                 add-column              => { root.add-via-column(); }
                 delete-column(i)        => { root.delete-via-column(i); }
                 update-column-name(i,n) => { root.update-via-column-name(i, n); }

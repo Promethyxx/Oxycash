@@ -46,8 +46,8 @@ pub struct Recurring {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Line {
     pub name: String,
-    #[serde(default)]
-    pub banque: f64,
+    #[serde(default, rename = "banque")]
+    pub bank: f64,
     #[serde(default)]
     pub cash: f64,
     #[serde(default)]
@@ -62,7 +62,7 @@ impl Line {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            banque: 0.0,
+            bank: 0.0,
             cash: 0.0,
             payments: vec![],
             recurring: None,
@@ -71,15 +71,27 @@ impl Line {
     }
 
     /// Sum of recorded payments
-    pub fn etat(&self) -> f64 {
+    pub fn paid(&self) -> f64 {
         money::sum(self.payments.iter().map(|p| p.amount))
     }
 
+    /// Budgeted (bank, cash). An unbudgeted line counts for what was paid, on the bank side.
+    pub fn budget(&self) -> (f64, f64) {
+        if money::cents(self.bank) == 0 && money::cents(self.cash) == 0 {
+            (self.paid(), 0.0)
+        } else {
+            (self.bank, self.cash)
+        }
+    }
+
+    pub fn budget_total(&self) -> f64 {
+        let (bank, cash) = self.budget();
+        money::amount(money::cents(bank) + money::cents(cash))
+    }
+
     /// Remaining budget
-    pub fn solde(&self) -> f64 {
-        money::amount(
-            money::cents(self.banque) + money::cents(self.cash) - money::cents(self.etat()),
-        )
+    pub fn remaining(&self) -> f64 {
+        money::amount(money::cents(self.bank) + money::cents(self.cash) - money::cents(self.paid()))
     }
 }
 
@@ -88,9 +100,11 @@ impl Line {
 pub struct Month {
     pub name: String,
     #[serde(default)]
-    pub revenus: Vec<Line>,
+    #[serde(rename = "revenus")]
+    pub income: Vec<Line>,
     #[serde(default)]
-    pub retraits: Vec<Line>,
+    #[serde(rename = "retraits")]
+    pub withdrawals: Vec<Line>,
     #[serde(default, rename = "fixes")]
     pub fixed: Vec<Line>,
     #[serde(default)]
@@ -100,9 +114,9 @@ pub struct Month {
 impl Month {
     pub fn section(&self, key: &str) -> &Vec<Line> {
         match key {
-            "revenus" => &self.revenus,
-            "retraits" => &self.retraits,
-            "fixes" => &self.fixed,
+            "income" => &self.income,
+            "withdrawals" => &self.withdrawals,
+            "fixed" => &self.fixed,
             "variables" => &self.variables,
             _ => {
                 eprintln!("section: unknown key '{}'", key);
@@ -113,9 +127,9 @@ impl Month {
 
     pub fn section_mut(&mut self, key: &str) -> &mut Vec<Line> {
         match key {
-            "revenus" => &mut self.revenus,
-            "retraits" => &mut self.retraits,
-            "fixes" => &mut self.fixed,
+            "income" => &mut self.income,
+            "withdrawals" => &mut self.withdrawals,
+            "fixed" => &mut self.fixed,
             "variables" => &mut self.variables,
             _ => {
                 eprintln!("section_mut: unknown key '{}'", key);
@@ -127,7 +141,7 @@ impl Month {
 
 // --- Debts
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct Dette {
+pub struct Debt {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
     #[serde(default)]
@@ -135,20 +149,23 @@ pub struct Dette {
     #[serde(default, rename = "creancier")]
     pub creditor: String,
     #[serde(default)]
-    pub poursuite: String,
+    #[serde(rename = "poursuite")]
+    pub pursuit: String,
     #[serde(default)]
-    pub solde: f64,
+    #[serde(rename = "solde")]
+    pub balance: f64,
     #[serde(default, rename = "soldeOk")]
-    pub solde_ok: f64,
+    pub balance_ok: f64,
     #[serde(default)]
-    pub etat: String,
+    #[serde(rename = "etat")]
+    pub status: String,
     #[serde(default)]
     pub date: String,
 }
 
 // --- Savings
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EpargneSondage {
+pub struct SavingsPoll {
     #[serde(default = "default_nouveau")]
     pub name: String,
     #[serde(default)]
@@ -158,11 +175,12 @@ pub struct EpargneSondage {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EpargneAchat {
+pub struct WishlistItem {
     #[serde(default = "default_nouveau")]
     pub name: String,
     #[serde(default)]
-    pub prix: f64,
+    #[serde(rename = "prix")]
+    pub price: f64,
     #[serde(default)]
     pub url: String,
 }
@@ -171,7 +189,7 @@ pub struct EpargneAchat {
 pub struct Wishlist {
     pub label: String,
     #[serde(default)]
-    pub items: Vec<EpargneAchat>,
+    pub items: Vec<WishlistItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -179,9 +197,11 @@ pub struct SavingsRow {
     #[serde(default = "default_nouveau")]
     pub name: String,
     #[serde(default)]
-    pub montant: f64,
+    #[serde(rename = "montant")]
+    pub saved: f64,
     #[serde(default)]
-    pub cible: f64,
+    #[serde(rename = "cible")]
+    pub target: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -189,9 +209,11 @@ pub struct SavingsProject {
     #[serde(default = "default_projet")]
     pub label: String,
     #[serde(default)]
-    pub montant: f64,
+    #[serde(rename = "montant")]
+    pub saved: f64,
     #[serde(default)]
-    pub cible: f64,
+    #[serde(rename = "cible")]
+    pub target: f64,
     #[serde(default)]
     pub rows: Vec<SavingsRow>,
     #[serde(default = "default_true")]
@@ -209,8 +231,8 @@ impl Default for SavingsProject {
     fn default() -> Self {
         Self {
             label: "Projet".into(),
-            montant: 0.0,
-            cible: 0.0,
+            saved: 0.0,
+            target: 0.0,
             rows: vec![],
             open: true,
         }
@@ -218,9 +240,10 @@ impl Default for SavingsProject {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct Epargne {
+pub struct SavingsData {
     #[serde(default)]
-    pub sondages: Vec<EpargneSondage>,
+    #[serde(rename = "sondages")]
+    pub polls: Vec<SavingsPoll>,
     #[serde(default)]
     pub wishlists: Vec<Wishlist>,
     #[serde(default)]
@@ -233,14 +256,14 @@ fn default_nouveau() -> String {
 
 // --- Expenses
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FraisLine {
+pub struct ExpenseEntry {
     #[serde(default = "default_nouveau")]
     pub name: String,
     /// 12 valeurs, une par mois
     pub monthly: [f64; 12],
 }
 
-impl Default for FraisLine {
+impl Default for ExpenseEntry {
     fn default() -> Self {
         Self {
             name: "Nouveau".into(),
@@ -250,22 +273,24 @@ impl Default for FraisLine {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct Frais {
+pub struct Expenses {
     #[serde(default, rename = "fixes")]
-    pub fixed: Vec<FraisLine>,
+    pub fixed: Vec<ExpenseEntry>,
     #[serde(default, rename = "ponctuels")]
-    pub occasional: Vec<FraisLine>,
+    pub occasional: Vec<ExpenseEntry>,
     #[serde(default)]
-    pub retraits: Vec<FraisLine>,
+    #[serde(rename = "retraits")]
+    pub withdrawals: Vec<ExpenseEntry>,
 }
 
 // --- Viability
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct ViabiliteColonne {
+pub struct ViabilityColumn {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
-    pub valeur: f64,
+    #[serde(rename = "valeur")]
+    pub value: f64,
     #[serde(default)]
     pub is_income: bool,
     #[serde(default = "default_fixed")]
@@ -279,74 +304,78 @@ fn default_fixed() -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct ViabilitePalier {
-    pub valeurs: Vec<f64>,
+pub struct ViabilityBracket {
+    #[serde(rename = "valeurs")]
+    pub values: Vec<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ViabiliteConfig {
+pub struct ViabilityConfig {
     #[serde(default)]
-    pub colonnes: Vec<ViabiliteColonne>,
+    #[serde(rename = "colonnes")]
+    pub columns: Vec<ViabilityColumn>,
     #[serde(default)]
-    pub paliers: Vec<ViabilitePalier>,
-    #[serde(default = "default_n_paliers")]
-    pub n_paliers: u32,
+    #[serde(rename = "paliers")]
+    pub brackets: Vec<ViabilityBracket>,
+    #[serde(default = "default_n_brackets")]
+    #[serde(rename = "n_paliers")]
+    pub n_brackets: u32,
 }
 
-fn default_n_paliers() -> u32 {
+fn default_n_brackets() -> u32 {
     5
 }
 
-impl Default for ViabiliteConfig {
+impl Default for ViabilityConfig {
     fn default() -> Self {
         Self {
-            colonnes: default_viabilite_colonnes(),
-            paliers: vec![],
-            n_paliers: 5,
+            columns: default_viability_columns(),
+            brackets: vec![],
+            n_brackets: 5,
         }
     }
 }
 
-fn default_viabilite_colonnes() -> Vec<ViabiliteColonne> {
+fn default_viability_columns() -> Vec<ViabilityColumn> {
     vec![
-        ViabiliteColonne {
+        ViabilityColumn {
             name: "Salaire".into(),
-            valeur: 0.0,
+            value: 0.0,
             is_income: true,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
-        ViabiliteColonne {
+        ViabilityColumn {
             name: "Loyer".into(),
-            valeur: 0.0,
+            value: 0.0,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
-        ViabiliteColonne {
+        ViabilityColumn {
             name: "Assurance".into(),
-            valeur: 0.0,
+            value: 0.0,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
-        ViabiliteColonne {
+        ViabilityColumn {
             name: "Frais min.".into(),
-            valeur: 0.0,
+            value: 0.0,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
-        ViabiliteColonne {
+        ViabilityColumn {
             name: "Tax/mo".into(),
-            valeur: 0.0,
+            value: 0.0,
             is_income: false,
             delta_type: "pct".into(),
             delta_val: 0.0,
         },
-        ViabiliteColonne {
+        ViabilityColumn {
             name: "Subside".into(),
-            valeur: 0.0,
+            value: 0.0,
             is_income: true,
             delta_type: "fixed".into(),
             delta_val: 0.0,
@@ -360,13 +389,17 @@ pub struct AppData {
     #[serde(default)]
     pub months: HashMap<String, Month>,
     #[serde(default)]
-    pub dettes: Vec<Dette>,
+    #[serde(rename = "dettes")]
+    pub debts: Vec<Debt>,
     #[serde(default)]
-    pub epargne: Epargne,
+    #[serde(rename = "epargne")]
+    pub savings: SavingsData,
     #[serde(default)]
-    pub frais: Frais,
+    #[serde(rename = "frais")]
+    pub expenses: Expenses,
     #[serde(default)]
-    pub viabilite: ViabiliteConfig,
+    #[serde(rename = "viabilite")]
+    pub viability: ViabilityConfig,
 }
 
 impl AppData {
@@ -408,7 +441,7 @@ pub fn apply_recurring(data: &mut AppData) {
             Some(i) => i,
             None => continue,
         };
-        for sec in &["revenus", "retraits", "fixes", "variables"] {
+        for sec in &["income", "withdrawals", "fixed", "variables"] {
             for line in src_month.section(sec) {
                 let rec = match &line.recurring {
                     Some(r) => r,
@@ -431,7 +464,7 @@ pub fn apply_recurring(data: &mut AppData) {
                         section: sec.to_string(),
                         line: Line {
                             name: line.name.clone(),
-                            banque: line.banque,
+                            bank: line.bank,
                             cash: line.cash,
                             payments: vec![],
                             recurring: Some(Recurring {
@@ -502,7 +535,8 @@ const SAVINGS_KIND: &str = "oxycash-savings";
 #[derive(Serialize, Deserialize)]
 struct DebtsExport {
     kind: String,
-    dettes: Vec<Dette>,
+    #[serde(rename = "dettes")]
+    debts: Vec<Debt>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -511,18 +545,18 @@ struct SavingsExport {
     savings: Vec<SavingsProject>,
 }
 
-pub fn debts_to_json(list: &[Dette]) -> String {
+pub fn debts_to_json(list: &[Debt]) -> String {
     let e = DebtsExport {
         kind: DEBTS_KIND.to_string(),
-        dettes: list.to_vec(),
+        debts: list.to_vec(),
     };
     serde_json::to_string_pretty(&e).unwrap_or_default()
 }
 
-pub fn debts_from_json(raw: &str) -> Option<Vec<Dette>> {
+pub fn debts_from_json(raw: &str) -> Option<Vec<Debt>> {
     let e: DebtsExport = serde_json::from_str(raw).ok()?;
     if e.kind == DEBTS_KIND {
-        Some(e.dettes)
+        Some(e.debts)
     } else {
         None
     }
@@ -550,10 +584,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stored_format_is_unchanged() -> Result<(), serde_json::Error> {
+        let json = r#"{"months":{"JAN":{"name":"January","revenus":[{"name":"Rent","banque":1.0,"cash":2.0,"payments":[{"date":"2026-01-01","amount":3.0,"quick":true}],"recurring":{"freq":1,"start":"JAN"},"debt_id":"d1"}],"retraits":[{"name":"Rent","banque":1.0,"cash":2.0,"payments":[{"date":"2026-01-01","amount":3.0,"quick":true}],"recurring":{"freq":1,"start":"JAN"},"debt_id":"d1"}],"fixes":[{"name":"Rent","banque":1.0,"cash":2.0,"payments":[{"date":"2026-01-01","amount":3.0,"quick":true}],"recurring":{"freq":1,"start":"JAN"},"debt_id":"d1"}],"variables":[{"name":"Rent","banque":1.0,"cash":2.0,"payments":[{"date":"2026-01-01","amount":3.0,"quick":true}],"recurring":{"freq":1,"start":"JAN"},"debt_id":"d1"}]}},"dettes":[{"id":"d1","rep":"r","creancier":"c","poursuite":"p","solde":1.0,"soldeOk":2.0,"etat":"e","date":"d"}],"epargne":{"sondages":[{"name":"n","total":1.0,"goal":2.0}],"wishlists":[{"label":"l","items":[{"name":"n","prix":1.0,"url":"u"}]}],"savings":[{"label":"l","montant":1.0,"cible":2.0,"rows":[{"name":"n","montant":1.0,"cible":2.0}],"open":true}]},"frais":{"fixes":[{"name":"n","monthly":[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]}],"ponctuels":[{"name":"n","monthly":[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]}],"retraits":[{"name":"n","monthly":[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]}]},"viabilite":{"colonnes":[{"name":"Loyer","valeur":1.0,"is_income":false,"delta_type":"pct","delta_val":2.0}],"paliers":[{"valeurs":[1.0]}],"n_paliers":5}}"#;
+        let saved = AppData::from_json(json)?.to_json();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&saved)?,
+            serde_json::from_str::<serde_json::Value>(json)?
+        );
+        Ok(())
+    }
+
+    #[test]
     fn keeps_the_stored_french_keys() -> Result<(), serde_json::Error> {
         let json = r#"{"months":{"JAN":{"name":"January","fixes":[{"name":"Rent"}]}},"dettes":[{"creancier":"Bank"}]}"#;
         let data = AppData::from_json(json)?;
-        assert_eq!(data.dettes[0].creditor, "Bank");
+        assert_eq!(data.debts[0].creditor, "Bank");
         assert_eq!(data.months["JAN"].fixed.len(), 1);
         let saved = data.to_json();
         assert!(saved.contains("\"creancier\"") && saved.contains("\"fixes\""));

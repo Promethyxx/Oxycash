@@ -270,7 +270,7 @@ mod tests {
         assert!(is_empty_data(&AppData::new_empty().to_json()));
         assert!(!is_empty_data("not json"));
         let mut data = AppData::new_empty();
-        data.dettes.push(Default::default());
+        data.debts.push(Default::default());
         assert!(!is_empty_data(&data.to_json()));
     }
 }

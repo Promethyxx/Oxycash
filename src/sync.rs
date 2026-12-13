@@ -8,7 +8,7 @@ use std::time::Duration;
 use slint::ComponentHandle;
 
 use crate::AppWindow;
-use crate::compute::sync_frais_from_months;
+use crate::compute::sync_expenses_from_months;
 use crate::config::Config;
 use crate::profiles::ProfileSync;
 use crate::push::{
@@ -139,7 +139,7 @@ pub fn flush() {
 }
 
 fn push_data(w: &AppWindow, st: &mut AppState) {
-    sync_frais_from_months(st);
+    sync_expenses_from_months(st);
     push_month(w, st);
     push_charts(w, st);
     push_debts(w, st);

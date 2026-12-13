@@ -38,6 +38,16 @@ pub fn tr(lang: &str, key: &str) -> String {
         .to_string()
 }
 
+/// The language that follows `lang`, wrapping around.
+pub fn next_lang(lang: &str) -> &'static str {
+    let at = SOURCES.iter().position(|(code, _)| *code == lang);
+    SOURCES
+        .iter()
+        .cycle()
+        .nth(at.map_or(0, |i| i + 1))
+        .map_or("en", |(code, _)| code)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

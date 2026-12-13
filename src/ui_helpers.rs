@@ -14,17 +14,17 @@ pub fn make_line_items(lines: &[Line]) -> ModelRc<LineItem> {
         .iter()
         .enumerate()
         .map(|(i, l)| {
-            let etat = l.etat();
-            let solde = l.solde();
+            let paid = l.paid();
+            let remaining = l.remaining();
             let has_rec = l.recurring.is_some();
             let rec_freq = l.recurring.as_ref().map(|r| r.freq as i32).unwrap_or(0);
             LineItem {
                 name: l.name.clone().into(),
-                banque: l.banque as f32,
+                bank: l.bank as f32,
                 cash: l.cash as f32,
-                etat: fmt(etat).into(),
-                solde: fmt(solde).into(),
-                solde_val: solde as f32,
+                paid: fmt(paid).into(),
+                remaining: fmt(remaining).into(),
+                remaining_val: remaining as f32,
                 idx: i as i32,
                 has_recurring: has_rec,
                 recurring_freq: rec_freq,

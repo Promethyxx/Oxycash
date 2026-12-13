@@ -1,11 +1,11 @@
 // oxycash-rs - storage.rs
 use std::collections::HashSet;
 
-use crate::config::keep_unreadable;
 use crate::config::{
     Config, Profile, backup_dir, backup_local, base_dir, load_config, local_data_file, save_config,
     slugify,
 };
+use crate::config::{copy_data_files, keep_unreadable};
 use crate::model::{AppData, apply_recurring};
 use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
 use crate::secrets;
@@ -559,8 +559,17 @@ impl Storage {
     }
 
     pub fn set_data_dir(&mut self, path: &str) {
-        self.cfg.data_dir = path.trim().to_string();
+        let from = base_dir(&self.cfg);
+        let mut next = self.cfg.clone();
+        next.data_dir = path.trim().to_string();
+        let slugs: Vec<String> = next.profiles.iter().map(|p| p.slug.clone()).collect();
+        if let Err(e) = copy_data_files(&slugs, &from, &base_dir(&next)) {
+            log_dav(&self.cfg, &format!("data folder: {e}"));
+            return;
+        }
+        self.cfg = next;
         save_config(&self.cfg);
+        self.load();
     }
 
     pub fn set_backup_local(&mut self, val: bool) {

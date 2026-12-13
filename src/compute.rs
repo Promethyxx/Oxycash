@@ -2,7 +2,7 @@
 // Pure data computations: monthly summary and frais sync.
 use std::collections::HashMap;
 
-use crate::model::{AppData, Dette, FraisLine, Line, MNAMES, MONTHS, Month, new_debt_id};
+use crate::model::{AppData, Debt, ExpenseEntry, Line, MNAMES, MONTHS, Month, new_debt_id};
 use crate::money::{self, amount, cents, round2, split};
 use crate::state::AppState;
 
@@ -30,19 +30,20 @@ pub struct MonthSummary {
 
 /// Monthly totals. A line budgeted on both bank and cash splits its payments proportionally.
 pub fn compute_summary(m: &Month) -> MonthSummary {
-    let bank = |lines: &[Line]| lines.iter().map(|l| cents(l.banque)).sum::<i64>();
-    let cash = |lines: &[Line]| lines.iter().map(|l| cents(l.cash)).sum::<i64>();
+    let bank = |lines: &[Line]| lines.iter().map(|l| cents(l.budget().0)).sum::<i64>();
+    let cash = |lines: &[Line]| lines.iter().map(|l| cents(l.budget().1)).sum::<i64>();
     let paid = |lines: &[Line]| {
         lines.iter().fold((0, 0), |(b, c), l| {
-            let (pb, pc) = split(l.etat(), l.banque, l.cash);
+            let (bank, cash) = l.budget();
+            let (pb, pc) = split(l.paid(), bank, cash);
             (b + cents(pb), c + cents(pc))
         })
     };
 
-    let (rev_b, rev_c) = (bank(&m.revenus), cash(&m.revenus));
-    let (got_b, got_c) = paid(&m.revenus);
-    let to_withdraw = bank(&m.retraits);
-    let withdrawn = m.retraits.iter().map(|l| cents(l.etat())).sum::<i64>();
+    let (rev_b, rev_c) = (bank(&m.income), cash(&m.income));
+    let (got_b, got_c) = paid(&m.income);
+    let to_withdraw = bank(&m.withdrawals);
+    let withdrawn = m.withdrawals.iter().map(|l| cents(l.paid())).sum::<i64>();
 
     let dep_b = bank(&m.fixed) + bank(&m.variables);
     let dep_c = cash(&m.fixed) + cash(&m.variables);
@@ -83,10 +84,10 @@ pub fn compute_summary(m: &Month) -> MonthSummary {
 
 /// Rebuild the frais (expenses) table entirely from monthly budget lines.
 /// Called after any line mutation so the expenses tab stays in sync.
-pub fn sync_frais_from_months(state: &mut AppState) {
+pub fn sync_expenses_from_months(state: &mut AppState) {
     let mut fixed: HashMap<String, [f64; 12]> = HashMap::new();
     let mut occasional: HashMap<String, [f64; 12]> = HashMap::new();
-    let mut retraits: HashMap<String, [f64; 12]> = HashMap::new();
+    let mut withdrawals: HashMap<String, [f64; 12]> = HashMap::new();
 
     for (mi, &mk) in MONTHS.iter().enumerate() {
         let m = match state.storage.data.months.get(mk) {
@@ -95,30 +96,30 @@ pub fn sync_frais_from_months(state: &mut AppState) {
         };
         for line in &m.fixed {
             let slot = &mut fixed.entry(line.name.clone()).or_insert([0.0; 12])[mi];
-            *slot = round2(*slot + line.banque + line.cash);
+            *slot = round2(*slot + line.budget_total());
         }
         for line in &m.variables {
             let slot = &mut occasional.entry(line.name.clone()).or_insert([0.0; 12])[mi];
-            *slot = round2(*slot + line.banque + line.cash);
+            *slot = round2(*slot + line.budget_total());
         }
-        for line in &m.retraits {
-            let slot = &mut retraits.entry(line.name.clone()).or_insert([0.0; 12])[mi];
-            *slot = round2(*slot + line.banque);
+        for line in &m.withdrawals {
+            let slot = &mut withdrawals.entry(line.name.clone()).or_insert([0.0; 12])[mi];
+            *slot = round2(*slot + line.budget().0);
         }
     }
 
-    let to_vec = |map: HashMap<String, [f64; 12]>| -> Vec<FraisLine> {
-        let mut v: Vec<FraisLine> = map
+    let to_vec = |map: HashMap<String, [f64; 12]>| -> Vec<ExpenseEntry> {
+        let mut v: Vec<ExpenseEntry> = map
             .into_iter()
-            .map(|(name, monthly)| FraisLine { name, monthly })
+            .map(|(name, monthly)| ExpenseEntry { name, monthly })
             .collect();
         v.sort_by_key(|a| a.name.to_lowercase());
         v
     };
 
-    state.storage.data.frais.fixed = to_vec(fixed);
-    state.storage.data.frais.occasional = to_vec(occasional);
-    state.storage.data.frais.retraits = to_vec(retraits);
+    state.storage.data.expenses.fixed = to_vec(fixed);
+    state.storage.data.expenses.occasional = to_vec(occasional);
+    state.storage.data.expenses.withdrawals = to_vec(withdrawals);
 }
 
 // ── Debts ─────────────────────────────────────────────────────────────────────
@@ -137,13 +138,13 @@ pub fn debt_stats(data: &AppData, id: &str) -> DebtStats {
         return s;
     }
     for m in data.months.values() {
-        for lines in [&m.revenus, &m.retraits, &m.fixed, &m.variables] {
+        for lines in [&m.income, &m.withdrawals, &m.fixed, &m.variables] {
             for l in lines.iter() {
                 if l.debt_id.as_deref() != Some(id) {
                     continue;
                 }
-                s.planned = round2(s.planned + l.banque + l.cash);
-                s.paid = round2(s.paid + l.etat());
+                s.planned = round2(s.planned + l.bank + l.cash);
+                s.paid = round2(s.paid + l.paid());
             }
         }
     }
@@ -157,10 +158,10 @@ pub fn debt_month_amounts(data: &AppData, id: &str) -> [f64; 12] {
     }
     for (mi, &mk) in MONTHS.iter().enumerate() {
         if let Some(m) = data.months.get(mk) {
-            for lines in [&m.revenus, &m.retraits, &m.fixed, &m.variables] {
+            for lines in [&m.income, &m.withdrawals, &m.fixed, &m.variables] {
                 for l in lines.iter() {
                     if l.debt_id.as_deref() == Some(id) {
-                        out[mi] = round2(out[mi] + l.banque + l.cash);
+                        out[mi] = round2(out[mi] + l.bank + l.cash);
                     }
                 }
             }
@@ -175,17 +176,17 @@ pub fn set_debt_months(
     amounts: &[f64; 12],
     fallback_name: &str,
 ) -> bool {
-    if di >= data.dettes.len() {
+    if di >= data.debts.len() {
         return false;
     }
-    if data.dettes[di].id.is_empty() {
-        data.dettes[di].id = new_debt_id(di);
+    if data.debts[di].id.is_empty() {
+        data.debts[di].id = new_debt_id(di);
     }
-    let id = data.dettes[di].id.clone();
-    let name = if data.dettes[di].creditor.trim().is_empty() {
+    let id = data.debts[di].id.clone();
+    let name = if data.debts[di].creditor.trim().is_empty() {
         fallback_name.to_string()
     } else {
-        data.dettes[di].creditor.clone()
+        data.debts[di].creditor.clone()
     };
     let current = debt_month_amounts(data, &id);
     for mi in 0..12 {
@@ -201,8 +202,8 @@ pub fn set_debt_months(
                 ..Default::default()
             });
         for lines in [
-            &mut month.revenus,
-            &mut month.retraits,
+            &mut month.income,
+            &mut month.withdrawals,
             &mut month.fixed,
             &mut month.variables,
         ] {
@@ -210,14 +211,14 @@ pub fn set_debt_months(
         }
         let mut kept = 0.0;
         for lines in [
-            &month.revenus,
-            &month.retraits,
+            &month.income,
+            &month.withdrawals,
             &month.fixed,
             &month.variables,
         ] {
             for l in lines.iter() {
                 if l.debt_id.as_deref() == Some(id.as_str()) {
-                    kept = round2(kept + l.banque + l.cash);
+                    kept = round2(kept + l.bank + l.cash);
                 }
             }
         }
@@ -225,7 +226,7 @@ pub fn set_debt_months(
         if need > 0.005 {
             month.variables.push(Line {
                 name: name.clone(),
-                banque: need,
+                bank: need,
                 cash: 0.0,
                 payments: vec![],
                 recurring: None,
@@ -244,15 +245,15 @@ pub fn recurrence_amounts(
     freq: usize,
     start: usize,
 ) -> Option<[f64; 12]> {
-    if di >= data.dettes.len() || freq == 0 || start >= 12 || amount.is_nan() || amount < 0.0 {
+    if di >= data.debts.len() || freq == 0 || start >= 12 || amount.is_nan() || amount < 0.0 {
         return None;
     }
-    let d = &data.dettes[di];
+    let d = &data.debts[di];
     let mut out = debt_month_amounts(data, &d.id);
-    let target = if d.solde_ok > 0.0 {
-        d.solde_ok
+    let target = if d.balance_ok > 0.0 {
+        d.balance_ok
     } else {
-        d.solde
+        d.balance
     };
     let before = money::sum(out[..start].iter().copied());
     let mut remaining = if target > 0.0 {
@@ -276,28 +277,28 @@ pub fn recurrence_amounts(
     Some(out)
 }
 
-pub fn debts_for_export(data: &AppData) -> Vec<Dette> {
-    data.dettes
+pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
+    data.debts
         .iter()
         .filter_map(|d| {
             let paid = debt_stats(data, &d.id).paid;
-            let target = if d.solde_ok > 0.0 {
-                d.solde_ok
+            let target = if d.balance_ok > 0.0 {
+                d.balance_ok
             } else {
-                d.solde
+                d.balance
             };
             let left = round2(target - paid);
             if left <= 0.005 {
                 return None;
             }
-            Some(Dette {
+            Some(Debt {
                 id: String::new(),
                 rep: d.rep.clone(),
                 creditor: d.creditor.clone(),
-                poursuite: d.poursuite.clone(),
-                solde: left,
-                solde_ok: 0.0,
-                etat: d.etat.clone(),
+                pursuit: d.pursuit.clone(),
+                balance: left,
+                balance_ok: 0.0,
+                status: d.status.clone(),
                 date: d.date.clone(),
             })
         })
@@ -308,15 +309,15 @@ pub fn rename_debt(data: &mut AppData, id: &str, name: &str) {
     if id.is_empty() || name.trim().is_empty() {
         return;
     }
-    for d in data.dettes.iter_mut() {
+    for d in data.debts.iter_mut() {
         if d.id == id {
             d.creditor = name.to_string();
         }
     }
     for m in data.months.values_mut() {
         for lines in [
-            &mut m.revenus,
-            &mut m.retraits,
+            &mut m.income,
+            &mut m.withdrawals,
             &mut m.fixed,
             &mut m.variables,
         ] {
@@ -341,7 +342,7 @@ mod tests {
 
     fn line(bank: f64, cash: f64, paid: f64) -> Line {
         let mut l = Line::new("Rent");
-        l.banque = bank;
+        l.bank = bank;
         l.cash = cash;
         l.payments = vec![Payment {
             date: "2026-01-01".into(),
@@ -362,12 +363,23 @@ mod tests {
         assert_eq!((s.topay, s.balance), (0.0, -150.0));
     }
 
+    #[test]
+    fn unbudgeted_payments_count_everywhere() {
+        let m = Month {
+            variables: vec![line(0.0, 0.0, 40.0)],
+            ..Default::default()
+        };
+        let s = compute_summary(&m);
+        assert_eq!((s.paid, s.paid_b, s.topay), (40.0, 40.0, 0.0));
+        assert_eq!((s.expenses, s.balance, s.forecast), (40.0, -40.0, -40.0));
+    }
+
     fn debt_data() -> AppData {
         let mut data = AppData::new_empty();
-        data.dettes.push(Dette {
+        data.debts.push(Debt {
             creditor: "Bank".into(),
-            solde: 500.0,
-            ..Dette::default()
+            balance: 500.0,
+            ..Debt::default()
         });
         data
     }
@@ -387,7 +399,7 @@ mod tests {
         let mut amounts = [0.0; 12];
         amounts[2] = 186.0;
         assert!(set_debt_months(&mut data, 0, &amounts, "Debt"));
-        assert_eq!(debt_month_amounts(&data, &data.dettes[0].id), amounts);
+        assert_eq!(debt_month_amounts(&data, &data.debts[0].id), amounts);
     }
 
     #[test]

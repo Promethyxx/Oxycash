@@ -49,8 +49,8 @@ impl AppState {
     pub fn sec_lines(&self, si: usize) -> &Vec<Line> {
         match self.month() {
             Some(m) => match si {
-                0 => &m.revenus,
-                1 => &m.retraits,
+                0 => &m.income,
+                1 => &m.withdrawals,
                 2 => &m.fixed,
                 _ => &m.variables,
             },
@@ -80,8 +80,8 @@ impl AppState {
         }
         let m = self.storage.data.months.entry(mk).or_default();
         match si {
-            0 => &mut m.revenus,
-            1 => &mut m.retraits,
+            0 => &mut m.income,
+            1 => &mut m.withdrawals,
             2 => &mut m.fixed,
             _ => &mut m.variables,
         }

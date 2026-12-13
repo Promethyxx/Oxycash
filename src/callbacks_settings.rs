@@ -5,7 +5,7 @@ use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
 use crate::config::save_config;
-use crate::i18n::tr;
+use crate::i18n::{next_lang, tr};
 use crate::push::push_i18n;
 use crate::push::{push_charts, push_debts, push_expenses, push_month, push_savings};
 use crate::state::{AppState, lock};
@@ -325,13 +325,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            let new_lang = if st.storage.cfg.lang == "en" {
-                "fr"
-            } else {
-                "en"
-            };
+            let new_lang = next_lang(&st.storage.cfg.lang);
             st.storage.set_lang(new_lang);
-            w.set_lang_label(if new_lang == "en" { "FR" } else { "EN" }.into());
+            w.set_lang_label(next_lang(new_lang).to_uppercase().into());
             push_i18n(&w, new_lang);
             show_toast(&w, &format!("🌐 {}", new_lang.to_uppercase()));
         });
@@ -522,6 +518,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             w.set_settings_data_dir_display(st.storage.data_dir_display().into());
             w.set_settings_backup_dir_display(st.storage.backup_dir_display().into());
             show_toast(&w, &tr(&st.storage.cfg.lang, "t_folder_saved"));
+            drop(st);
+            sync::refresh(&w, &state_ref, None);
         });
     }
 

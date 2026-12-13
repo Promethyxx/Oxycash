@@ -5,8 +5,8 @@ import { I18n } from "i18n.slint";
 import { I18n } from "i18n.slint";
 
 export struct LineItem {
-    name: string, banque: float, cash: float, etat: string, solde: string,
-    solde-val: float, idx: int, has-recurring: bool, recurring-freq: int,
+    name: string, bank: float, cash: float, paid: string, remaining: string,
+    remaining-val: float, idx: int, has-recurring: bool, recurring-freq: int,
     checked: bool, has-debt: bool,
 }
 export struct PaymentItem { date: string, amount: float, idx: int, }
@@ -123,7 +123,7 @@ component LineRow inherits Rectangle {
     in-out property <string> new-date; in-out property <string> new-amount;
 
     callback toggle(int);
-    callback update-banque(int, int, string); callback update-cash(int, int, string);
+    callback update-bank(int, int, string); callback update-cash(int, int, string);
     callback update-name(int, int, string); callback delete-line(int, int);
     callback delete-pay(int, int, int); callback add-pay(int, int, string, string);
     callback open-recurring(int, int, int);
@@ -145,9 +145,9 @@ component LineRow inherits Rectangle {
                     }
                     Rectangle { width: 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
-                        TextInput { text: line.banque; font-size: 14px + Palette.font-offset; color: Palette.blue;
+                        TextInput { text: line.bank; font-size: 14px + Palette.font-offset; color: Palette.blue;
                             horizontal-alignment: right; input-type: decimal; vertical-alignment: center;
-                            accepted => { root.update-banque(sec-idx, line.idx, self.text); } }
+                            accepted => { root.update-bank(sec-idx, line.idx, self.text); } }
                     }
                     Rectangle { width: 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
@@ -156,11 +156,11 @@ component LineRow inherits Rectangle {
                             accepted => { root.update-cash(sec-idx, line.idx, self.text); } }
                     }
                     Rectangle { width: 58px; height: 28px; background: transparent;
-                        Text { text: line.etat; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.teal; horizontal-alignment: right; vertical-alignment: center; }
+                        Text { text: line.paid; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.teal; horizontal-alignment: right; vertical-alignment: center; }
                     }
                     Rectangle { width: 52px; height: 28px; background: transparent;
-                        Text { text: line.solde; font-size: 14px + Palette.font-offset; font-weight: 700;
-                            color: line.solde-val <= 0.01 ? Palette.green : Palette.danger;
+                        Text { text: line.remaining; font-size: 14px + Palette.font-offset; font-weight: 700;
+                            color: line.remaining-val <= 0.01 ? Palette.green : Palette.danger;
                             horizontal-alignment: right; vertical-alignment: center; }
                     }
                 }
@@ -216,7 +216,7 @@ component Section inherits Rectangle {
     in property <[bool]> expanded-lines; in property <[[PaymentItem]]> all-payments;
 
     callback toggle-section(int); callback toggle-line(int, int);
-    callback update-banque(int, int, string); callback update-cash(int, int, string);
+    callback update-bank(int, int, string); callback update-cash(int, int, string);
     callback update-name(int, int, string); callback delete-line(int, int);
     callback add-line(int); callback delete-pay(int, int, int);
     callback add-pay(int, int, string, string); callback open-recurring(int, int, int);
@@ -245,7 +245,7 @@ component Section inherits Rectangle {
                 line: line; currency: currency; expanded: expanded-lines[i];
                 payments: all-payments[i]; sec-idx: sec-idx; accent: accent;
                 toggle(idx) => { root.toggle-line(sec-idx, idx); }
-                update-banque(s,l,v) => { root.update-banque(s,l,v); }
+                update-bank(s,l,v) => { root.update-bank(s,l,v); }
                 update-cash(s,l,v)   => { root.update-cash(s,l,v); }
                 update-name(s,l,v)   => { root.update-name(s,l,v); }
                 delete-line(s,l)     => { root.delete-line(s,l); }
@@ -311,7 +311,7 @@ export component MonthView inherits Rectangle {
     in-out property <bool> show-register: false;
 
     callback save-requested(); callback toggle-section(int); callback toggle-line(int, int);
-    callback update-banque(int, int, string); callback update-cash(int, int, string);
+    callback update-bank(int, int, string); callback update-cash(int, int, string);
     callback update-name(int, int, string); callback delete-line(int, int);
     callback add-line(int); callback delete-pay(int, int, int);
     callback add-pay(int, int, string, string);
@@ -374,7 +374,7 @@ export component MonthView inherits Rectangle {
                 // Sections
                 Section { title: I18n.sec-income; icon: "💰"; accent: Palette.green; total-str: sum-sec-income; currency: currency; open: sections-open[0]; lines: sec0-lines; sec-idx: 0; expanded-lines: sec0-expanded; all-payments: sec0-payments;
                     toggle-section(i) => { root.toggle-section(i); } toggle-line(s,l) => { root.toggle-line(s,l); }
-                    update-banque(s,l,v) => { root.update-banque(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
+                    update-bank(s,l,v) => { root.update-bank(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
                     update-name(s,l,v) => { root.update-name(s,l,v); } delete-line(s,l) => { root.delete-line(s,l); }
                     add-line(i) => { root.add-line(i); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
                     add-pay(s,l,d,a) => { root.add-pay(s,l,d,a); }
@@ -383,7 +383,7 @@ export component MonthView inherits Rectangle {
                 }
                 Section { title: I18n.sec-withdrawals; icon: "🏧"; accent: Palette.amber; total-str: sum-sec-withdrawals; currency: currency; open: sections-open[1]; lines: sec1-lines; sec-idx: 1; expanded-lines: sec1-expanded; all-payments: sec1-payments;
                     toggle-section(i) => { root.toggle-section(i); } toggle-line(s,l) => { root.toggle-line(s,l); }
-                    update-banque(s,l,v) => { root.update-banque(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
+                    update-bank(s,l,v) => { root.update-bank(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
                     update-name(s,l,v) => { root.update-name(s,l,v); } delete-line(s,l) => { root.delete-line(s,l); }
                     add-line(i) => { root.add-line(i); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
                     add-pay(s,l,d,a) => { root.add-pay(s,l,d,a); }
@@ -392,7 +392,7 @@ export component MonthView inherits Rectangle {
                 }
                 Section { title: I18n.sec-fixed; icon: "📋"; accent: Palette.blue; total-str: sum-sec-fixed; currency: currency; open: sections-open[2]; lines: sec2-lines; sec-idx: 2; expanded-lines: sec2-expanded; all-payments: sec2-payments;
                     toggle-section(i) => { root.toggle-section(i); } toggle-line(s,l) => { root.toggle-line(s,l); }
-                    update-banque(s,l,v) => { root.update-banque(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
+                    update-bank(s,l,v) => { root.update-bank(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
                     update-name(s,l,v) => { root.update-name(s,l,v); } delete-line(s,l) => { root.delete-line(s,l); }
                     add-line(i) => { root.add-line(i); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
                     add-pay(s,l,d,a) => { root.add-pay(s,l,d,a); }
@@ -401,7 +401,7 @@ export component MonthView inherits Rectangle {
                 }
                 Section { title: I18n.sec-variable; icon: "🛒"; accent: Palette.gold; total-str: sum-sec-variable; currency: currency; open: sections-open[3]; lines: sec3-lines; sec-idx: 3; expanded-lines: sec3-expanded; all-payments: sec3-payments;
                     toggle-section(i) => { root.toggle-section(i); } toggle-line(s,l) => { root.toggle-line(s,l); }
-                    update-banque(s,l,v) => { root.update-banque(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
+                    update-bank(s,l,v) => { root.update-bank(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
                     update-name(s,l,v) => { root.update-name(s,l,v); } delete-line(s,l) => { root.delete-line(s,l); }
                     add-line(i) => { root.add-line(i); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
                     add-pay(s,l,d,a) => { root.add-pay(s,l,d,a); }

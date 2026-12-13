@@ -4,7 +4,7 @@ use slint::{Global, ModelRc, SharedString, VecModel};
 
 use crate::compute::{compute_summary, debt_month_amounts, debt_stats};
 use crate::i18n;
-use crate::model::{FraisLine, Line, MONTHS, fmt, fmt_sign};
+use crate::model::{ExpenseEntry, Line, MONTHS, fmt, fmt_sign};
 use crate::money::{self, amount, cents, round2};
 use crate::state::AppState;
 use crate::ui_helpers::{
@@ -12,7 +12,7 @@ use crate::ui_helpers::{
 };
 use crate::{
     AppWindow, DebtItem, ExpenseLine, ExpenseSection, I18n, ProfileItem, RegisterEntry,
-    SavingsEntry, SavingsRowItem, ViaColumn, ViaPalier, ViaPalierCell,
+    SavingsEntry, SavingsRowItem, ViaBracket, ViaBracketCell, ViaColumn,
 };
 
 // ── Android widget ────────────────────────────────────────────────────────────
@@ -75,13 +75,13 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
     window.set_sum_balance_col(color_for(s.balance));
 
     // Per-section totals
-    let income_total = money::sum(m.revenus.iter().map(|l| l.banque + l.cash));
-    let ret_total = money::sum(m.retraits.iter().map(|l| l.banque));
-    let fix_budget = money::sum(m.fixed.iter().map(|l| l.banque + l.cash));
-    let var_budget = money::sum(m.variables.iter().map(|l| l.banque + l.cash));
-    let fix_paid = money::sum(m.fixed.iter().map(Line::etat));
-    let var_paid = money::sum(m.variables.iter().map(Line::etat));
-    let ret_paid = money::sum(m.retraits.iter().map(Line::etat));
+    let income_total = money::sum(m.income.iter().map(Line::budget_total));
+    let ret_total = money::sum(m.withdrawals.iter().map(|l| l.budget().0));
+    let fix_budget = money::sum(m.fixed.iter().map(Line::budget_total));
+    let var_budget = money::sum(m.variables.iter().map(Line::budget_total));
+    let fix_paid = money::sum(m.fixed.iter().map(Line::paid));
+    let var_paid = money::sum(m.variables.iter().map(Line::paid));
+    let ret_paid = money::sum(m.withdrawals.iter().map(Line::paid));
 
     window.set_sum_sec_income(fmt(income_total).into());
     window.set_sum_sec_withdrawals(fmt(ret_total).into());
@@ -121,13 +121,13 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
     window.set_sections_open(make_bool_model(&state.sections_open));
 
     // Lines + payments per section
-    window.set_sec0_lines(make_line_items(&m.revenus));
-    window.set_sec1_lines(make_line_items(&m.retraits));
+    window.set_sec0_lines(make_line_items(&m.income));
+    window.set_sec1_lines(make_line_items(&m.withdrawals));
     window.set_sec2_lines(make_line_items(&m.fixed));
     window.set_sec3_lines(make_line_items(&m.variables));
 
-    window.set_sec0_payments(make_payment_items(&m.revenus));
-    window.set_sec1_payments(make_payment_items(&m.retraits));
+    window.set_sec0_payments(make_payment_items(&m.income));
+    window.set_sec1_payments(make_payment_items(&m.withdrawals));
     window.set_sec2_payments(make_payment_items(&m.fixed));
     window.set_sec3_payments(make_payment_items(&m.variables));
 
@@ -155,7 +155,7 @@ pub fn push_register(window: &AppWindow, state: &AppState) {
     let lang = &state.storage.cfg.lang;
     let sec_names = ["sec_income", "sec_withdrawals", "sec_fixed", "sec_variable"]
         .map(|key| i18n::tr(lang, key));
-    let sections: [&Vec<Line>; 4] = [&m.revenus, &m.retraits, &m.fixed, &m.variables];
+    let sections: [&Vec<Line>; 4] = [&m.income, &m.withdrawals, &m.fixed, &m.variables];
 
     let mut entries: Vec<(String, String, String, f64)> = vec![];
     for (si, lines) in sections.iter().enumerate() {
@@ -199,11 +199,11 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
     let lang = &state.storage.cfg.lang;
 
     let mut tot_rev = 0;
-    let mut tot_paye = 0;
-    let mut tot_a_payer = 0;
+    let mut tot_paid = 0;
+    let mut tot_to_pay = 0;
     let mut tot_ret = 0;
     let mut tot_prev = 0;
-    let mut tot_solde = 0;
+    let mut tot_balance = 0;
 
     struct RowData {
         rev: f64,
@@ -225,10 +225,10 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
 
         tot_rev += cents(s.income);
         tot_ret += cents(s.withdrawals);
-        tot_paye += cents(s.paid);
-        tot_a_payer += cents(s.topay);
+        tot_paid += cents(s.paid);
+        tot_to_pay += cents(s.topay);
         tot_prev += cents(s.forecast);
-        tot_solde += cents(s.balance);
+        tot_balance += cents(s.balance);
 
         rows.push(RowData {
             rev: s.income,
@@ -238,26 +238,26 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
     }
 
     let tot_rev = amount(tot_rev);
-    let tot_paye = amount(tot_paye);
-    let tot_a_payer = amount(tot_a_payer);
+    let tot_paid = amount(tot_paid);
+    let tot_to_pay = amount(tot_to_pay);
     let tot_ret = amount(tot_ret);
     let tot_prev = amount(tot_prev);
-    let tot_solde = amount(tot_solde);
+    let tot_balance = amount(tot_balance);
 
     // Summary cards
     window.set_charts_total_income(format!("{} {}", fmt_sign(tot_rev), currency).into());
-    window.set_charts_total_paid(format!("{} {}", fmt(tot_paye), currency).into());
-    window.set_charts_total_to_pay(format!("{} {}", fmt(tot_a_payer), currency).into());
+    window.set_charts_total_paid(format!("{} {}", fmt(tot_paid), currency).into());
+    window.set_charts_total_to_pay(format!("{} {}", fmt(tot_to_pay), currency).into());
     window.set_charts_total_withdrawals(format!("{} {}", fmt(tot_ret), currency).into());
     window.set_charts_total_forecast(format!("{} {}", fmt_sign(tot_prev), currency).into());
-    window.set_charts_total_balance(format!("{} {}", fmt_sign(tot_solde), currency).into());
+    window.set_charts_total_balance(format!("{} {}", fmt_sign(tot_balance), currency).into());
 
     window.set_charts_income_color(color_for(tot_rev));
     window.set_charts_paid_color(hex_color("#85CDCA"));
-    window.set_charts_to_pay_color(color_for(-tot_a_payer));
+    window.set_charts_to_pay_color(color_for(-tot_to_pay));
     window.set_charts_withdrawals_color(hex_color("#F2D388"));
     window.set_charts_forecast_color(color_for(tot_prev));
-    window.set_charts_balance_color(color_for(tot_solde));
+    window.set_charts_balance_color(color_for(tot_balance));
 
     // Monthly rows
     let mut r_months: Vec<SharedString> = Vec::with_capacity(12);
@@ -289,20 +289,20 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
 // ── Debts ─────────────────────────────────────────────────────────────────────
 
 pub fn push_debts(window: &AppWindow, state: &AppState) {
-    let dettes = &state.storage.data.dettes;
+    let debts = &state.storage.data.debts;
 
-    let total_due = money::sum(dettes.iter().map(|d| d.solde));
-    let total_neg = money::sum(dettes.iter().map(|d| d.solde_ok));
-    let settled: i32 = dettes
+    let total_due = money::sum(debts.iter().map(|d| d.balance));
+    let total_neg = money::sum(debts.iter().map(|d| d.balance_ok));
+    let settled: i32 = debts
         .iter()
-        .filter(|d| d.solde_ok >= d.solde && d.solde > 0.0)
+        .filter(|d| d.balance_ok >= d.balance && d.balance > 0.0)
         .count() as i32;
 
     window.set_debts_total_due(fmt(total_due).into());
     window.set_debts_total_neg(fmt(total_neg).into());
     window.set_debts_settled(settled);
 
-    let items: Vec<DebtItem> = dettes
+    let items: Vec<DebtItem> = debts
         .iter()
         .enumerate()
         .map(|(i, d)| {
@@ -317,16 +317,16 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
                     }
                 })
                 .collect();
-            let target = if d.solde_ok > 0.0 {
-                d.solde_ok
+            let target = if d.balance_ok > 0.0 {
+                d.balance_ok
             } else {
-                d.solde
+                d.balance
             };
             let left = round2(target - ds.paid);
             let cleared = ds.paid > 0.0 && left <= 0.005;
             let level = if ds.planned > 0.0 || cleared {
                 2
-            } else if d.solde_ok > 0.0 {
+            } else if d.balance_ok > 0.0 {
                 1
             } else {
                 0
@@ -334,10 +334,10 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
             DebtItem {
                 rep: d.rep.clone().into(),
                 creditor: d.creditor.clone().into(),
-                pursuit: d.poursuite.clone().into(),
-                balance: d.solde as f32,
-                balance_ok: d.solde_ok as f32,
-                status: d.etat.clone().into(),
+                pursuit: d.pursuit.clone().into(),
+                balance: d.balance as f32,
+                balance_ok: d.balance_ok as f32,
+                status: d.status.clone().into(),
                 date: d.date.clone().into(),
                 idx: i as i32,
                 planned: fmt(ds.planned).into(),
@@ -354,22 +354,22 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
 // ── Savings ───────────────────────────────────────────────────────────────────
 
 pub fn push_savings(window: &AppWindow, state: &AppState) {
-    let projects = &state.storage.data.epargne.savings;
+    let projects = &state.storage.data.savings.savings;
     let items: Vec<SavingsEntry> = projects
         .iter()
         .enumerate()
         .map(|(i, p)| {
             let has_rows = !p.rows.is_empty();
-            let rows_total = money::sum(p.rows.iter().map(|r| r.montant));
-            let rows_cible = money::sum(p.rows.iter().map(|r| r.cible));
-            let total = if has_rows { rows_total } else { p.montant };
-            let cible = if has_rows && rows_cible > 0.01 {
-                rows_cible
+            let rows_total = money::sum(p.rows.iter().map(|r| r.saved));
+            let rows_target = money::sum(p.rows.iter().map(|r| r.target));
+            let total = if has_rows { rows_total } else { p.saved };
+            let target = if has_rows && rows_target > 0.01 {
+                rows_target
             } else {
-                p.cible
+                p.target
             };
-            let pct = if cible > 0.01 {
-                ((total / cible) * 100.0).min(100.0) as i32
+            let pct = if target > 0.01 {
+                ((total / target) * 100.0).min(100.0) as i32
             } else {
                 0
             };
@@ -379,15 +379,15 @@ pub fn push_savings(window: &AppWindow, state: &AppState) {
                 .iter()
                 .enumerate()
                 .map(|(ri, r)| {
-                    let rpct = if r.cible > 0.01 {
-                        ((r.montant / r.cible) * 100.0).min(100.0) as i32
+                    let rpct = if r.target > 0.01 {
+                        ((r.saved / r.target) * 100.0).min(100.0) as i32
                     } else {
                         0
                     };
                     SavingsRowItem {
                         name: r.name.clone().into(),
-                        montant: r.montant as f32,
-                        cible: r.cible as f32,
+                        saved: r.saved as f32,
+                        target: r.target as f32,
                         percent: rpct,
                         idx: ri as i32,
                     }
@@ -396,8 +396,8 @@ pub fn push_savings(window: &AppWindow, state: &AppState) {
 
             SavingsEntry {
                 label: p.label.clone().into(),
-                montant: total as f32,
-                cible: cible as f32,
+                saved: total as f32,
+                target: target as f32,
                 percent: pct,
                 idx: i as i32,
                 open: p.open,
@@ -410,7 +410,7 @@ pub fn push_savings(window: &AppWindow, state: &AppState) {
 
 // ── Expenses ──────────────────────────────────────────────────────────────────
 
-fn make_expense_section(label: &str, lines: &[FraisLine]) -> ExpenseSection {
+fn make_expense_section(label: &str, lines: &[ExpenseEntry]) -> ExpenseSection {
     let mut sec_total = 0.0_f64;
     let el: Vec<ExpenseLine> = lines
         .iter()
@@ -443,25 +443,45 @@ fn make_expense_section(label: &str, lines: &[FraisLine]) -> ExpenseSection {
 }
 
 pub fn push_expenses(window: &AppWindow, state: &AppState) {
-    let frais = &state.storage.data.frais;
+    let expenses = &state.storage.data.expenses;
     let tr = i18n::get_translations(&state.storage.cfg.lang);
     let l = |k: &str| -> String { tr.get(k).copied().unwrap_or(k).to_string() };
-    window.set_expenses_fixed(make_expense_section(&l("sec_fixed"), &frais.fixed));
-    window.set_expenses_occasional(make_expense_section(&l("sec_variable"), &frais.occasional));
-    window.set_expenses_withdrawals(make_expense_section(&l("sec_withdrawals"), &frais.retraits));
+    window.set_expenses_fixed(make_expense_section(&l("sec_fixed"), &expenses.fixed));
+    window.set_expenses_occasional(make_expense_section(
+        &l("sec_variable"),
+        &expenses.occasional,
+    ));
+    window.set_expenses_withdrawals(make_expense_section(
+        &l("sec_withdrawals"),
+        &expenses.withdrawals,
+    ));
 }
 
 // ── Viability ─────────────────────────────────────────────────────────────────
 
+/// Default columns are stored under fixed names and translated on screen.
+fn column_label(name: &str, lang: &str) -> String {
+    let key = match name {
+        "Salaire" => "via_salary",
+        "Loyer" => "via_rent",
+        "Assurance" => "via_insurance",
+        "Frais min." => "via_min_costs",
+        "Tax/mo" => "via_tax",
+        "Subside" => "via_subsidy",
+        _ => return name.to_string(),
+    };
+    i18n::tr(lang, key)
+}
+
 pub fn push_viability(window: &AppWindow, state: &AppState) {
-    let vc = &state.storage.data.viabilite;
+    let vc = &state.storage.data.viability;
 
     let cols: Vec<ViaColumn> = vc
-        .colonnes
+        .columns
         .iter()
         .enumerate()
         .map(|(i, c)| ViaColumn {
-            name: c.name.clone().into(),
+            name: column_label(&c.name, &state.storage.cfg.lang).into(),
             is_income: c.is_income,
             delta_type: c.delta_type.clone().into(),
             idx: i as i32,
@@ -469,34 +489,34 @@ pub fn push_viability(window: &AppWindow, state: &AppState) {
         .collect();
     window.set_via_columns(ModelRc::new(VecModel::from(cols)));
 
-    let pals: Vec<ViaPalier> = vc
-        .paliers
+    let pals: Vec<ViaBracket> = vc
+        .brackets
         .iter()
         .enumerate()
         .map(|(pi, p)| {
-            let cells: Vec<ViaPalierCell> = p
-                .valeurs
+            let cells: Vec<ViaBracketCell> = p
+                .values
                 .iter()
-                .map(|&v| ViaPalierCell { value: v as f32 })
+                .map(|&v| ViaBracketCell { value: v as f32 })
                 .collect();
             let balance: f64 = vc
-                .colonnes
+                .columns
                 .iter()
                 .enumerate()
                 .map(|(ci, c)| {
-                    let v = p.valeurs.get(ci).copied().unwrap_or(0.0);
+                    let v = p.values.get(ci).copied().unwrap_or(0.0);
                     if c.is_income { v } else { -v }
                 })
                 .sum();
-            ViaPalier {
+            ViaBracket {
                 cells: ModelRc::new(VecModel::from(cells)),
                 balance: balance as f32,
                 idx: pi as i32,
             }
         })
         .collect();
-    window.set_via_paliers(ModelRc::new(VecModel::from(pals)));
-    window.set_via_n_paliers(vc.n_paliers as i32);
+    window.set_via_brackets(ModelRc::new(VecModel::from(pals)));
+    window.set_via_n_brackets(vc.n_brackets as i32);
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────────

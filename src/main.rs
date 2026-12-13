@@ -29,7 +29,7 @@ mod window_state;
 
 use std::sync::{Arc, Mutex};
 
-use compute::sync_frais_from_months;
+use compute::sync_expenses_from_months;
 use push::{
     push_charts, push_debts, push_expenses, push_i18n, push_month, push_savings, push_settings,
     push_viability,
@@ -63,20 +63,13 @@ fn run() -> Result<(), slint::PlatformError> {
     // Initial data push
     {
         let mut st = lock(&state);
-        sync_frais_from_months(&mut st);
+        sync_expenses_from_months(&mut st);
         window.set_app_version(env!("CARGO_PKG_VERSION").into());
         window.set_current_tab(month_key_to_tab(&st.current_month));
         window.set_profile_name(st.storage.active_profile().name.clone().into());
         window.set_currency(st.storage.cfg.currency.clone().into());
         window.set_sync_status(status_str(st.storage.status()).into());
-        window.set_lang_label(
-            if st.storage.cfg.lang == "en" {
-                "FR"
-            } else {
-                "EN"
-            }
-            .into(),
-        );
+        window.set_lang_label(i18n::next_lang(&st.storage.cfg.lang).to_uppercase().into());
         push_month(&window, &st);
         push_charts(&window, &st);
         push_debts(&window, &st);

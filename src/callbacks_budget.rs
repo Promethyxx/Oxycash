@@ -4,7 +4,7 @@
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 
-use crate::compute::{rename_debt, sync_frais_from_months};
+use crate::compute::{rename_debt, sync_expenses_from_months};
 use crate::i18n::tr;
 use crate::model::today;
 use crate::model::{Line, MONTHS, Payment, Recurring};
@@ -93,16 +93,16 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_banque(move |si, li, val| {
+        window.on_update_bank(move |si, li, val| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
             if let Ok(v) = val.parse::<f64>() {
                 if let Some(line) = st.line_mut(si, li) {
-                    line.banque = v;
+                    line.bank = v;
                 }
-                sync_frais_from_months(&mut st);
+                sync_expenses_from_months(&mut st);
                 st.storage.save();
                 push_month(&w, &st);
             }
@@ -122,7 +122,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 if let Some(line) = st.line_mut(si, li) {
                     line.cash = v;
                 }
-                sync_frais_from_months(&mut st);
+                sync_expenses_from_months(&mut st);
                 st.storage.save();
                 push_month(&w, &st);
             }
@@ -152,7 +152,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 .sort_by_key(|a| a.name.to_lowercase());
             st.collapse_lines(si as usize);
             st.ensure_expanded();
-            sync_frais_from_months(&mut st);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
         });
@@ -170,9 +170,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mk = st.current_month.clone();
             let src_mi = MONTHS.iter().position(|&m| m == mk.as_str()).unwrap_or(0);
             let sec_key = match si as usize {
-                0 => "revenus",
-                1 => "retraits",
-                2 => "fixes",
+                0 => "income",
+                1 => "withdrawals",
+                2 => "fixed",
                 _ => "variables",
             };
 
@@ -232,7 +232,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             }
             st.collapse_lines(si as usize);
             st.ensure_expanded();
-            sync_frais_from_months(&mut st);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
         });
@@ -257,7 +257,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             st.sections_open[si as usize] = true;
             st.collapse_lines(si as usize);
             st.ensure_expanded();
-            sync_frais_from_months(&mut st);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
         });
@@ -278,7 +278,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if (pi as usize) < line.payments.len() {
                 line.payments.remove(pi as usize);
             }
-            sync_frais_from_months(&mut st);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
         });
@@ -306,7 +306,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         quick: false,
                     });
                 }
-                sync_frais_from_months(&mut st);
+                sync_expenses_from_months(&mut st);
                 st.storage.save();
                 push_month(&w, &st);
             }
@@ -329,7 +329,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 if line.payments.iter().any(|p| p.quick) {
                     line.payments.retain(|p| !p.quick);
                 } else {
-                    let rest = round2(line.solde());
+                    let rest = round2(line.remaining());
                     if rest <= 0.004 {
                         return;
                     }
@@ -340,7 +340,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     });
                 }
             }
-            sync_frais_from_months(&mut st);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
         });
@@ -375,9 +375,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     .map(|r| r.start.clone())
                     .unwrap_or(mk.clone());
                 let sec_key = match si as usize {
-                    0 => "revenus",
-                    1 => "retraits",
-                    2 => "fixes",
+                    0 => "income",
+                    1 => "withdrawals",
+                    2 => "fixed",
                     _ => "variables",
                 };
                 let start_mi = MONTHS
@@ -431,13 +431,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 let Some(line) = st.sec_lines(si as usize).get(li as usize) else {
                     return;
                 };
-                let banque = line.banque;
+                let bank = line.bank;
                 let cash = line.cash;
                 let name = line.name.clone();
                 let sec_key = match si as usize {
-                    0 => "revenus",
-                    1 => "retraits",
-                    2 => "fixes",
+                    0 => "income",
+                    1 => "withdrawals",
+                    2 => "fixed",
                     _ => "variables",
                 };
 
@@ -461,7 +461,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     if let Some(target_month) = st.storage.data.months.get_mut(&target_key) {
                         let sec = target_month.section_mut(sec_key);
                         if let Some(existing) = sec.iter_mut().find(|l| l.name == name) {
-                            existing.banque = banque;
+                            existing.bank = bank;
                             existing.cash = cash;
                             existing.recurring = Some(Recurring {
                                 freq: freq as u32,
@@ -470,7 +470,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         } else {
                             sec.push(Line {
                                 name: name.clone(),
-                                banque,
+                                bank,
                                 cash,
                                 payments: vec![],
                                 recurring: Some(Recurring {
@@ -485,7 +485,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 }
             }
 
-            sync_frais_from_months(&mut st);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
         });

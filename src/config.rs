@@ -332,8 +332,25 @@ pub fn load_config() -> Config {
     read_config(&default_conf_file())
 }
 
+/// Copy the profile files that the new folder does not have yet.
+pub fn copy_data_files(
+    slugs: &[String],
+    from: &std::path::Path,
+    to: &std::path::Path,
+) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for slug in slugs {
+        let name = dav_filename(slug);
+        let (source, target) = (from.join(&name), to.join(&name));
+        if source.exists() && !target.exists() {
+            std::fs::copy(source, target)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn save_config(cfg: &Config) {
-    let path = base_dir(cfg).join("config.json");
+    let path = default_conf_file();
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -383,6 +400,21 @@ mod tests {
         assert!(stored.dav_pass.is_empty());
         unlock_passwords(&mut stored);
         assert_eq!(stored.dav_pass, "s3cret");
+    }
+
+    #[test]
+    fn data_files_follow_the_folder_without_overwriting() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("oxycash_dir_{}", std::process::id()));
+        let (from, to) = (root.join("from"), root.join("to"));
+        std::fs::create_dir_all(&from)?;
+        std::fs::create_dir_all(&to)?;
+        std::fs::write(from.join("oxycash_a.json"), "old a")?;
+        std::fs::write(from.join("oxycash_b.json"), "old b")?;
+        std::fs::write(to.join("oxycash_b.json"), "kept")?;
+        copy_data_files(&["a".into(), "b".into()], &from, &to)?;
+        assert_eq!(std::fs::read_to_string(to.join("oxycash_a.json"))?, "old a");
+        assert_eq!(std::fs::read_to_string(to.join("oxycash_b.json"))?, "kept");
+        std::fs::remove_dir_all(root)
     }
 
     #[test]

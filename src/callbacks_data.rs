@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex};
 
 use crate::AppWindow;
 use crate::compute::{
-    debts_for_export, recurrence_amounts, rename_debt, set_debt_months, sync_frais_from_months,
+    debts_for_export, recurrence_amounts, rename_debt, set_debt_months, sync_expenses_from_months,
 };
 use crate::i18n::tr;
 use crate::model::{
-    Dette, SavingsProject, SavingsRow, ViabiliteColonne, ViabilitePalier, debts_from_json,
+    Debt, SavingsProject, SavingsRow, ViabilityBracket, ViabilityColumn, debts_from_json,
     debts_to_json, new_debt_id, savings_from_json, savings_to_json,
 };
 use crate::money::round2;
@@ -22,30 +22,30 @@ fn lang_of(state: &Arc<Mutex<AppState>>) -> String {
 }
 
 fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
-    if i >= st.storage.data.dettes.len() {
+    if i >= st.storage.data.debts.len() {
         return false;
     }
     let mut rename: Option<(String, String)> = None;
     {
-        let d = &mut st.storage.data.dettes[i];
+        let d = &mut st.storage.data.debts[i];
         match f {
             "creditor" => {
                 d.creditor = v.clone();
                 rename = Some((d.id.clone(), v));
             }
             "rep" => d.rep = v,
-            "pursuit" => d.poursuite = v,
+            "pursuit" => d.pursuit = v,
             "balance" => {
                 if let Ok(n) = v.trim().replace(',', ".").parse::<f64>() {
-                    d.solde = n;
+                    d.balance = n;
                 }
             }
             "balance-ok" => {
                 if let Ok(n) = v.trim().replace(',', ".").parse::<f64>() {
-                    d.solde_ok = n;
+                    d.balance_ok = n;
                 }
             }
-            "status" => d.etat = v,
+            "status" => d.status = v,
             "date" => d.date = v,
             _ => {}
         }
@@ -54,7 +54,7 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
         rename_debt(&mut st.storage.data, &id, &name);
         st.collapse_lines(3);
         st.ensure_expanded();
-        sync_frais_from_months(st);
+        sync_expenses_from_months(st);
     }
     true
 }
@@ -113,10 +113,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            let id = new_debt_id(st.storage.data.dettes.len());
-            st.storage.data.dettes.push(Dette {
+            let id = new_debt_id(st.storage.data.debts.len());
+            st.storage.data.debts.push(Debt {
                 id,
-                ..Dette::default()
+                ..Debt::default()
             });
             st.storage.save();
             push_debts(&w, &st);
@@ -132,13 +132,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.dettes.len() {
-                let id = st.storage.data.dettes[i].id.clone();
+            if i < st.storage.data.debts.len() {
+                let id = st.storage.data.debts[i].id.clone();
                 if !id.is_empty() {
                     for m in st.storage.data.months.values_mut() {
                         for lines in [
-                            &mut m.revenus,
-                            &mut m.retraits,
+                            &mut m.income,
+                            &mut m.withdrawals,
                             &mut m.fixed,
                             &mut m.variables,
                         ] {
@@ -150,7 +150,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         }
                     }
                 }
-                st.storage.data.dettes.remove(i);
+                st.storage.data.debts.remove(i);
                 st.storage.save();
                 push_debts(&w, &st);
                 push_month(&w, &st);
@@ -193,7 +193,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i >= st.storage.data.dettes.len() {
+            if i >= st.storage.data.debts.len() {
                 return;
             }
             let mut values = [0.0f64; 12];
@@ -206,17 +206,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             }
             let name = creditor.trim().to_string();
             if !name.is_empty() {
-                st.storage.data.dettes[i].creditor = name.clone();
+                st.storage.data.debts[i].creditor = name.clone();
             }
             let badge = tr(&st.storage.cfg.lang, "deb_badge");
             set_debt_months(&mut st.storage.data, i, &values, &badge);
-            let id = st.storage.data.dettes[i].id.clone();
+            let id = st.storage.data.debts[i].id.clone();
             if !name.is_empty() {
                 rename_debt(&mut st.storage.data, &id, &name);
             }
             st.collapse_lines(3);
             st.ensure_expanded();
-            sync_frais_from_months(&mut st);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
             push_debts(&w, &st);
@@ -243,11 +243,11 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 }
             };
             let name = creditor.trim().to_string();
-            if i < st.storage.data.dettes.len() && !name.is_empty() {
-                st.storage.data.dettes[i].creditor = name.clone();
+            if i < st.storage.data.debts.len() && !name.is_empty() {
+                st.storage.data.debts[i].creditor = name.clone();
             }
-            if i < st.storage.data.dettes.len() && st.storage.data.dettes[i].id.is_empty() {
-                st.storage.data.dettes[i].id = new_debt_id(i);
+            if i < st.storage.data.debts.len() && st.storage.data.debts[i].id.is_empty() {
+                st.storage.data.debts[i].id = new_debt_id(i);
             }
             let Some(values) = recurrence_amounts(
                 &st.storage.data,
@@ -262,13 +262,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let badge = tr(&st.storage.cfg.lang, "deb_badge");
             set_debt_months(&mut st.storage.data, i, &values, &badge);
-            let id = st.storage.data.dettes[i].id.clone();
+            let id = st.storage.data.debts[i].id.clone();
             if !name.is_empty() {
                 rename_debt(&mut st.storage.data, &id, &name);
             }
             st.collapse_lines(3);
             st.ensure_expanded();
-            sync_frais_from_months(&mut st);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
             push_debts(&w, &st);
@@ -313,8 +313,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     let mut st = lock(&state_ref);
                     let n = list.len();
                     for mut d in list {
-                        d.id = new_debt_id(st.storage.data.dettes.len());
-                        st.storage.data.dettes.push(d);
+                        d.id = new_debt_id(st.storage.data.debts.len());
+                        st.storage.data.debts.push(d);
                     }
                     st.storage.save();
                     push_debts(&w, &st);
@@ -338,7 +338,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let st = lock(&state_ref);
-            let list = st.storage.data.epargne.savings.clone();
+            let list = st.storage.data.savings.savings.clone();
             let fname = format!("oxycash_savings_{}.json", st.storage.cfg.active);
             let lang = st.storage.cfg.lang.clone();
             drop(st);
@@ -365,7 +365,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 Some(list) if !list.is_empty() => {
                     let mut st = lock(&state_ref);
                     let n = list.len();
-                    st.storage.data.epargne.savings.extend(list);
+                    st.storage.data.savings.savings.extend(list);
                     st.storage.save();
                     push_savings(&w, &st);
                     show_toast(
@@ -387,7 +387,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let label = tr(&st.storage.cfg.lang, "def_project");
-            st.storage.data.epargne.savings.push(SavingsProject {
+            st.storage.data.savings.savings.push(SavingsProject {
                 label,
                 ..SavingsProject::default()
             });
@@ -405,8 +405,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.epargne.savings.len() {
-                st.storage.data.epargne.savings.remove(i);
+            if i < st.storage.data.savings.savings.len() {
+                st.storage.data.savings.savings.remove(i);
                 st.storage.save();
                 push_savings(&w, &st);
             }
@@ -422,20 +422,20 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.epargne.savings.len() {
-                let p = &mut st.storage.data.epargne.savings[i];
+            if i < st.storage.data.savings.savings.len() {
+                let p = &mut st.storage.data.savings.savings[i];
                 let f: String = field.into();
                 let v: String = val.into();
                 match f.as_str() {
                     "label" => p.label = v,
                     "montant" => {
                         if let Ok(n) = v.parse::<f64>() {
-                            p.montant = n;
+                            p.saved = n;
                         }
                     }
                     "cible" => {
                         if let Ok(n) = v.parse::<f64>() {
-                            p.cible = n;
+                            p.target = n;
                         }
                     }
                     _ => {}
@@ -455,8 +455,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.epargne.savings.len() {
-                st.storage.data.epargne.savings[i].open = !st.storage.data.epargne.savings[i].open;
+            if i < st.storage.data.savings.savings.len() {
+                st.storage.data.savings.savings[i].open = !st.storage.data.savings.savings[i].open;
                 st.storage.save();
                 push_savings(&w, &st);
             }
@@ -472,13 +472,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = pi as usize;
-            if i < st.storage.data.epargne.savings.len() {
+            if i < st.storage.data.savings.savings.len() {
                 let name = tr(&st.storage.cfg.lang, "def_item");
-                st.storage.data.epargne.savings[i].rows.push(SavingsRow {
+                st.storage.data.savings.savings[i].rows.push(SavingsRow {
                     name,
                     ..SavingsRow::default()
                 });
-                st.storage.data.epargne.savings[i]
+                st.storage.data.savings.savings[i]
                     .rows
                     .sort_by_key(|a| a.name.to_lowercase());
                 st.storage.save();
@@ -497,10 +497,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mut st = lock(&state_ref);
             let p = pi as usize;
             let r = ri as usize;
-            if p < st.storage.data.epargne.savings.len()
-                && r < st.storage.data.epargne.savings[p].rows.len()
+            if p < st.storage.data.savings.savings.len()
+                && r < st.storage.data.savings.savings[p].rows.len()
             {
-                st.storage.data.epargne.savings[p].rows.remove(r);
+                st.storage.data.savings.savings[p].rows.remove(r);
                 st.storage.save();
                 push_savings(&w, &st);
             }
@@ -517,27 +517,27 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mut st = lock(&state_ref);
             let p = pi as usize;
             let r = ri as usize;
-            if p < st.storage.data.epargne.savings.len()
-                && r < st.storage.data.epargne.savings[p].rows.len()
+            if p < st.storage.data.savings.savings.len()
+                && r < st.storage.data.savings.savings[p].rows.len()
             {
-                let row = &mut st.storage.data.epargne.savings[p].rows[r];
+                let row = &mut st.storage.data.savings.savings[p].rows[r];
                 let f: String = field.into();
                 let v: String = val.into();
                 match f.as_str() {
                     "name" => {
                         row.name = v;
-                        st.storage.data.epargne.savings[p]
+                        st.storage.data.savings.savings[p]
                             .rows
                             .sort_by_key(|a| a.name.to_lowercase());
                     }
                     "montant" => {
                         if let Ok(n) = v.parse::<f64>() {
-                            row.montant = n;
+                            row.saved = n;
                         }
                     }
                     "cible" => {
                         if let Ok(n) = v.parse::<f64>() {
-                            row.cible = n;
+                            row.target = n;
                         }
                     }
                     _ => {}
@@ -553,14 +553,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_add_via_palier(move || {
+        window.on_add_via_bracket(move || {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
-            let nc = st.storage.data.viabilite.colonnes.len();
-            st.storage.data.viabilite.paliers.push(ViabilitePalier {
-                valeurs: vec![0.0; nc],
+            let nc = st.storage.data.viability.columns.len();
+            st.storage.data.viability.brackets.push(ViabilityBracket {
+                values: vec![0.0; nc],
             });
             st.storage.save();
             push_viability(&w, &st);
@@ -570,14 +570,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_delete_via_palier(move |idx| {
+        window.on_delete_via_bracket(move |idx| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.viabilite.paliers.len() {
-                st.storage.data.viabilite.paliers.remove(i);
+            if i < st.storage.data.viability.brackets.len() {
+                st.storage.data.viability.brackets.remove(i);
                 st.storage.save();
                 push_viability(&w, &st);
             }
@@ -595,13 +595,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let p = pi as usize;
             let c = ci as usize;
             let v: String = val.into();
-            if p < st.storage.data.viabilite.paliers.len() {
-                let pal = &mut st.storage.data.viabilite.paliers[p];
-                while pal.valeurs.len() <= c {
-                    pal.valeurs.push(0.0);
+            if p < st.storage.data.viability.brackets.len() {
+                let pal = &mut st.storage.data.viability.brackets[p];
+                while pal.values.len() <= c {
+                    pal.values.push(0.0);
                 }
                 if let Ok(n) = v.parse::<f64>() {
-                    pal.valeurs[c] = n;
+                    pal.values[c] = n;
                 }
                 st.storage.save();
                 push_viability(&w, &st);
@@ -617,14 +617,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            let vc = &st.storage.data.viabilite;
-            let n = vc.n_paliers as usize;
-            let cols = &vc.colonnes;
+            let vc = &st.storage.data.viability;
+            let n = vc.n_brackets as usize;
+            let cols = &vc.columns;
             if cols.is_empty() {
                 return;
             }
-            let base: Vec<f64> = cols.iter().map(|c| c.valeur).collect();
-            let mut paliers = vec![];
+            let base: Vec<f64> = cols.iter().map(|c| c.value).collect();
+            let mut brackets = vec![];
             for step in 0..n {
                 let vals: Vec<f64> = cols
                     .iter()
@@ -639,9 +639,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         }
                     })
                     .collect();
-                paliers.push(ViabilitePalier { valeurs: vals });
+                brackets.push(ViabilityBracket { values: vals });
             }
-            st.storage.data.viabilite.paliers = paliers;
+            st.storage.data.viability.brackets = brackets;
             st.storage.save();
             push_viability(&w, &st);
         });
@@ -655,7 +655,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            st.storage.data.viabilite.paliers.clear();
+            st.storage.data.viability.brackets.clear();
             st.storage.save();
             push_viability(&w, &st);
         });
@@ -670,15 +670,15 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let name = tr(&st.storage.cfg.lang, "def_item");
-            st.storage.data.viabilite.colonnes.push(ViabiliteColonne {
+            st.storage.data.viability.columns.push(ViabilityColumn {
                 name,
-                valeur: 0.0,
+                value: 0.0,
                 is_income: false,
                 delta_type: "fixed".into(),
                 delta_val: 0.0,
             });
-            for p in &mut st.storage.data.viabilite.paliers {
-                p.valeurs.push(0.0);
+            for p in &mut st.storage.data.viability.brackets {
+                p.values.push(0.0);
             }
             st.storage.save();
             push_viability(&w, &st);
@@ -694,11 +694,11 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.viabilite.colonnes.len() {
-                st.storage.data.viabilite.colonnes.remove(i);
-                for p in &mut st.storage.data.viabilite.paliers {
-                    if i < p.valeurs.len() {
-                        p.valeurs.remove(i);
+            if i < st.storage.data.viability.columns.len() {
+                st.storage.data.viability.columns.remove(i);
+                for p in &mut st.storage.data.viability.brackets {
+                    if i < p.values.len() {
+                        p.values.remove(i);
                     }
                 }
                 st.storage.save();
@@ -716,8 +716,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.viabilite.colonnes.len() {
-                st.storage.data.viabilite.colonnes[i].name = name.into();
+            if i < st.storage.data.viability.columns.len() {
+                st.storage.data.viability.columns[i].name = name.into();
                 st.storage.save();
                 push_viability(&w, &st);
             }
@@ -733,9 +733,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            if i < st.storage.data.viabilite.colonnes.len() {
-                st.storage.data.viabilite.colonnes[i].is_income =
-                    !st.storage.data.viabilite.colonnes[i].is_income;
+            if i < st.storage.data.viability.columns.len() {
+                st.storage.data.viability.columns[i].is_income =
+                    !st.storage.data.viability.columns[i].is_income;
                 st.storage.save();
                 push_viability(&w, &st);
             }
