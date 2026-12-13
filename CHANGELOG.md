@@ -1,10 +1,13 @@
-## [1.3.0] - 2026-12-13
+## [1.4.0] - 2026-12-13
 
 ### 🚀 Features
 
 - Add 13 languages with embedded Noto fonts and rename Viability to Projection
 - Add 12 more languages
 - Sort languages by English name
+- Add Dropbox and Nextcloud browser sign-in
+- Add cloud folder setting
+- Add cloud folder setting
 
 ### 🐛 Bug Fixes
 
@@ -14,6 +17,11 @@
 ### 📚 Documentation
 
 - Update the list of languages
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* 1.3.0
+- (release) 1.4.0
 ## [1.2.0] - 2026-12-12
 
 ### 📚 Documentation

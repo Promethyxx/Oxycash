@@ -38,14 +38,13 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - Tabs you can show or hide
 - Light and dark themes, adjustable font size
 - Local JSON storage, with optional synchronization through Nextcloud, Dropbox or WebDAV (kDrive...)
-- Import and export of JSON profiles, CSV and OFX data
 
 ## Quick Start
 
 1. Download the latest release from [Releases](https://github.com/Promethyxx/Oxycash/releases)
 2. Run the executable - no installation needed
 3. Set up your profile, it will be stored in a JSON
-4. You can import or export JSON profile or CSV and OFX data
+4. You can import or export JSON profilea
 5. You can use it locally or through Webdav
 6. Enjoy !
 
@@ -66,9 +65,6 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - Shares tracking
 - Multi-user support
 - Import from CSV and XLSX
-- Encrypted environment
-### fix:
-- Fix the projection calculation
 ## 🔵 LATER
 ### ci:
 - Automate WinGet updates through CI
