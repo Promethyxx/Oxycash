@@ -81,6 +81,12 @@ pub struct Config {
     pub show_projection: bool,
     #[serde(default = "default_true")]
     pub show_charts: bool,
+    // How long before its due date a payment is announced
+    #[serde(default = "default_reminder_days")]
+    pub reminder_days: u32,
+    // PHC string of the optional master password, empty for none
+    #[serde(default)]
+    pub master_hash: String,
 }
 
 const DAV_FOLDER: &str = "oxycash_config";
@@ -119,6 +125,9 @@ fn default_currency() -> String {
 fn default_true() -> bool {
     true
 }
+fn default_reminder_days() -> u32 {
+    7
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -146,6 +155,8 @@ impl Default for Config {
             show_expenses: true,
             show_projection: true,
             show_charts: true,
+            reminder_days: default_reminder_days(),
+            master_hash: String::new(),
         }
     }
 }

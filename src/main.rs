@@ -4,9 +4,11 @@ mod ui {
 }
 pub use ui::*;
 
+mod applock;
 mod callbacks_budget;
 mod callbacks_cloud;
 mod callbacks_data;
+mod callbacks_details;
 mod callbacks_misc;
 mod callbacks_settings;
 mod compute;
@@ -20,6 +22,7 @@ mod nextcloud;
 mod oauth;
 mod profiles;
 mod push;
+mod reminders;
 mod remote;
 mod secrets;
 mod state;
@@ -84,6 +87,7 @@ fn run() -> Result<(), slint::PlatformError> {
         push_expenses(&window, &st);
         push_projection(&window, &st);
         push_settings(&window, &st);
+        callbacks_details::start(&window, &st);
         apply_theme(&window, true);
         #[cfg(target_os = "android")]
         window.set_status_bar_height(48.0);
@@ -97,6 +101,7 @@ fn run() -> Result<(), slint::PlatformError> {
     callbacks_settings::register(&window, &state);
     callbacks_misc::register(&window, &state);
     callbacks_cloud::register(&window, &state);
+    callbacks_details::register(&window, &state);
 
     sync::refresh(&window, &state, None);
 

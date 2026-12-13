@@ -2,6 +2,7 @@
 
 import { I18n } from "i18n.slint";
 import { Palette } from "palette.slint";
+import { Details, AppLock } from "globals.slint";
 
 export struct ProfileItem {
     name: string,
@@ -149,8 +150,10 @@ export struct LangItem {
     name: string,
 }
 
-export component SettingsView inherits Flickable {
-    content-width: self.width;
+export component SettingsView inherits Rectangle {
+    property <bool> dav2-added: false;
+    property <string> current-password;
+    property <string> new-password;
 
     in-out property <string> profile-name: "Default";
     in property <string> currency:     "CHF";
@@ -226,6 +229,9 @@ export component SettingsView inherits Flickable {
     callback set-backup-webdav(bool);
     callback set-data-dir(string);
     callback set-tab-visible(string, bool);
+
+    scroller := Flickable {
+    content-width: self.width;
 
     VerticalLayout {
         padding: 14px;
@@ -401,6 +407,64 @@ export component SettingsView inherits Flickable {
             Toggle { label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }
             Toggle { label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible("projection", v); } }
             Toggle { label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible("charts", v); } }
+        }
+
+        // ── Categories ───────────────────────
+        Card {
+            title: I18n.cfg-categories;
+            for name in Details.categories : HorizontalLayout {
+                height: 32px; spacing: 8px;
+                Text { text: name; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; }
+                Rectangle { width: 28px;
+                    TouchArea { clicked => { Details.delete-category(name); } }
+                    Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px; height: 36px;
+                Rectangle {
+                    horizontal-stretch: 1; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
+                    category-input := TextInput {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center;
+                        accepted => { Details.add-category(self.text); self.text = ""; }
+                    }
+                }
+                ActionBtn {
+                    label: I18n.cfg-add-profile;
+                    bg-color: Palette.teal; text-color: #1a1a1a;
+                    clicked => { Details.add-category(category-input.text); category-input.text = ""; }
+                }
+            }
+        }
+
+        // ── Reminder ─────────────────────────
+        Card {
+            title: I18n.cfg-reminder;
+            HorizontalLayout {
+                spacing: 8px; height: 36px; alignment: start;
+                ActionBtn { label: "−"; width: 44px; clicked => { Details.set-reminder-days(Details.reminder-days - 1); } }
+                Text { text: Details.reminder-days; width: 40px; font-size: 16px + Palette.font-offset; color: Palette.text;
+                    horizontal-alignment: center; vertical-alignment: center; }
+                ActionBtn { label: "+"; width: 44px; clicked => { Details.set-reminder-days(Details.reminder-days + 1); } }
+            }
+        }
+
+        // ── Master password ──────────────────
+        Card {
+            title: I18n.cfg-master;
+            Text { text: I18n.cfg-master-hint; font-size: 12px + Palette.font-offset; color: Palette.text3; wrap: word-wrap; }
+            if AppLock.enabled : InputField { label-text: I18n.cfg-master-current; value <=> root.current-password; is-password: true; }
+            InputField { label-text: I18n.cfg-master-new; value <=> root.new-password; is-password: true; }
+            ActionBtn {
+                label: I18n.cfg-save;
+                bg-color: Palette.gold; text-color: #1a1a1a;
+                clicked => {
+                    AppLock.set-password(root.current-password, root.new-password);
+                    root.current-password = "";
+                    root.new-password = "";
+                }
+            }
         }
 
         // ── Theme ────────────────────────────
@@ -615,8 +679,14 @@ export component SettingsView inherits Flickable {
             }
         }
 
+        if !root.dav2-added && root.dav2-url == "" : ActionBtn {
+            label: "+ " + I18n.cfg-webdav2;
+            bg-color: Palette.card; text-color: Palette.text2;
+            clicked => { root.dav2-added = true; }
+        }
+
         // ── WebDAV secondaire ────────────────
-        Card {
+        if root.dav2-added || root.dav2-url != "" : Card {
             title: I18n.cfg-webdav2;
 
             Rectangle {
@@ -645,7 +715,7 @@ export component SettingsView inherits Flickable {
                 spacing: 8px; height: 36px;
                 ActionBtn { label: I18n.cfg-save;  bg-color: Palette.gold;  text-color: #1a1a1a;    clicked => { root.save-dav2(); } }
                 ActionBtn { label: I18n.cfg-test;          bg-color: Palette.teal;  text-color: #1a1a1a;    clicked => { root.test-dav2(); } }
-                ActionBtn { label: I18n.cfg-clear;  bg-color: Palette.card;  text-color: Palette.text2; clicked => { root.clear-dav2(); } }
+                ActionBtn { label: I18n.cfg-clear;  bg-color: Palette.card;  text-color: Palette.text2; clicked => { root.dav2-added = false; root.clear-dav2(); } }
             }
 
             if dav2-status != "" : Text {
@@ -754,5 +824,30 @@ export component SettingsView inherits Flickable {
         }
 
         Rectangle { height: 40px; }
+    }
+    }
+
+    // Scroll bar
+    if scroller.content-height > scroller.height : Rectangle {
+        property <length> thumb: max(40px, root.height * root.height / scroller.content-height);
+        property <length> range: scroller.content-height - scroller.height;
+        x: root.width - self.width;
+        width: 12px;
+        height: root.height;
+        Rectangle {
+            x: 4px;
+            width: 6px;
+            height: parent.thumb;
+            y: (-scroller.content-y / parent.range) * (parent.height - parent.thumb);
+            border-radius: 3px;
+            background: drag.pressed ? Palette.gold : Palette.text3;
+        }
+        drag := TouchArea {
+            moved => {
+                if self.pressed {
+                    scroller.content-y = -clamp((self.mouse-y - parent.thumb / 2) / (parent.height - parent.thumb), 0, 1) * parent.range;
+                }
+            }
+        }
     }
 }

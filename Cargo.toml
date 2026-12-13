@@ -30,6 +30,7 @@ sha2 = "0.11"
 getrandom = "0.4"
 keyring-core = "1.1"
 tokio = { version = "1.54", features = ["rt", "rt-multi-thread", "macros"] }
+argon2 = "0.6.0"
 
 # --- Desktop (Windows + Linux) ---
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -37,6 +38,7 @@ dirs  = "7"
 rfd   = "0.18"
 webbrowser = "1"
 slint = { version = "1.19", features = ["backend-winit", "renderer-femtovg", "unstable-fontique-012"] }
+notify-rust = "4.19.0"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-native-keyring-store = "1.1"

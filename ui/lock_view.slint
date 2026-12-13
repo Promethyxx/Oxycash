@@ -1,0 +1,39 @@
+// oxycash-rs - ui/lock_view.slint
+
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+import { AppLock } from "globals.slint";
+
+export component LockView inherits Rectangle {
+    background: Palette.bg;
+    property <string> secret;
+    function submit() {
+        AppLock.unlock(root.secret);
+        root.secret = "";
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 12px;
+        padding: 24px;
+
+        Text { text: "Oxycash"; font-size: 26px + Palette.font-offset; font-weight: 700; color: Palette.text; horizontal-alignment: center; }
+        Rectangle {
+            height: 40px; border-radius: 8px; border-width: 1px; border-color: Palette.card-border; background: Palette.card;
+            input := TextInput {
+                x: 12px; width: parent.width - 24px; height: parent.height;
+                text <=> root.secret;
+                input-type: password;
+                font-size: 16px + Palette.font-offset; color: Palette.text; vertical-alignment: center;
+                accepted => { root.submit(); }
+            }
+        }
+        Rectangle {
+            height: 40px; border-radius: 8px; background: Palette.gold;
+            TouchArea { clicked => { root.submit(); } }
+            Text { text: I18n.lock-unlock; font-size: 15px + Palette.font-offset; font-weight: 600; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Text { text: AppLock.error; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; }
+    }
+    init => { input.focus(); }
+}

@@ -1,0 +1,28 @@
+// oxycash-rs - ui/globals.slint
+
+export struct ReminderItem { name: string, due: string, amount: string, overdue: bool }
+export struct MonthBar { label: string, income: float, expense: float }
+export struct CategoryBar { label: string, amount: string, share: float }
+
+export global Details {
+    in property <[string]> categories;
+    in property <[ReminderItem]> reminders;
+    in property <int> reminder-days: 7;
+    callback save(int, int, string, string, string);
+    callback add-category(string);
+    callback delete-category(string);
+    callback set-reminder-days(int);
+}
+
+export global Graphs {
+    in property <[MonthBar]> months;
+    in property <[CategoryBar]> categories;
+}
+
+export global AppLock {
+    in property <bool> enabled;
+    in-out property <bool> locked;
+    in-out property <string> error;
+    callback unlock(string);
+    callback set-password(string, string);
+}

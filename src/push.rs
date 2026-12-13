@@ -1,18 +1,22 @@
 // oxycash-rs - push.rs
 // push_* functions: transfer AppState data into Slint window properties.
+use std::collections::BTreeMap;
+
 use slint::{Global, ModelRc, SharedString, VecModel};
 
 use crate::compute::{compute_summary, debt_month_amounts, debt_stats};
 use crate::i18n;
-use crate::model::{ExpenseEntry, Line, MONTHS, fmt, fmt_sign};
+use crate::model::{AppData, ExpenseEntry, Line, MONTHS, fmt, fmt_sign};
 use crate::money::{self, amount, cents, round2};
+use crate::reminders;
 use crate::state::AppState;
 use crate::ui_helpers::{
     color_for, hex_color, make_bool_model, make_line_items, make_payment_items,
 };
 use crate::{
-    AppWindow, DebtItem, ExpenseLine, ExpenseSection, I18n, LangItem, ProfileItem, ProjBracket,
-    ProjBracketCell, ProjColumn, RegisterEntry, SavingsEntry, SavingsRowItem,
+    AppLock, AppWindow, CategoryBar, DebtItem, Details, ExpenseLine, ExpenseSection, Graphs, I18n,
+    LangItem, MonthBar, ProfileItem, ProjBracket, ProjBracketCell, ProjColumn, RegisterEntry,
+    ReminderItem, SavingsEntry, SavingsRowItem,
 };
 use crate::{callbacks_cloud, nextcloud};
 
@@ -147,6 +151,40 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
     ));
 
     push_register(window, state);
+    push_details(window, state);
+}
+
+// ── Line details, reminders, lock ─────────────────────────────────────────────
+
+pub fn push_details(window: &AppWindow, state: &AppState) {
+    let cfg = &state.storage.cfg;
+    let details = Details::get(window);
+    let categories: Vec<SharedString> = state
+        .storage
+        .data
+        .categories
+        .iter()
+        .map(SharedString::from)
+        .collect();
+    details.set_categories(ModelRc::new(VecModel::from(categories)));
+    details.set_reminder_days(cfg.reminder_days as i32);
+
+    let reminders: Vec<ReminderItem> = reminders::due_soon(
+        &state.storage.data,
+        jiff::ZonedDateTime::now().date(),
+        cfg.reminder_days,
+    )
+    .into_iter()
+    .map(|r| ReminderItem {
+        name: r.name.into(),
+        due: r.due.into(),
+        amount: format!("{} {}", fmt(r.amount), cfg.currency).into(),
+        overdue: r.overdue,
+    })
+    .collect();
+    details.set_reminders(ModelRc::new(VecModel::from(reminders)));
+
+    AppLock::get(window).set_enabled(!cfg.master_hash.is_empty());
 }
 
 // ── Register ──────────────────────────────────────────────────────────────────
@@ -285,6 +323,58 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
 
     window.set_charts_annual_cumul(fmt_sign(cumul).into());
     window.set_charts_annual_cumul_color(color_for(cumul));
+
+    let graphs = Graphs::get(window);
+    let peak = rows
+        .iter()
+        .flat_map(|r| [r.rev, r.dep])
+        .fold(1.0_f64, f64::max);
+    let months: Vec<MonthBar> = rows
+        .iter()
+        .zip(MONTHS)
+        .map(|(row, key)| MonthBar {
+            label: i18n::tr(lang, &format!("mon_{}", key.to_lowercase())).into(),
+            income: (row.rev.max(0.0) / peak) as f32,
+            expense: (row.dep.max(0.0) / peak) as f32,
+        })
+        .collect();
+    graphs.set_months(ModelRc::new(VecModel::from(months)));
+
+    let totals = category_totals(data);
+    let largest = totals.first().map_or(1.0, |(_, total)| *total);
+    let categories: Vec<CategoryBar> = totals
+        .into_iter()
+        .map(|(name, total)| CategoryBar {
+            label: if name.is_empty() {
+                i18n::tr(lang, "det_none").into()
+            } else {
+                name.into()
+            },
+            amount: format!("{} {}", fmt(total), currency).into(),
+            share: (total / largest) as f32,
+        })
+        .collect();
+    graphs.set_categories(ModelRc::new(VecModel::from(categories)));
+}
+
+/// Fixed and variable expenses of the year per category, the largest first.
+fn category_totals(data: &AppData) -> Vec<(String, f64)> {
+    let mut cents_by_name: BTreeMap<&str, i64> = BTreeMap::new();
+    for line in data
+        .months
+        .values()
+        .flat_map(|m| m.fixed.iter().chain(&m.variables))
+    {
+        let spent = line.budget_total().max(line.paid());
+        *cents_by_name.entry(line.category.as_str()).or_default() += cents(spent);
+    }
+    let mut totals: Vec<(String, f64)> = cents_by_name
+        .into_iter()
+        .filter(|(_, total)| *total > 0)
+        .map(|(name, total)| (name.to_string(), amount(total)))
+        .collect();
+    totals.sort_by(|a, b| b.1.total_cmp(&a.1));
+    totals
 }
 
 // ── Debts ─────────────────────────────────────────────────────────────────────
@@ -590,6 +680,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_show_expenses(cfg.show_expenses);
     window.set_show_projection(cfg.show_projection);
     window.set_show_charts(cfg.show_charts);
+    push_details(window, state);
 }
 
 // ── i18n ──────────────────────────────────────────────────────────────────────
@@ -756,6 +847,22 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_webdav2, "cfg_webdav2");
     set!(set_cfg_enabled, "cfg_enabled");
     set!(set_cfg_disabled, "cfg_disabled");
+    set!(set_det_more, "det_more");
+    set!(set_det_due, "det_due");
+    set!(set_det_doc, "det_doc");
+    set!(set_det_category, "det_category");
+    set!(set_det_none, "det_none");
+    set!(set_rem_title, "rem_title");
+    set!(set_rem_overdue, "rem_overdue");
+    set!(set_cfg_reminder, "cfg_reminder");
+    set!(set_cfg_categories, "cfg_categories");
+    set!(set_chart_months, "chart_months");
+    set!(set_chart_categories, "chart_categories");
+    set!(set_cfg_master, "cfg_master");
+    set!(set_cfg_master_current, "cfg_master_current");
+    set!(set_cfg_master_new, "cfg_master_new");
+    set!(set_cfg_master_hint, "cfg_master_hint");
+    set!(set_lock_unlock, "lock_unlock");
     set!(set_cfg_backup, "cfg_backup");
     set!(set_cfg_backup_local, "cfg_backup_local");
     set!(set_cfg_backup_webdav, "cfg_backup_webdav");

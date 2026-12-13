@@ -4,6 +4,9 @@ import { Palette }      from "palette.slint";
 import { I18n }         from "i18n.slint";
 export { Palette }
 export { I18n }
+import { Details, Graphs, AppLock, ReminderItem, MonthBar, CategoryBar } from "globals.slint";
+export { Details, Graphs, AppLock, ReminderItem, MonthBar, CategoryBar }
+import { LockView } from "lock_view.slint";
 import { MonthView, LineItem, PaymentItem, RegisterEntry } from "month_view.slint";
 import { SettingsView, ProfileItem, LangItem } from "settings.slint";
 import { ChartsView }   from "charts_view.slint";
@@ -276,7 +279,7 @@ export component AppWindow inherits Window {
     callback set-data-dir(string);
     callback set-tab-visible(string, bool);
 
-    VerticalLayout {
+    if !AppLock.locked : VerticalLayout {
         spacing: 0px;
 
         // Top bar
@@ -581,4 +584,6 @@ export component AppWindow inherits Window {
         x:       (parent.width - self.width) / 2;
         y:       parent.height - 60px;
     }
+
+    if AppLock.locked : LockView {}
 }

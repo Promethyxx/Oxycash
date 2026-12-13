@@ -229,8 +229,8 @@ pub fn set_debt_months(
                 bank: need,
                 cash: 0.0,
                 payments: vec![],
-                recurring: None,
                 debt_id: Some(id.clone()),
+                ..Line::default()
             });
             month.variables.sort_by_key(|a| a.name.to_lowercase());
         }

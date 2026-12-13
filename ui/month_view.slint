@@ -1,6 +1,7 @@
 // oxycash-rs - ui/month_view.slint
 
 import { Palette } from "palette.slint";
+import { Details } from "globals.slint";
 import { I18n } from "i18n.slint";
 import { I18n } from "i18n.slint";
 
@@ -8,6 +9,7 @@ export struct LineItem {
     name: string, bank: float, cash: float, paid: string, remaining: string,
     remaining-val: float, idx: int, has-recurring: bool, recurring-freq: int,
     checked: bool, has-debt: bool,
+    due: string, doc-number: string, category: string,
 }
 export struct PaymentItem { date: string, amount: float, idx: int, }
 export struct RegisterEntry { date: string, label: string, section: string, amount: float, }
@@ -78,10 +80,69 @@ component PayRow inherits Rectangle {
     }
 }
 
+// ── Line details ─────────────────────────────────────────────────
+component DetailField inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in-out property <string> value;
+    callback accepted;
+    spacing: 2px;
+    Text { text: label; font-size: 14px + Palette.font-offset; color: Palette.text3; }
+    Rectangle { height: 32px; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
+        input := TextInput { x: 8px; width: parent.width - 16px; height: parent.height;
+            text <=> root.value; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center;
+            accepted => { root.accepted(); }
+        }
+        if root.value == "" && !input.has-focus : Text { x: 8px; height: parent.height; text: root.hint;
+            font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+    }
+}
+
+component LineDetails inherits VerticalLayout {
+    in property <LineItem> line; in property <int> sec-idx;
+    property <bool> more: line.due != "" || line.doc-number != "" || line.category != "";
+    property <bool> picking: false;
+    property <string> due: line.due;
+    property <string> doc: line.doc-number;
+    property <string> category: line.category;
+    function save() { Details.save(root.sec-idx, root.line.idx, root.due, root.doc, root.category); }
+    spacing: 6px;
+
+    Rectangle { height: 28px;
+        TouchArea { clicked => { root.more = !root.more; } }
+        Text { text: (root.more ? "▾ " : "▸ ") + I18n.det-more; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text2; vertical-alignment: center; }
+    }
+    if root.more : VerticalLayout { spacing: 6px;
+        DetailField { label: I18n.det-due; hint: "2026-12-31"; value <=> root.due; accepted => { root.save(); } }
+        DetailField { label: I18n.det-doc; value <=> root.doc; accepted => { root.save(); } }
+        Text { text: I18n.det-category; font-size: 14px + Palette.font-offset; color: Palette.text3; }
+        Rectangle { height: 32px; border-radius: 6px; border-width: 1px; border-color: root.picking ? Palette.gold : Palette.card-border;
+            TouchArea { clicked => { root.picking = !root.picking; } }
+            Text { x: 8px; height: parent.height; text: (root.category == "" ? I18n.det-none : root.category) + (root.picking ? "  ▲" : "  ▼");
+                font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; }
+        }
+        if root.picking : VerticalLayout { spacing: 2px;
+            Rectangle { height: 28px;
+                TouchArea { clicked => { root.category = ""; root.picking = false; } }
+                Text { x: 16px; height: parent.height; text: I18n.det-none; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+            }
+            for name in Details.categories : Rectangle { height: 28px;
+                TouchArea { clicked => { root.category = name; root.picking = false; } }
+                Text { x: 16px; height: parent.height; text: name; font-size: 14px + Palette.font-offset;
+                    color: name == root.category ? Palette.gold : Palette.text; vertical-alignment: center; }
+            }
+        }
+        Rectangle { height: 34px; border-radius: 8px; background: Palette.gold;
+            TouchArea { clicked => { root.save(); } }
+            Text { text: I18n.cfg-save; font-size: 14px + Palette.font-offset; font-weight: 600; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+}
+
 // ── Sub-panel (payments + add form) ──────────────────────────────
 component SubPanel inherits Rectangle {
     in property <[PaymentItem]> payments; in property <string> currency;
-    in property <int> sec-idx; in property <int> line-idx;
+    in property <int> sec-idx; in property <int> line-idx; in property <LineItem> line;
     in-out property <string> new-date; in-out property <string> new-amount;
     callback delete-pay(int, int, int); callback add-pay(int, int, string, string);
 
@@ -112,6 +173,7 @@ component SubPanel inherits Rectangle {
                 Text { text: "+"; font-size: 16px + Palette.font-offset; font-weight: 700; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
+        LineDetails { line: root.line; sec-idx: root.sec-idx; }
     }
 }
 
@@ -135,6 +197,8 @@ component LineRow inherits Rectangle {
             border-radius: expanded ? 0px : 10px;
             background: Palette.card; border-width: 1px;
             border-color: expanded ? Palette.gold : Palette.card-border;
+
+            TouchArea { clicked => { root.toggle(line.idx); } }
 
             VerticalLayout { padding-left: 12px; padding-right: 8px; padding-top: 6px; padding-bottom: 6px; spacing: 4px;
                 HorizontalLayout { spacing: 4px;
@@ -195,12 +259,13 @@ component LineRow inherits Rectangle {
                         Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle { horizontal-stretch: 1; }
+                    if line.due != "" : Text { text: "⏰ " + line.due; font-size: 12px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
                     if line.has-debt : Text { text: I18n.deb-badge; font-size: 12px + Palette.font-offset; font-weight: 600; color: Palette.teal; vertical-alignment: center; }
                 }
             }
         }
         if expanded : SubPanel {
-            payments: payments; currency: currency; sec-idx: sec-idx; line-idx: line.idx;
+            payments: payments; currency: currency; sec-idx: sec-idx; line-idx: line.idx; line: line;
             new-date <=> new-date; new-amount <=> new-amount;
             delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
             add-pay(s,l,d,a)  => { root.add-pay(s,l,d,a); }
@@ -343,6 +408,18 @@ export component MonthView inherits Rectangle {
 
             // ── Dashboard ──
             if !show-register : VerticalLayout { spacing: 8px;
+                if Details.reminders.length > 0 : Rectangle {
+                    border-radius: 12px; background: Palette.card; border-width: 1px; border-color: Palette.amber;
+                    VerticalLayout { padding: 12px; spacing: 4px;
+                        Text { text: "⏰ " + I18n.rem-title; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.amber; }
+                        for item in Details.reminders : HorizontalLayout { spacing: 8px;
+                            Text { text: item.due; font-size: 14px + Palette.font-offset; color: item.overdue ? Palette.danger : Palette.text2; }
+                            Text { text: item.overdue ? item.name + " · " + I18n.rem-overdue : item.name; font-size: 14px + Palette.font-offset;
+                                color: item.overdue ? Palette.danger : Palette.text; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
+                            Text { text: item.amount; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.text; }
+                        }
+                    }
+                }
                 // Cards row 1
                 HorizontalLayout { spacing: 8px;
                     SummaryCard { width: (root.width - 40px) / 2; label: I18n.card-income; row1-label: I18n.col-bank; row2-label: I18n.col-cash; row1-val: sum-income-b; row2-val: sum-income-c; total: sum-income; total-color: sum-income-col; }

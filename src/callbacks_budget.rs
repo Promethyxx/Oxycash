@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use crate::compute::{rename_debt, sync_expenses_from_months};
 use crate::i18n::tr;
 use crate::model::today;
-use crate::model::{Line, MONTHS, Payment, Recurring};
+use crate::model::{Line, MONTHS, Payment, Recurring, shift_due};
 use crate::money::round2;
 use crate::push::{
     push_charts, push_debts, push_expenses, push_month, push_projection, push_register,
@@ -434,6 +434,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 let bank = line.bank;
                 let cash = line.cash;
                 let name = line.name.clone();
+                let due = line.due.clone();
+                let category = line.category.clone();
                 let sec_key = match si as usize {
                     0 => "income",
                     1 => "withdrawals",
@@ -458,11 +460,18 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         continue;
                     }
                     let target_key = MONTHS[target_mi].to_string();
+                    let target_due = shift_due(&due, target_mi as i32 - src_mi as i32);
                     if let Some(target_month) = st.storage.data.months.get_mut(&target_key) {
                         let sec = target_month.section_mut(sec_key);
                         if let Some(existing) = sec.iter_mut().find(|l| l.name == name) {
                             existing.bank = bank;
                             existing.cash = cash;
+                            if existing.due.is_empty() {
+                                existing.due = target_due;
+                            }
+                            if existing.category.is_empty() {
+                                existing.category = category.clone();
+                            }
                             existing.recurring = Some(Recurring {
                                 freq: freq as u32,
                                 start: mk.clone(),
@@ -478,6 +487,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                                     start: mk.clone(),
                                 }),
                                 debt_id: None,
+                                due: target_due,
+                                doc_number: String::new(),
+                                category: category.clone(),
                             });
                             sec.sort_by_key(|a| a.name.to_lowercase());
                         }

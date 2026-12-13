@@ -43,7 +43,7 @@ pub struct Recurring {
     pub start: String, // month key e.g. "JAN"
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Line {
     pub name: String,
     #[serde(default, rename = "banque")]
@@ -56,6 +56,14 @@ pub struct Line {
     pub recurring: Option<Recurring>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_id: Option<String>,
+    /// Payment due date, YYYY-MM-DD
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub due: String,
+    /// Invoice or receipt number
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub doc_number: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub category: String,
 }
 
 impl Line {
@@ -65,8 +73,16 @@ impl Line {
             bank: 0.0,
             cash: 0.0,
             payments: vec![],
-            recurring: None,
-            debt_id: None,
+            ..Self::default()
+        }
+    }
+
+    /// Nothing left to pay
+    pub fn settled(&self) -> bool {
+        if money::cents(self.bank) == 0 && money::cents(self.cash) == 0 {
+            !self.payments.is_empty()
+        } else {
+            money::cents(self.remaining()) <= 0
         }
     }
 
@@ -400,6 +416,8 @@ pub struct AppData {
     #[serde(default)]
     #[serde(rename = "viabilite")]
     pub projection: ProjectionConfig,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
 }
 
 impl AppData {
@@ -472,6 +490,9 @@ pub fn apply_recurring(data: &mut AppData) {
                                 start: rec.start.clone(),
                             }),
                             debt_id: None,
+                            due: shift_due(&line.due, target_mi as i32 - src_mi as i32),
+                            doc_number: String::new(),
+                            category: line.category.clone(),
                         },
                     });
                 }
@@ -488,6 +509,37 @@ pub fn apply_recurring(data: &mut AppData) {
             }
         }
     }
+}
+
+/// The same day `months` later (or earlier), clamped to the end of the month.
+pub fn shift_due(due: &str, months: i32) -> String {
+    due.parse::<jiff::civil::Date>()
+        .ok()
+        .and_then(|date| date.checked_add(jiff::Span::new().months(months)).ok())
+        .map(|date| date.to_string())
+        .unwrap_or_default()
+}
+
+/// Accepts YYYY-MM-DD, DD.MM.YYYY and DD/MM/YYYY. Empty stays empty.
+pub fn parse_due(input: &str) -> Option<String> {
+    let input = input.trim();
+    if input.is_empty() {
+        return Some(String::new());
+    }
+    let parts: Vec<&str> = input.split(['-', '.', '/']).map(str::trim).collect();
+    let [a, b, c] = parts.as_slice() else {
+        return None;
+    };
+    let (year, month, day) = if a.len() == 4 {
+        (a, b, c)
+    } else if c.len() == 4 {
+        (c, b, a)
+    } else {
+        return None;
+    };
+    jiff::civil::Date::new(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)
+        .ok()
+        .map(|date| date.to_string())
 }
 
 // --- Current month detection

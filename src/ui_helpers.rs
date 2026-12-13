@@ -30,6 +30,9 @@ pub fn make_line_items(lines: &[Line]) -> ModelRc<LineItem> {
                 recurring_freq: rec_freq,
                 checked: l.payments.iter().any(|p| p.quick),
                 has_debt: l.debt_id.is_some(),
+                due: l.due.as_str().into(),
+                doc_number: l.doc_number.as_str().into(),
+                category: l.category.as_str().into(),
             }
         })
         .collect();

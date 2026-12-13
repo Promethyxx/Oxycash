@@ -202,6 +202,7 @@ jobs:
           - --share=ipc
           - --share=network
           - --talk-name=org.freedesktop.secrets
+          - --talk-name=org.freedesktop.Notifications
           - --socket=wayland
           - --socket=fallback-x11
           - --device=dri
