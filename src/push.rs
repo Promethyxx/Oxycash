@@ -569,6 +569,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
         (callbacks_cloud::NEXTCLOUD, "WebDAV")
     };
     window.set_cloud_provider(provider);
+    window.set_cloud_folder(cfg.folder.as_str().into());
     window.set_cloud_name(name.into());
     window.set_cloud_server(nextcloud_server.unwrap_or_default().into());
     window.set_dropbox_connected(cfg.has_dropbox());
@@ -722,6 +723,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_webdav, "cfg_webdav");
     set!(set_cfg_cloud, "cfg_cloud");
     set!(set_cfg_server, "cfg_server");
+    set!(set_cfg_folder, "cfg_folder");
     set!(set_cfg_sign_in, "cfg_sign_in");
     set!(set_cfg_browser_wait, "cfg_browser_wait");
     set!(set_cfg_cancel, "rec_cancel");

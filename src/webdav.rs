@@ -56,8 +56,23 @@ fn root_url(dp: &DavProfile) -> Option<String> {
     Some(normalise_base(url))
 }
 
+/// The folder and each of its parents, outermost first.
+fn folder_urls(dp: &DavProfile) -> Vec<String> {
+    let Some(mut url) = root_url(dp).and_then(|r| url::Url::parse(&r).ok()) else {
+        return Vec::new();
+    };
+    let mut urls = Vec::new();
+    for part in dp.folder.split('/').filter(|p| !p.is_empty()) {
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().push(part).push("");
+        }
+        urls.push(url.to_string());
+    }
+    urls
+}
+
 fn dir_url(dp: &DavProfile) -> Option<String> {
-    root_url(dp).map(|r| format!("{}oxycash_config/", r))
+    folder_urls(dp).pop()
 }
 
 fn backup_dir_url(dp: &DavProfile) -> Option<String> {
@@ -282,7 +297,7 @@ fn put_with_dirs(
         Some(404 | 409) => {}
         status => return matches!(status, Some(200 | 201 | 204)),
     }
-    for dir in [dir_url(dp), backup_dir_url(dp)].into_iter().flatten() {
+    for dir in folder_urls(dp).into_iter().chain(backup_dir_url(dp)) {
         if let Err(e) = ensure_dir(client, &dir, &auth, cfg) {
             log_dav(cfg, &format!("ensure {} failed: {}", dir, e));
             return false;
@@ -552,5 +567,28 @@ fn dav_move_file(
     // DELETE old
     if let Ok(r) = client.delete(old_url).header("Authorization", auth).send() {
         log_dav(cfg, &format!("MOVE DELETE status={}", r.status()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_folders_are_listed_outermost_first_and_encoded() {
+        let dp = DavProfile {
+            slug: "a".into(),
+            folder: "Apps/My budget#1".into(),
+            dav_url: "cloud.example.com/dav".into(),
+            dav_user: "u".into(),
+            dav_pass: "p".into(),
+        };
+        assert_eq!(
+            folder_urls(&dp),
+            [
+                "https://cloud.example.com/dav/Apps/",
+                "https://cloud.example.com/dav/Apps/My%20budget%231/",
+            ]
+        );
     }
 }

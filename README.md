@@ -60,7 +60,6 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 ## 🟡 NEXT
 - WinGet release
 ### feat:
-- Native cloud storage integrations: OneDrive, Google Drive, iCloud, MEGA, pCloud, Proton Drive
 - Refunds and rebates as a percentage
 - Oxyshop ↔ Oxycash link
 - Automatic deduction of prices announced by Oxyshop

@@ -124,6 +124,7 @@ cfg_dark_to_light = "చీకటి — వెలుగుకు మార్�
 cfg_light_to_dark = "వెలుగు — చీకటికి మార్చు"
 cfg_cloud = "క్లౌడ్"
 cfg_server = "సర్వర్ చిరునామా"
+cfg_folder = "ఫోల్డర్"
 cfg_sign_in = "సైన్ ఇన్ చేయండి"
 cfg_browser_wait = "బ్రౌజర్‌లో కనెక్షన్‌ను ఆమోదించి, తిరిగి ఇక్కడికి రండి."
 cfg_webdav = "WebDAV (Nextcloud, kDrive…)"

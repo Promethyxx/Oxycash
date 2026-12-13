@@ -2,7 +2,7 @@
 // Browser sign-in to Nextcloud and Dropbox.
 use slint::ComponentHandle;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::config::backup_local;
@@ -126,6 +126,7 @@ fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
     // The data found on the service replaces what is on screen.
     let json = st.storage.data.to_json();
     backup_local(&st.storage.cfg, &st.storage.cfg.active, &json);
+    st.storage.save_folder(&w.get_cloud_folder());
     match connected {
         Connected::Nextcloud { url, user, pass } => {
             // A folder already chosen inside the same account is kept.
@@ -139,7 +140,13 @@ fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
         }
         Connected::Dropbox(token) => st.storage.save_dropbox_token(&token),
     }
+    reload(w, state, st);
+}
+
+/// Fetch the data of the chosen service and folder, or create it there.
+fn reload(w: &AppWindow, state: &Arc<Mutex<AppState>>, mut st: MutexGuard<'_, AppState>) {
     st.storage.load();
+    push_settings(w, &st);
     let lang = st.storage.cfg.lang.clone();
     drop(st);
     sync::refresh(
@@ -153,6 +160,20 @@ fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
 }
 
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    {
+        let state = state.clone();
+        let weak = window.as_weak();
+        window.on_cloud_save_folder(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let mut st = lock(&state);
+            let json = st.storage.data.to_json();
+            backup_local(&st.storage.cfg, &st.storage.cfg.active, &json);
+            sync::flush();
+            st.storage.save_folder(&w.get_cloud_folder());
+            reload(&w, &state, st);
+        });
+    }
+
     {
         let state = state.clone();
         let weak = window.as_weak();

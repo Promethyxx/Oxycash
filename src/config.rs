@@ -68,6 +68,9 @@ pub struct Config {
     // Replaces WebDAV1 as the main service when set
     #[serde(default)]
     pub dropbox_token: String,
+    // Folder of the main service, empty for its default
+    #[serde(default)]
+    pub folder: String,
     #[serde(default = "default_true")]
     pub show_debts: bool,
     #[serde(default = "default_true")]
@@ -78,6 +81,18 @@ pub struct Config {
     pub show_projection: bool,
     #[serde(default = "default_true")]
     pub show_charts: bool,
+}
+
+const DAV_FOLDER: &str = "oxycash_config";
+
+/// A relative path without empty, `.` or `..` parts.
+pub fn clean_folder(input: &str) -> String {
+    input
+        .split(['/', '\\'])
+        .map(str::trim)
+        .filter(|part| !matches!(*part, "" | "." | ".."))
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 fn default_slug() -> String {
@@ -113,6 +128,7 @@ impl Default for Config {
             dav2_pass: String::new(),
             dav2_enabled: false,
             dropbox_token: String::new(),
+            folder: String::new(),
             show_debts: true,
             show_savings: true,
             show_expenses: true,
@@ -147,6 +163,7 @@ impl Config {
             targets.push(Target::Dropbox {
                 token: self.dropbox_token.clone(),
                 slug: slug.to_string(),
+                folder: clean_folder(&self.folder),
             });
         } else if self.has_dav() {
             targets.push(Target::Dav(self.dav_profile(slug)));
@@ -159,8 +176,14 @@ impl Config {
 
     /// Build a Profile-shaped struct for dav functions that expect credentials + slug.
     pub fn dav_profile(&self, slug: &str) -> DavProfile {
+        let folder = clean_folder(&self.folder);
         DavProfile {
             slug: slug.to_string(),
+            folder: if folder.is_empty() {
+                DAV_FOLDER.into()
+            } else {
+                folder
+            },
             dav_url: self.dav_url.clone(),
             dav_user: self.dav_user.clone(),
             dav_pass: self.dav_pass.clone(),
@@ -170,6 +193,7 @@ impl Config {
     pub fn dav2_profile(&self, slug: &str) -> DavProfile {
         DavProfile {
             slug: slug.to_string(),
+            folder: DAV_FOLDER.into(),
             dav_url: self.dav2_url.clone(),
             dav_user: self.dav2_user.clone(),
             dav_pass: self.dav2_pass.clone(),
@@ -182,6 +206,7 @@ impl Config {
 #[derive(Debug, Clone)]
 pub struct DavProfile {
     pub slug: String,
+    pub folder: String,
     pub dav_url: String,
     pub dav_user: String,
     pub dav_pass: String,
@@ -443,6 +468,18 @@ mod tests {
         assert_eq!(std::fs::read_to_string(to.join("oxycash_a.json"))?, "old a");
         assert_eq!(std::fs::read_to_string(to.join("oxycash_b.json"))?, "kept");
         std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn folder_is_cleaned_and_only_moves_the_main_service() {
+        assert_eq!(clean_folder(" /Apps\\ Budget/../x/ "), "Apps/Budget/x");
+        let cfg = Config {
+            folder: "Budget".into(),
+            ..Config::default()
+        };
+        assert_eq!(cfg.dav_profile("a").folder, "Budget");
+        assert_eq!(cfg.dav2_profile("a").folder, DAV_FOLDER);
+        assert_eq!(Config::default().dav_profile("a").folder, DAV_FOLDER);
     }
 
     #[test]

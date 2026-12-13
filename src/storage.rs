@@ -1,6 +1,7 @@
 // oxycash-rs - storage.rs
 use std::collections::HashSet;
 
+use crate::config::clean_folder;
 use crate::config::{
     Config, Profile, backup_dir, backup_local, base_dir, load_config, local_data_file, save_config,
     slugify,
@@ -337,6 +338,11 @@ impl Storage {
             forget_password(&self.cfg, secrets::DAV2);
         }
         self.cfg.dav2_enabled = enabled;
+        save_config(&self.cfg);
+    }
+
+    pub fn save_folder(&mut self, folder: &str) {
+        self.cfg.folder = clean_folder(folder);
         save_config(&self.cfg);
     }
 

@@ -96,6 +96,7 @@ component InputField inherits Rectangle {
     in-out property <string> value;
     in property <bool>    is-password: false;
     in-out property <bool> show-password: false;
+    in property <string>   placeholder;
     height: 56px;
     background: transparent;
     VerticalLayout {
@@ -120,6 +121,14 @@ component InputField inherits Rectangle {
                     font-size: 15px + Palette.font-offset;
                     color: Palette.text;
                     vertical-alignment: center;
+                }
+                if root.value == "" : Text {
+                    x: 8px; width: parent.width - 16px; height: parent.height;
+                    text: root.placeholder;
+                    font-size: 15px + Palette.font-offset;
+                    color: Palette.text3;
+                    vertical-alignment: center;
+                    overflow: elide;
                 }
                 if is-password && !show-password : TextInput {
                     x: 8px; width: parent.width - 16px; height: parent.height;
@@ -195,6 +204,7 @@ export component SettingsView inherits Flickable {
     // Main cloud service: 0 Nextcloud, 1 Dropbox, 2 WebDAV
     in-out property <int>    cloud-provider: 0;
     in-out property <string> cloud-server: "";
+    in-out property <string> cloud-folder: "";
     in property <bool>       cloud-waiting: false;
     in property <bool>       nextcloud-connected: false;
     in property <bool>       dropbox-connected: false;
@@ -203,6 +213,7 @@ export component SettingsView inherits Flickable {
     property <bool> cloud-open: false;
 
     callback cloud-connect();
+    callback cloud-save-folder();
     callback cloud-disconnect();
     callback toggle-theme;
     callback set-lang(string);
@@ -543,6 +554,11 @@ export component SettingsView inherits Flickable {
                 label-text: I18n.cfg-server;
                 value <=> root.cloud-server;
             }
+            InputField {
+                label-text: I18n.cfg-folder;
+                value <=> root.cloud-folder;
+                placeholder: root.cloud-provider == 1 ? "Apps/Oxycash" : "oxycash_config";
+            }
             if (root.cloud-provider == 0 && root.nextcloud-connected)
                 || (root.cloud-provider == 1 && root.dropbox-connected) : Text {
                 text: "✅ " + I18n.cfg-connected;
@@ -562,6 +578,12 @@ export component SettingsView inherits Flickable {
                     label: root.cloud-waiting ? I18n.cfg-cancel : I18n.cfg-sign-in;
                     bg-color: Palette.gold; text-color: #1a1a1a;
                     clicked => { root.cloud-connect(); }
+                }
+                if (root.cloud-provider == 0 && root.nextcloud-connected)
+                    || (root.cloud-provider == 1 && root.dropbox-connected) : ActionBtn {
+                    label: I18n.cfg-save;
+                    bg-color: Palette.teal; text-color: #1a1a1a;
+                    clicked => { root.cloud-save-folder(); }
                 }
                 if root.cloud-provider == 0 && root.nextcloud-connected : ActionBtn {
                     label: I18n.cfg-clear;

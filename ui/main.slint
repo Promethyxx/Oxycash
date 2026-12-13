@@ -111,6 +111,8 @@ export component AppWindow inherits Window {
     in property <string>    cloud-name:      "WebDAV";
     in-out property <int>    cloud-provider: 0;
     in-out property <string> cloud-server:   "";
+    in-out property <string> cloud-folder:   "";
+    callback cloud-save-folder();
     in-out property <bool>   cloud-waiting:  false;
     in property <bool>       nextcloud-connected: false;
     in property <bool>       dropbox-connected:   false;
@@ -520,6 +522,8 @@ export component AppWindow inherits Window {
                 dav-status:    settings-dav-status;
                 cloud-provider <=> root.cloud-provider;
                 cloud-server   <=> root.cloud-server;
+                cloud-folder   <=> root.cloud-folder;
+                cloud-save-folder => { root.cloud-save-folder(); }
                 cloud-waiting:       root.cloud-waiting;
                 nextcloud-connected: root.nextcloud-connected;
                 dropbox-connected:   root.dropbox-connected;

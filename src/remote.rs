@@ -15,7 +15,11 @@ const INDEX: &str = "oxycash_profiles.json";
 
 pub enum Target {
     Dav(DavProfile),
-    Dropbox { token: String, slug: String },
+    Dropbox {
+        token: String,
+        slug: String,
+        folder: String,
+    },
 }
 
 fn put(client: &Client, token: &str, name: &str, body: &str, cfg: &Config) -> bool {
@@ -33,6 +37,14 @@ fn get(client: &Client, token: &str, name: &str) -> Result<Option<String>, Strin
     dropbox::download(&dropbox::Api::default(), client, token, name)
 }
 
+fn inside(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        name.to_string()
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
 fn marker_body(slug: &str, ts: u64) -> String {
     serde_json::json!({ "ts": ts, "app": "Oxycash", "profile": slug }).to_string()
 }
@@ -48,7 +60,11 @@ impl Target {
     pub fn connect(&self, client: &Client, local_json: &str, cfg: &Config) -> ConnectResult {
         match self {
             Target::Dav(dp) => dav_connect(client, dp, local_json, cfg),
-            Target::Dropbox { token, slug } => match get(client, token, &dav_filename(slug)) {
+            Target::Dropbox {
+                token,
+                slug,
+                folder,
+            } => match get(client, token, &inside(folder, &dav_filename(slug))) {
                 Ok(Some(text)) => match AppData::from_json(&text) {
                     Ok(data) => ConnectResult::Loaded(Box::new(data)),
                     Err(e) => ConnectResult::Failed(format!("parse err: {e}")),
@@ -64,14 +80,28 @@ impl Target {
     pub fn save(&self, client: &Client, json: &str, cfg: &Config) -> bool {
         match self {
             Target::Dav(dp) => dav_save(client, dp, json, cfg),
-            Target::Dropbox { token, slug } => put(client, token, &dav_filename(slug), json, cfg),
+            Target::Dropbox {
+                token,
+                slug,
+                folder,
+            } => put(
+                client,
+                token,
+                &inside(folder, &dav_filename(slug)),
+                json,
+                cfg,
+            ),
         }
     }
 
     pub fn read_marker(&self, client: &Client) -> u64 {
         match self {
             Target::Dav(dp) => dav_read_marker(client, dp),
-            Target::Dropbox { token, slug } => get(client, token, &dav_marker_filename(slug))
+            Target::Dropbox {
+                token,
+                slug,
+                folder,
+            } => get(client, token, &inside(folder, &dav_marker_filename(slug)))
                 .ok()
                 .flatten()
                 .map_or(0, |text| marker_ts(&text)),
@@ -83,11 +113,15 @@ impl Target {
             Target::Dav(dp) => {
                 dav_write_marker(client, dp, ts);
             }
-            Target::Dropbox { token, slug } => {
+            Target::Dropbox {
+                token,
+                slug,
+                folder,
+            } => {
                 put(
                     client,
                     token,
-                    &dav_marker_filename(slug),
+                    &inside(folder, &dav_marker_filename(slug)),
                     &marker_body(slug, ts),
                     cfg,
                 );
@@ -98,10 +132,14 @@ impl Target {
     pub fn backup(&self, client: &Client, json: &str, cfg: &Config) {
         match self {
             Target::Dav(dp) => dav_backup_upload(client, dp, json, cfg),
-            Target::Dropbox { token, slug } => {
+            Target::Dropbox {
+                token,
+                slug,
+                folder,
+            } => {
                 let ts = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S");
                 let name = format!("backup/oxycash_{slug}_{ts}.json");
-                put(client, token, &name, json, cfg);
+                put(client, token, &inside(folder, &name), json, cfg);
             }
         }
     }
@@ -114,8 +152,8 @@ impl Target {
     ) -> Result<Option<Vec<ProfileEntry>>, ()> {
         match self {
             Target::Dav(dp) => dav_read_index(client, dp, cfg),
-            Target::Dropbox { token, .. } => {
-                let text = get(client, token, INDEX)
+            Target::Dropbox { token, folder, .. } => {
+                let text = get(client, token, &inside(folder, INDEX))
                     .map_err(|e| log_dav(cfg, &format!("profiles: dropbox: {e}")))?;
                 match text {
                     Some(text) => parse_index(&text)
@@ -132,8 +170,8 @@ impl Target {
             Target::Dav(dp) => {
                 dav_write_index(client, dp, json, cfg);
             }
-            Target::Dropbox { token, .. } => {
-                put(client, token, INDEX, json, cfg);
+            Target::Dropbox { token, folder, .. } => {
+                put(client, token, &inside(folder, INDEX), json, cfg);
             }
         }
     }
@@ -142,12 +180,17 @@ impl Target {
     pub fn rename(&self, client: &Client, new_slug: &str, cfg: &Config) {
         match self {
             Target::Dav(dp) => dav_rename(dp, new_slug, cfg),
-            Target::Dropbox { token, slug } => {
+            Target::Dropbox {
+                token,
+                slug,
+                folder,
+            } => {
                 let api = dropbox::Api::default();
                 for (from, to) in [
                     (dav_filename(slug), dav_filename(new_slug)),
                     (dav_marker_filename(slug), dav_marker_filename(new_slug)),
                 ] {
+                    let (from, to) = (inside(folder, &from), inside(folder, &to));
                     let moved = get(client, token, &from).and_then(|found| match found {
                         Some(text) => {
                             dropbox::upload(&api, client, token, &to, &text)?;

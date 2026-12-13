@@ -124,6 +124,7 @@ cfg_dark_to_light = "มืด — เปลี่ยนเป็นสว่า
 cfg_light_to_dark = "สว่าง — เปลี่ยนเป็นมืด"
 cfg_cloud = "คลาวด์"
 cfg_server = "ที่อยู่เซิร์ฟเวอร์"
+cfg_folder = "โฟลเดอร์"
 cfg_sign_in = "ลงชื่อเข้าใช้"
 cfg_browser_wait = "อนุญาตการเชื่อมต่อในเบราว์เซอร์ แล้วกลับมาที่นี่"
 cfg_webdav = "WebDAV (Nextcloud, kDrive…)"
