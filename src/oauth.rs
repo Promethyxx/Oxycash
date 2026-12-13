@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use url::{Url, form_urlencoded};
 
 pub const PORT: u16 = 53682;
+/// Start of the error returned when the sign-in cannot listen on `PORT`.
+pub const PORT_BUSY: &str = "port busy";
 
 const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\">\
 <title>Oxycash</title><p style=\"font:18px sans-serif;text-align:center;margin-top:20vh\">✅ Oxycash<br><br>\
@@ -54,21 +56,26 @@ fn listen() -> Result<Vec<TcpListener>, String> {
     let mut last = String::new();
     for _ in 0..10 {
         let mut listeners = Vec::new();
+        // Another program on one of the two addresses could receive the answer
+        let mut taken = false;
         for address in ["127.0.0.1", "::1"] {
             match TcpListener::bind((address, PORT)) {
                 Ok(listener) => {
                     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
                     listeners.push(listener);
                 }
-                Err(e) => last = e.to_string(),
+                Err(e) => {
+                    taken |= e.kind() == std::io::ErrorKind::AddrInUse;
+                    last = e.to_string();
+                }
             }
         }
-        if !listeners.is_empty() {
+        if !taken && !listeners.is_empty() {
             return Ok(listeners);
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(format!("port {PORT}: {last}"))
+    Err(format!("{PORT_BUSY} ({PORT}): {last}"))
 }
 
 pub fn start(provider: &Provider) -> Result<Login, String> {

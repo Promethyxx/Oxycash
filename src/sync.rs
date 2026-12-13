@@ -10,15 +10,16 @@ use slint::ComponentHandle;
 use crate::AppWindow;
 use crate::compute::sync_expenses_from_months;
 use crate::config::Config;
+use crate::i18n::tr;
 use crate::profiles::ProfileSync;
 use crate::push::{
     push_charts, push_debts, push_expenses, push_month, push_projection, push_rebates,
     push_savings, push_settings,
 };
-use crate::shared::{Synced, sync_data};
+use crate::shared::{SyncError, Synced, sync_data};
 use crate::state::{AppState, lock};
 use crate::storage::{ProfileChange, Remote, sync_profiles};
-use crate::ui_helpers::status_str;
+use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client, now_ts};
 
 const POLL: Duration = Duration::from_secs(30);
@@ -97,6 +98,7 @@ fn worker(rx: Receiver<Job>) {
                 if !cfg.targets(&slug).is_empty() {
                     let synced = client
                         .as_ref()
+                        .ok_or(SyncError::Unreachable)
                         .and_then(|c| sync_data(c, &cfg, &slug, &json, false, ts));
                     if let Some(listener) = LISTENER.get() {
                         listener(synced);
@@ -110,7 +112,7 @@ fn worker(rx: Receiver<Job>) {
                 done,
             } => {
                 let Some(c) = &client else {
-                    done(None, Remote::Failed);
+                    done(None, Remote::Failed(SyncError::Unreachable));
                     continue;
                 };
                 let profiles = sync_profiles(c, &cfg);
@@ -123,7 +125,7 @@ fn worker(rx: Receiver<Job>) {
                         Remote::Skipped
                     } else {
                         sync_data(c, &cfg, &slug, &local_json, true, now_ts())
-                            .map_or(Remote::Failed, Remote::Synced)
+                            .map_or_else(Remote::Failed, Remote::Synced)
                     }
                 } else {
                     Remote::Skipped
@@ -135,7 +137,7 @@ fn worker(rx: Receiver<Job>) {
     }
 }
 
-type Listener = Box<dyn Fn(Option<Synced>) + Send + Sync>;
+type Listener = Box<dyn Fn(Result<Synced, SyncError>) + Send + Sync>;
 static LISTENER: OnceLock<Listener> = OnceLock::new();
 
 /// Show what a background exchange brought back.
@@ -151,8 +153,9 @@ pub fn watch(w: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if st.storage.syncing {
                 return;
             }
-            st.storage.dav_ok = synced.is_some();
-            if synced.is_some_and(|s| st.storage.apply_synced(&s)) {
+            st.storage.dav_ok = synced.is_ok();
+            report(&w, &mut st, synced.as_ref().err().copied(), false);
+            if synced.is_ok_and(|s| st.storage.apply_synced(&s)) {
                 push_data(&w, &mut st);
             }
             push_status(&w, &st);
@@ -215,6 +218,19 @@ fn push_status(w: &AppWindow, st: &AppState) {
     );
 }
 
+/// Explain a failure once, until it changes or goes away.
+fn report(w: &AppWindow, st: &mut AppState, error: Option<SyncError>, again: bool) {
+    if !again && st.storage.sync_error == error {
+        return;
+    }
+    st.storage.sync_error = error;
+    let message = error.map_or_else(String::new, |e| tr(&st.storage.cfg.lang, e.key()));
+    if !message.is_empty() {
+        show_toast(w, &message);
+    }
+    w.set_settings_dav_status(message.into());
+}
+
 /// Show the local copy right away, then replace it with the server version when it arrives.
 /// The content stays read-only in between.
 pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) {
@@ -255,7 +271,13 @@ pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) 
                 if st.storage.load_seq != seq {
                     return;
                 }
+                let error = match &remote {
+                    Remote::Failed(e) => Some(*e),
+                    _ => None,
+                };
                 let ok = st.storage.apply_remote(remote);
+                // `done` is set when the user asked, who then gets the answer again
+                report(&w, &mut st, error, done.is_some());
                 push_data(&w, &mut st);
                 push_status(&w, &st);
                 if let Some(done) = done {

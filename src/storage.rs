@@ -10,7 +10,7 @@ use crate::config::{copy_data_files, keep_unreadable};
 use crate::model::{AppData, apply_recurring};
 use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
 use crate::secrets;
-use crate::shared::{self, Synced};
+use crate::shared::{self, SyncError, Synced};
 use crate::sync;
 use crate::webdav::{log_dav, make_client, now_ts};
 
@@ -27,11 +27,12 @@ pub struct Storage {
     pub dav_ok: bool,
     pub syncing: bool,
     pub load_seq: u64,
+    pub sync_error: Option<SyncError>,
 }
 
 pub enum Remote {
     Synced(Synced),
-    Failed,
+    Failed(SyncError),
     Skipped,
 }
 
@@ -91,6 +92,7 @@ impl Storage {
             dav_ok: false,
             syncing: false,
             load_seq: 0,
+            sync_error: None,
         }
     }
 
@@ -373,7 +375,7 @@ impl Storage {
 
     pub fn apply_remote(&mut self, remote: Remote) -> bool {
         self.syncing = false;
-        self.dav_ok = !matches!(remote, Remote::Failed);
+        self.dav_ok = !matches!(remote, Remote::Failed(_));
         if let Remote::Synced(synced) = remote {
             self.apply_synced(&synced);
         }

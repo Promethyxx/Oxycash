@@ -153,8 +153,10 @@ fn reload(w: &AppWindow, state: &Arc<Mutex<AppState>>, mut st: MutexGuard<'_, Ap
         w,
         state,
         Some(Box::new(move |w, ok| {
-            let key = if ok { "t_connected" } else { "t_dav_failed" };
-            show_toast(w, &tr(&lang, key));
+            // A failure has already been explained by the synchronisation
+            if ok {
+                show_toast(w, &tr(&lang, "t_connected"));
+            }
         })),
     );
 }
@@ -217,8 +219,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         Ok(None) => {}
                         Err(e) => {
                             log_dav(&lock(&state).storage.cfg, &format!("sign-in: {e}"));
-                            w.set_settings_dav_status(e.as_str().into());
-                            show_toast(&w, &e);
+                            let message = if e.starts_with(oauth::PORT_BUSY) {
+                                let lang = lock(&state).storage.cfg.lang.clone();
+                                tr(&lang, "t_port_busy").replace("{port}", &oauth::PORT.to_string())
+                            } else {
+                                e
+                            };
+                            w.set_settings_dav_status(message.as_str().into());
+                            show_toast(&w, &message);
                         }
                     }
                 });

@@ -14,6 +14,38 @@ use crate::profiles::is_empty_data;
 use crate::remote::{Expect, Target, Written};
 use crate::webdav::log_dav;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SyncError {
+    Unreachable,
+    Refused,
+    Server,
+    Unreadable,
+}
+
+impl SyncError {
+    /// Translation key of the message shown to the user.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Unreachable => "t_sync_unreachable",
+            Self::Refused => "t_sync_refused",
+            Self::Server => "t_sync_server",
+            Self::Unreadable => "t_sync_unreadable",
+        }
+    }
+
+    fn from_read(detail: &str) -> Self {
+        // Dropbox answers 400 to a revoked sign-in
+        let refused = ["HTTP 400", "HTTP 401", "HTTP 403", "password missing"];
+        if refused.iter().any(|s| detail.contains(s)) {
+            Self::Refused
+        } else if detail.contains("HTTP ") {
+            Self::Server
+        } else {
+            Self::Unreachable
+        }
+    }
+}
+
 pub struct Synced {
     pub slug: String,
     /// Which server and folder `merged` came from
@@ -94,7 +126,6 @@ fn mirror(client: &Client, cfg: &Config, mirrors: &[Target], json: &str, ts: u64
     }
 }
 
-/// `None` when the main server cannot be read or written.
 /// `loading` is the first exchange after opening a profile.
 pub fn sync_data(
     client: &Client,
@@ -103,13 +134,15 @@ pub fn sync_data(
     local: &str,
     loading: bool,
     ts: u64,
-) -> Option<Synced> {
+) -> Result<Synced, SyncError> {
     let targets = cfg.targets(slug);
-    let (primary, mirrors) = targets.split_first()?;
-    let key = target_key(cfg, slug)?;
+    let (Some((primary, mirrors)), Some(key)) = (targets.split_first(), target_key(cfg, slug))
+    else {
+        return Err(SyncError::Unreachable);
+    };
     let base = read_base(cfg, slug, key);
     let done = |merged: String| {
-        Some(Synced {
+        Ok(Synced {
             slug: slug.to_string(),
             target: key,
             sent: local.to_string(),
@@ -125,7 +158,7 @@ pub fn sync_data(
                 if !loading {
                     mirror(client, cfg, mirrors, local, ts);
                 }
-                return None;
+                return Err(SyncError::from_read(&e));
             }
         };
         let (merged, expect) = match found {
@@ -134,7 +167,7 @@ pub fn sync_data(
             Some((remote, version)) => {
                 let Some(merged) = reconcile(base.as_deref(), local, &remote, loading) else {
                     log_once(cfg, "sync: unreadable server copy, left untouched");
-                    return None;
+                    return Err(SyncError::Unreadable);
                 };
                 if same(&merged, &remote) {
                     // Nothing foreign in it: the local copy already holds this reference
@@ -161,8 +194,25 @@ pub fn sync_data(
                 return done(merged);
             }
             Written::Conflict => continue,
-            Written::Failed => return None,
+            Written::Failed => return Err(SyncError::Server),
         }
     }
-    None
+    Err(SyncError::Server)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_errors_are_told_apart() {
+        for (detail, kind) in [
+            ("GET HTTP 401", SyncError::Refused),
+            ("dropbox: HTTP 400 Bad Request", SyncError::Refused),
+            ("GET HTTP 503", SyncError::Server),
+            ("GET err: error sending request", SyncError::Unreachable),
+        ] {
+            assert_eq!(SyncError::from_read(detail), kind, "{detail}");
+        }
+    }
 }

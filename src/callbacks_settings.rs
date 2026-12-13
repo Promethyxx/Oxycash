@@ -51,9 +51,6 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     if ok {
                         w.set_settings_dav_status(tr(&lang, "t_connected").into());
                         show_toast(w, &tr(&lang, "t_dav_connected"));
-                    } else {
-                        w.set_settings_dav_status(tr(&lang, "t_dav_failed_hint").into());
-                        show_toast(w, &tr(&lang, "t_dav_failed"));
                     }
                 })),
             );
