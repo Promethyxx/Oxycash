@@ -1,10 +1,10 @@
 // oxycash-rs - dropbox.rs
-// Files in the Oxycash app folder of the user's Dropbox. Names are relative to that folder.
+// Files in the user's Dropbox. Names are relative to its root, so that shared folders are reachable.
 use reqwest::blocking::{Client, Response};
 
 use crate::oauth::{self, PORT, Provider};
 
-const APP_KEY: &str = "k5vrgwwfvo3a3p3";
+const APP_KEY: &str = "99lsep38ihwb6g7";
 
 pub struct Api {
     pub provider: Provider,
@@ -51,13 +51,23 @@ fn check(response: Response) -> Result<(), String> {
     }
 }
 
+/// A file and the revision the server gave it.
+pub type Found = (String, Option<String>);
+
+/// What the file must be for an upload to replace it.
+pub enum Mode<'a> {
+    Overwrite,
+    Add,
+    Update(&'a str),
+}
+
 /// `Ok(None)` when the file does not exist yet.
 pub fn download(
     api: &Api,
     client: &Client,
     refresh_token: &str,
     name: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<Found>, String> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let argument = serde_json::json!({ "path": format!("/{name}") });
     let response = client
@@ -67,9 +77,14 @@ pub fn download(
         .send()
         .map_err(|e| e.to_string())?;
     let status = response.status();
+    let revision = response
+        .headers()
+        .get("Dropbox-API-Result")
+        .and_then(|h| serde_json::from_slice::<serde_json::Value>(h.as_bytes()).ok())
+        .and_then(|v| Some(v.get("rev")?.as_str()?.to_string()));
     let text = response.text().map_err(|e| e.to_string())?;
     if status.is_success() {
-        Ok(Some(text))
+        Ok(Some((text, revision)))
     } else if status.as_u16() == 409 && text.contains("not_found") {
         Ok(None)
     } else {
@@ -84,18 +99,55 @@ pub fn upload(
     name: &str,
     body: &str,
 ) -> Result<(), String> {
+    check(send(
+        api,
+        client,
+        refresh_token,
+        name,
+        body,
+        Mode::Overwrite,
+    )?)
+}
+
+/// `Ok(false)` when the file changed since it was read.
+pub fn replace(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    name: &str,
+    body: &str,
+    mode: Mode,
+) -> Result<bool, String> {
+    let response = send(api, client, refresh_token, name, body, mode)?;
+    if response.status().as_u16() == 409 {
+        return Ok(false);
+    }
+    check(response).map(|()| true)
+}
+
+fn send(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    name: &str,
+    body: &str,
+    mode: Mode,
+) -> Result<Response, String> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
-    let argument =
-        serde_json::json!({ "path": format!("/{name}"), "mode": "overwrite", "mute": true });
-    let response = client
+    let mode = match mode {
+        Mode::Overwrite => serde_json::json!("overwrite"),
+        Mode::Add => serde_json::json!("add"),
+        Mode::Update(rev) => serde_json::json!({ ".tag": "update", "update": rev }),
+    };
+    let argument = serde_json::json!({ "path": format!("/{name}"), "mode": mode, "mute": true });
+    client
         .post(format!("{}/upload", api.content_url))
         .bearer_auth(token)
         .header("Dropbox-API-Arg", header_argument(&argument))
         .header("Content-Type", "application/octet-stream")
         .body(body.to_string())
         .send()
-        .map_err(|e| e.to_string())?;
-    check(response)
+        .map_err(|e| e.to_string())
 }
 
 pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), String> {
@@ -162,7 +214,7 @@ pub mod tests {
     }
 
     #[test]
-    fn reads_writes_and_deletes_in_the_app_folder() -> Result<(), String> {
+    fn reads_writes_and_deletes_files() -> Result<(), String> {
         let (api, server) = serve(vec![
             ("200 OK", r#"{"access_token":"A","expires_in":14400}"#),
             ("409 Conflict", r#"{"error_summary":"path/not_found/"}"#),

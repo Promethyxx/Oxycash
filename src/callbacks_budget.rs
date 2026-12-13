@@ -478,6 +478,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                             });
                         } else {
                             sec.push(Line {
+                                id: String::new(),
                                 name: name.clone(),
                                 bank,
                                 cash,

@@ -10,8 +10,9 @@ use crate::config::{copy_data_files, keep_unreadable};
 use crate::model::{AppData, apply_recurring};
 use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
 use crate::secrets;
+use crate::shared::{self, Synced};
 use crate::sync;
-use crate::webdav::{ConnectResult, log_dav, make_client, now_ts};
+use crate::webdav::{log_dav, make_client, now_ts};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SyncStatus {
@@ -29,8 +30,7 @@ pub struct Storage {
 }
 
 pub enum Remote {
-    Loaded(Box<AppData>),
-    Pushed,
+    Synced(Synced),
     Failed,
     Skipped,
 }
@@ -75,40 +75,6 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
         }
     }
     Some(sync)
-}
-
-pub fn fetch_remote(
-    client: &reqwest::blocking::Client,
-    cfg: &Config,
-    slug: &str,
-    local_json: &str,
-) -> Remote {
-    let mut sources = cfg.targets(slug);
-
-    // Try most-recent source first
-    if sources.len() == 2 && sources[1].read_marker(client) > sources[0].read_marker(client) {
-        sources.swap(0, 1);
-    }
-
-    for target in sources {
-        match target.connect(client, local_json, cfg) {
-            ConnectResult::Loaded(app) => return Remote::Loaded(app),
-            ConnectResult::Pushed => return Remote::Pushed,
-            ConnectResult::Failed(e) => log_dav(cfg, &format!("load: connect failed: {}", e)),
-        }
-    }
-    Remote::Failed
-}
-
-pub fn upload(client: &reqwest::blocking::Client, cfg: &Config, slug: &str, json: &str, ts: u64) {
-    for target in cfg.targets(slug) {
-        if target.save(client, json, cfg) {
-            target.write_marker(client, ts, cfg);
-            if cfg.backup_webdav {
-                target.backup(client, json, cfg);
-            }
-        }
-    }
 }
 
 fn forget_password(cfg: &Config, account: &str) {
@@ -169,6 +135,7 @@ impl Storage {
         self.cfg
             .removed
             .push(ProfileEntry::tombstone(slug, now_ts(), None));
+        shared::forget_base(&self.cfg, slug);
         let lf = local_data_file(&self.cfg, slug);
         if let Err(e) = std::fs::remove_file(&lf) {
             log_dav(
@@ -216,6 +183,8 @@ impl Storage {
             save_config(&self.cfg);
             return new_slug;
         }
+
+        shared::forget_base(&self.cfg, old_slug);
 
         // Local file rename
         let old_lf = local_data_file(&self.cfg, old_slug);
@@ -405,22 +374,59 @@ impl Storage {
     pub fn apply_remote(&mut self, remote: Remote) -> bool {
         self.syncing = false;
         self.dav_ok = !matches!(remote, Remote::Failed);
-        if let Remote::Loaded(mut app) = remote {
-            apply_recurring(&mut app);
-            if let Err(e) =
-                std::fs::write(local_data_file(&self.cfg, &self.cfg.active), app.to_json())
-            {
-                log_dav(&self.cfg, &format!("load: write mirror failed: {}", e));
-            }
-            self.data = *app;
+        if let Remote::Synced(synced) = remote {
+            self.apply_synced(&synced);
         }
         self.dav_ok
+    }
+
+    /// Bring into the local copy what the others changed. True when the shown data changed.
+    pub fn apply_synced(&mut self, synced: &Synced) -> bool {
+        let slug = synced.slug.as_str();
+        // The profile or the server may have changed while the exchange was running
+        if self.cfg.profiles.iter().all(|p| p.slug != slug)
+            || shared::target_key(&self.cfg, slug) != Some(synced.target)
+        {
+            return false;
+        }
+        let active = self.cfg.active == slug;
+        let file = local_data_file(&self.cfg, slug);
+        let current = if active {
+            self.data.to_json()
+        } else {
+            std::fs::read_to_string(&file).unwrap_or_else(|_| synced.sent.clone())
+        };
+
+        let mut changed = false;
+        if !shared::same(&synced.merged, &synced.sent) {
+            let Some(mut app) = shared::combine(&synced.sent, &current, &synced.merged)
+                .and_then(|json| AppData::from_json(&json).ok())
+            else {
+                log_dav(&self.cfg, "sync: could not merge the server copy");
+                return false;
+            };
+            apply_recurring(&mut app);
+            let json = app.to_json();
+            if !shared::same(&json, &current) {
+                if let Err(e) = std::fs::write(&file, &json) {
+                    log_dav(&self.cfg, &format!("sync: write local failed: {e}"));
+                    return false;
+                }
+                if active {
+                    self.data = app;
+                    changed = true;
+                }
+            }
+        }
+        shared::write_base(&self.cfg, slug, synced.target, &synced.merged);
+        changed
     }
 
     // ── Save ──────────────────────────────────────────────────────────────────
 
     pub fn save(&mut self) -> SyncStatus {
         let slug = self.cfg.active.clone();
+        self.data.assign_ids();
         let json = self.data.to_json();
 
         let dir = base_dir(&self.cfg);

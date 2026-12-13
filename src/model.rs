@@ -3,6 +3,7 @@
 use crate::money;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 // --- Constants
 pub const MONTHS: [&str; 12] = [
@@ -45,6 +46,8 @@ pub struct Recurring {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Line {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     #[serde(default, rename = "banque")]
     pub bank: f64,
@@ -182,6 +185,8 @@ pub struct Debt {
 // --- Savings
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavingsPoll {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     #[serde(default = "default_nouveau")]
     pub name: String,
     #[serde(default)]
@@ -192,6 +197,8 @@ pub struct SavingsPoll {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WishlistItem {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     #[serde(default = "default_nouveau")]
     pub name: String,
     #[serde(default)]
@@ -203,6 +210,8 @@ pub struct WishlistItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Wishlist {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub label: String,
     #[serde(default)]
     pub items: Vec<WishlistItem>,
@@ -210,6 +219,8 @@ pub struct Wishlist {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SavingsRow {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     #[serde(default = "default_nouveau")]
     pub name: String,
     #[serde(default)]
@@ -222,6 +233,8 @@ pub struct SavingsRow {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavingsProject {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     #[serde(default = "default_projet")]
     pub label: String,
     #[serde(default)]
@@ -246,6 +259,7 @@ fn default_true() -> bool {
 impl Default for SavingsProject {
     fn default() -> Self {
         Self {
+            id: String::new(),
             label: "Projet".into(),
             saved: 0.0,
             target: 0.0,
@@ -489,7 +503,44 @@ pub struct AppData {
     pub categories: Vec<String>,
 }
 
+fn new_id() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let now = jiff::Timestamp::now().as_nanosecond();
+    format!("{now:x}-{:x}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+fn fill(id: &mut String) {
+    if id.is_empty() {
+        *id = new_id();
+    }
+}
+
 impl AppData {
+    /// Give an identifier to each entry that two people could edit at once.
+    pub fn assign_ids(&mut self) {
+        for month in self.months.values_mut() {
+            [
+                &mut month.income,
+                &mut month.withdrawals,
+                &mut month.fixed,
+                &mut month.variables,
+            ]
+            .into_iter()
+            .flatten()
+            .for_each(|line| fill(&mut line.id));
+        }
+        self.debts.iter_mut().for_each(|debt| fill(&mut debt.id));
+        self.savings.polls.iter_mut().for_each(|p| fill(&mut p.id));
+        for list in &mut self.savings.wishlists {
+            fill(&mut list.id);
+            list.items.iter_mut().for_each(|item| fill(&mut item.id));
+        }
+        for project in &mut self.savings.savings {
+            fill(&mut project.id);
+            project.rows.iter_mut().for_each(|row| fill(&mut row.id));
+        }
+    }
+
     pub fn new_empty() -> Self {
         let mut data = Self::default();
         for (i, &key) in MONTHS.iter().enumerate() {
@@ -550,6 +601,7 @@ pub fn apply_recurring(data: &mut AppData) {
                         target_key,
                         section: sec.to_string(),
                         line: Line {
+                            id: String::new(),
                             name: line.name.clone(),
                             bank: line.bank,
                             cash: line.cash,

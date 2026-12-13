@@ -12,7 +12,7 @@ Your budget entries, settings, local backups, a sync log and your WebDAV or Next
 
 ## Network connections
 
-Oxycash only connects to the network if you set up synchronization. Your data and backups are then sent to the service **you** choose: a WebDAV or Nextcloud server, or the `Apps/Oxycash` folder of your Dropbox. The developer has no access to that server. Its own privacy policy applies. Use an `https://` address so the connection is encrypted.
+Oxycash only connects to the network if you set up synchronization. Your data and backups are then sent to the service **you** choose: a WebDAV or Nextcloud server, or your Dropbox. The Dropbox sign-in grants Oxycash read and write access to your whole Dropbox so that shared folders can be used; Oxycash only reads and writes its own files in the folder you choose. The developer has no access to that server. Its own privacy policy applies. Use an `https://` address so the connection is encrypted.
 
 ## Deleting your data
 

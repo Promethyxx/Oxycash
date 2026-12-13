@@ -52,8 +52,6 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 # Roadmap
 
 ## 🟢 IN PROGRESS
-### fix:
-- Fix the projection calculation
 ### chore:
 - Add languages: Arabic, Egyptian Arabic, Iranian Persian, Urdu
 ## 🟡 NEXT
@@ -63,7 +61,6 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - Oxyshop ↔ Oxycash link
 - Automatic deduction of prices announced by Oxyshop
 - Shares tracking
-- Multi-user support
 - Import from CSV and XLSX
 ## 🔵 LATER
 ### ci:

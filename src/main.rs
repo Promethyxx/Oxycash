@@ -16,6 +16,7 @@ mod config;
 mod dropbox;
 mod fonts;
 mod i18n;
+mod merge;
 mod model;
 mod money;
 mod nextcloud;
@@ -25,6 +26,7 @@ mod push;
 mod reminders;
 mod remote;
 mod secrets;
+mod shared;
 mod state;
 mod storage;
 mod sync;
@@ -103,7 +105,9 @@ fn run() -> Result<(), slint::PlatformError> {
     callbacks_cloud::register(&window, &state);
     callbacks_details::register(&window, &state);
 
+    sync::watch(&window, &state);
     sync::refresh(&window, &state, None);
+    let _shared = sync::poll(&state);
 
     #[cfg(not(target_os = "android"))]
     window_state::restore(&window);

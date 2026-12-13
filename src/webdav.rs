@@ -5,8 +5,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 use crate::config::{Config, DavProfile, base_dir, dav_filename, dav_marker_filename};
 use crate::i18n::tr;
-use crate::model::AppData;
-use crate::profiles::{ProfileEntry, is_empty_data, parse_index};
+use crate::profiles::{ProfileEntry, parse_index};
+use crate::remote::{Expect, Written};
 
 const UA: &str = "Oxycash-rs/0.1";
 
@@ -215,72 +215,52 @@ fn ensure_dir(
     }
 }
 
-// ── Full connection sequence ──────────────────────────────────────────────────
+// ── Data file ─────────────────────────────────────────────────────────────────
 
-pub enum ConnectResult {
-    Loaded(Box<AppData>),
-    Pushed,
-    Failed(String),
-}
-
-pub fn dav_connect(
+/// The file and its version tag. `Ok(None)` when it is not there yet.
+pub fn dav_read(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,
-    local_json: &str,
-    cfg: &Config,
-) -> ConnectResult {
-    let data_url = match dav_full_url(dp) {
-        Some(u) => u,
-        None => return ConnectResult::Failed("url, user or password missing".into()),
-    };
-    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
-
-    log_dav(cfg, &format!("GET {}", data_url));
-    let resp = match client.get(&data_url).header("Authorization", &auth).send() {
-        Ok(r) => r,
-        Err(e) => return ConnectResult::Failed(format!("GET err: {}", e)),
-    };
-    let status = resp.status().as_u16();
-    log_dav(cfg, &format!("GET status={}", status));
-
-    match status {
+) -> Result<Option<(String, Option<String>)>, String> {
+    let url = dav_full_url(dp).ok_or("url, user or password missing")?;
+    let response = client
+        .get(&url)
+        .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
+        .send()
+        .map_err(|e| format!("GET err: {e}"))?;
+    match response.status().as_u16() {
         200 => {
-            let text = match resp.text() {
-                Ok(t) => t,
-                Err(e) => return ConnectResult::Failed(format!("GET body err: {}", e)),
-            };
-            log_dav(cfg, &format!("GET body len={}", text.len()));
-            match AppData::from_json(&text) {
-                Ok(data) => ConnectResult::Loaded(Box::new(data)),
-                Err(e) => ConnectResult::Failed(format!("parse err: {}", e)),
-            }
+            // A weak tag cannot be used as a write condition
+            let version = response
+                .headers()
+                .get("ETag")
+                .and_then(|h| h.to_str().ok())
+                .filter(|tag| !tag.starts_with("W/"))
+                .map(str::to_string);
+            let text = response.text().map_err(|e| format!("GET body err: {e}"))?;
+            Ok(Some((text, version)))
         }
-        404 => {
-            if is_empty_data(local_json) {
-                log_dav(cfg, "data file absent, nothing to push yet");
-                return ConnectResult::Pushed;
-            }
-            log_dav(cfg, "data file absent, first push");
-            match dav_save(client, dp, local_json, cfg) {
-                true => ConnectResult::Pushed,
-                false => ConnectResult::Failed("first push failed".into()),
-            }
-        }
-        s => ConnectResult::Failed(format!("GET HTTP {}", s)),
+        // 409: the folder itself is missing
+        404 | 409 => Ok(None),
+        s => Err(format!("GET HTTP {s}")),
     }
 }
 
-// ── Save ──────────────────────────────────────────────────────────────────────
-
-pub fn dav_save(
+/// Write the file only if the server still holds what `expect` says.
+pub fn dav_write(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,
     json: &str,
+    expect: &Expect,
     cfg: &Config,
-) -> bool {
-    match dav_full_url(dp) {
-        Some(url) => put_with_dirs(client, dp, &url, json, cfg),
-        None => false,
+) -> Written {
+    let Some(url) = dav_full_url(dp) else {
+        return Written::Failed;
+    };
+    match put_with_dirs(client, dp, &url, json, expect, cfg) {
+        Some(200 | 201 | 204) => Written::Done,
+        Some(412) => Written::Conflict,
+        _ => Written::Failed,
     }
 }
 
@@ -290,23 +270,21 @@ fn put_with_dirs(
     dp: &DavProfile,
     url: &str,
     body: &str,
+    expect: &Expect,
     cfg: &Config,
-) -> bool {
+) -> Option<u16> {
     let auth = auth_header(&dp.dav_user, &dp.dav_pass);
-    match dav_put_raw(client, url, body, &auth, cfg) {
+    match dav_put_raw(client, url, body, &auth, expect, cfg) {
         Some(404 | 409) => {}
-        status => return matches!(status, Some(200 | 201 | 204)),
+        status => return status,
     }
     for dir in folder_urls(dp).into_iter().chain(backup_dir_url(dp)) {
         if let Err(e) = ensure_dir(client, &dir, &auth, cfg) {
             log_dav(cfg, &format!("ensure {} failed: {}", dir, e));
-            return false;
+            return None;
         }
     }
-    matches!(
-        dav_put_raw(client, url, body, &auth, cfg),
-        Some(200 | 201 | 204)
-    )
+    dav_put_raw(client, url, body, &auth, expect, cfg)
 }
 
 fn dav_put_raw(
@@ -314,16 +292,20 @@ fn dav_put_raw(
     url: &str,
     body: &str,
     auth: &str,
+    expect: &Expect,
     cfg: &Config,
 ) -> Option<u16> {
     log_dav(cfg, &format!("PUT {}", url));
-    match client
+    let request = client
         .put(url)
         .header("Authorization", auth)
-        .header("Content-Type", "application/json; charset=utf-8")
-        .body(body.to_string())
-        .send()
-    {
+        .header("Content-Type", "application/json; charset=utf-8");
+    let request = match expect {
+        Expect::Any => request,
+        Expect::Absent => request.header("If-None-Match", "*"),
+        Expect::Version(tag) => request.header("If-Match", tag),
+    };
+    match request.body(body.to_string()).send() {
         Ok(r) => {
             let s = r.status().as_u16();
             log_dav(cfg, &format!("PUT status={}", s));
@@ -378,7 +360,7 @@ pub fn dav_backup_upload(
         .strftime("%Y-%m-%d_%H%M%S")
         .to_string();
     let url = format!("{}backup/oxycash_{}_{}.json", base, dp.slug, ts);
-    put_with_dirs(client, dp, &url, json, cfg);
+    put_with_dirs(client, dp, &url, json, &Expect::Any, cfg);
 }
 
 // ── Profile index ─────────────────────────────────────────────────────────────
@@ -424,7 +406,10 @@ pub fn dav_write_index(
     cfg: &Config,
 ) -> bool {
     match index_url(dp) {
-        Some(url) => put_with_dirs(client, dp, &url, json, cfg),
+        Some(url) => matches!(
+            put_with_dirs(client, dp, &url, json, &Expect::Any, cfg),
+            Some(200 | 201 | 204)
+        ),
         None => false,
     }
 }
@@ -436,26 +421,6 @@ pub fn now_ts() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
-}
-
-pub fn dav_read_marker(client: &reqwest::blocking::Client, dp: &DavProfile) -> u64 {
-    let url = match dav_marker_url(dp) {
-        Some(u) => u,
-        None => return 0,
-    };
-    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
-    let resp = match client.get(&url).header("Authorization", &auth).send() {
-        Ok(r) if r.status().is_success() => r,
-        _ => return 0,
-    };
-    let text = match resp.text() {
-        Ok(t) => t,
-        Err(_) => return 0,
-    };
-    serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|v| v.get("ts").and_then(|t| t.as_u64()))
-        .unwrap_or(0)
 }
 
 pub fn dav_write_marker(client: &reqwest::blocking::Client, dp: &DavProfile, ts: u64) -> bool {

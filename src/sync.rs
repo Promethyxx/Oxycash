@@ -15,10 +15,13 @@ use crate::push::{
     push_charts, push_debts, push_expenses, push_month, push_projection, push_savings,
     push_settings,
 };
+use crate::shared::{Synced, sync_data};
 use crate::state::{AppState, lock};
-use crate::storage::{ProfileChange, Remote, fetch_remote, sync_profiles, upload};
+use crate::storage::{ProfileChange, Remote, sync_profiles};
 use crate::ui_helpers::status_str;
-use crate::webdav::{log_dav, make_client};
+use crate::webdav::{log_dav, make_client, now_ts};
+
+const POLL: Duration = Duration::from_secs(30);
 
 type Done = Box<dyn FnOnce(&AppWindow, bool) + Send>;
 
@@ -91,8 +94,13 @@ fn worker(rx: Receiver<Job>) {
                 json,
                 ts,
             } => {
-                if let Some(c) = &client {
-                    upload(c, &cfg, &slug, &json, ts);
+                if !cfg.targets(&slug).is_empty() {
+                    let synced = client
+                        .as_ref()
+                        .and_then(|c| sync_data(c, &cfg, &slug, &json, false, ts));
+                    if let Some(listener) = LISTENER.get() {
+                        listener(synced);
+                    }
                 }
             }
             Job::Load {
@@ -111,7 +119,12 @@ fn worker(rx: Receiver<Job>) {
                     p.apply(&mut merged);
                 }
                 let remote = if merged.profiles.iter().any(|p| p.slug == slug) {
-                    fetch_remote(c, &cfg, &slug, &local_json)
+                    if cfg.targets(&slug).is_empty() {
+                        Remote::Skipped
+                    } else {
+                        sync_data(c, &cfg, &slug, &local_json, true, now_ts())
+                            .map_or(Remote::Failed, Remote::Synced)
+                    }
                 } else {
                     Remote::Skipped
                 };
@@ -120,6 +133,46 @@ fn worker(rx: Receiver<Job>) {
             Job::Flush(_) => {}
         }
     }
+}
+
+type Listener = Box<dyn Fn(Option<Synced>) + Send + Sync>;
+static LISTENER: OnceLock<Listener> = OnceLock::new();
+
+/// Show what a background exchange brought back.
+pub fn watch(w: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let weak = w.as_weak();
+    let state = state.clone();
+    let _ = LISTENER.set(Box::new(move |synced| {
+        let weak = weak.clone();
+        let state = state.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let mut st = lock(&state);
+            if st.storage.syncing {
+                return;
+            }
+            st.storage.dav_ok = synced.is_some();
+            if synced.is_some_and(|s| st.storage.apply_synced(&s)) {
+                push_data(&w, &mut st);
+            }
+            push_status(&w, &st);
+        });
+    }));
+}
+
+/// Look for the changes of other people while the app is open. Keep the timer alive.
+pub fn poll(state: &Arc<Mutex<AppState>>) -> slint::Timer {
+    let timer = slint::Timer::default();
+    let state = state.clone();
+    timer.start(slint::TimerMode::Repeated, POLL, move || {
+        let st = lock(&state);
+        let slug = st.storage.cfg.active.clone();
+        if !st.storage.syncing && !st.storage.cfg.targets(&slug).is_empty() {
+            let json = st.storage.data.to_json();
+            queue_save(st.storage.cfg.clone(), slug, json, now_ts());
+        }
+    });
+    timer
 }
 
 pub fn queue_save(cfg: Config, slug: String, json: String, ts: u64) {

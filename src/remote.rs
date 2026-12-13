@@ -3,15 +3,27 @@
 use reqwest::blocking::Client;
 
 use crate::config::{Config, DavProfile, dav_filename, dav_marker_filename};
-use crate::dropbox;
-use crate::model::AppData;
-use crate::profiles::{ProfileEntry, is_empty_data, parse_index};
+use crate::dropbox::{self, Found, Mode};
+use crate::profiles::{ProfileEntry, parse_index};
 use crate::webdav::{
-    ConnectResult, dav_backup_upload, dav_connect, dav_read_index, dav_read_marker, dav_rename,
-    dav_save, dav_write_index, dav_write_marker, log_dav,
+    dav_backup_upload, dav_read, dav_read_index, dav_rename, dav_write, dav_write_index,
+    dav_write_marker, log_dav,
 };
 
 const INDEX: &str = "oxycash_profiles.json";
+
+pub enum Expect {
+    Any,
+    Absent,
+    Version(String),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Written {
+    Done,
+    Conflict,
+    Failed,
+}
 
 pub enum Target {
     Dav(DavProfile),
@@ -34,7 +46,8 @@ fn put(client: &Client, token: &str, name: &str, body: &str, cfg: &Config) -> bo
 }
 
 fn get(client: &Client, token: &str, name: &str) -> Result<Option<String>, String> {
-    dropbox::download(&dropbox::Api::default(), client, token, name)
+    let found = dropbox::download(&dropbox::Api::default(), client, token, name)?;
+    Ok(found.map(|(text, _)| text))
 }
 
 fn inside(folder: &str, name: &str) -> String {
@@ -49,62 +62,57 @@ fn marker_body(slug: &str, ts: u64) -> String {
     serde_json::json!({ "ts": ts, "app": "Oxycash", "profile": slug }).to_string()
 }
 
-fn marker_ts(text: &str) -> u64 {
-    serde_json::from_str::<serde_json::Value>(text)
-        .ok()
-        .and_then(|v| v.get("ts").and_then(|t| t.as_u64()))
-        .unwrap_or(0)
-}
-
 impl Target {
-    pub fn connect(&self, client: &Client, local_json: &str, cfg: &Config) -> ConnectResult {
+    /// Tells apart the places a reference copy can come from.
+    pub fn key(&self) -> String {
         match self {
-            Target::Dav(dp) => dav_connect(client, dp, local_json, cfg),
-            Target::Dropbox {
-                token,
-                slug,
-                folder,
-            } => match get(client, token, &inside(folder, &dav_filename(slug))) {
-                Ok(Some(text)) => match AppData::from_json(&text) {
-                    Ok(data) => ConnectResult::Loaded(Box::new(data)),
-                    Err(e) => ConnectResult::Failed(format!("parse err: {e}")),
-                },
-                Ok(None) if is_empty_data(local_json) => ConnectResult::Pushed,
-                Ok(None) if self.save(client, local_json, cfg) => ConnectResult::Pushed,
-                Ok(None) => ConnectResult::Failed("first push failed".into()),
-                Err(e) => ConnectResult::Failed(format!("dropbox: {e}")),
-            },
+            Target::Dav(dp) => format!("{} {} {}", dp.dav_url, dp.dav_user, dp.folder),
+            Target::Dropbox { token, folder, .. } => format!("{token} {folder}"),
         }
     }
 
-    pub fn save(&self, client: &Client, json: &str, cfg: &Config) -> bool {
+    /// The profile and its version. `Ok(None)` when it is not there yet.
+    pub fn read(&self, client: &Client) -> Result<Option<Found>, String> {
         match self {
-            Target::Dav(dp) => dav_save(client, dp, json, cfg),
+            Target::Dav(dp) => dav_read(client, dp),
             Target::Dropbox {
                 token,
                 slug,
                 folder,
-            } => put(
+            } => dropbox::download(
+                &dropbox::Api::default(),
                 client,
                 token,
                 &inside(folder, &dav_filename(slug)),
-                json,
-                cfg,
-            ),
+            )
+            .map_err(|e| format!("dropbox: {e}")),
         }
     }
 
-    pub fn read_marker(&self, client: &Client) -> u64 {
+    pub fn write(&self, client: &Client, json: &str, expect: &Expect, cfg: &Config) -> Written {
         match self {
-            Target::Dav(dp) => dav_read_marker(client, dp),
+            Target::Dav(dp) => dav_write(client, dp, json, expect, cfg),
             Target::Dropbox {
                 token,
                 slug,
                 folder,
-            } => get(client, token, &inside(folder, &dav_marker_filename(slug)))
-                .ok()
-                .flatten()
-                .map_or(0, |text| marker_ts(&text)),
+            } => {
+                let mode = match expect {
+                    Expect::Any => Mode::Overwrite,
+                    Expect::Absent => Mode::Add,
+                    Expect::Version(rev) => Mode::Update(rev),
+                };
+                let name = inside(folder, &dav_filename(slug));
+                let api = dropbox::Api::default();
+                match dropbox::replace(&api, client, token, &name, json, mode) {
+                    Ok(true) => Written::Done,
+                    Ok(false) => Written::Conflict,
+                    Err(e) => {
+                        log_dav(cfg, &format!("dropbox: upload {name} failed: {e}"));
+                        Written::Failed
+                    }
+                }
+            }
         }
     }
 
@@ -210,12 +218,6 @@ impl Target {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn marker_keeps_its_timestamp() {
-        assert_eq!(marker_ts(&marker_body("a\"b", 42)), 42);
-        assert_eq!(marker_ts("not json"), 0);
-    }
 
     #[test]
     fn dropbox_replaces_the_main_webdav_but_not_the_second() {
