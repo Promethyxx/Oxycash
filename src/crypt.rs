@@ -1,0 +1,226 @@
+//! Encryption of the local data files, tied to the master password.
+//! A random key encrypts the files; the configuration keeps it wrapped by the password.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+use argon2::Argon2;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use chacha20poly1305::aead::{Aead, KeyInit};
+use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+
+pub type Key = [u8; 32];
+
+const HEADER: &str = "OXYENC1\n";
+const SALT: usize = 16;
+const NONCE: usize = 24;
+
+#[derive(Clone, Copy)]
+enum State {
+    Off,
+    Locked,
+    Open(Key),
+}
+
+static STATE: Mutex<State> = Mutex::new(State::Off);
+
+fn state() -> MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Called at startup, before any data file is touched.
+pub fn start(encrypted: bool) {
+    let mut state = state();
+    if encrypted && matches!(*state, State::Off) {
+        *state = State::Locked;
+    }
+}
+
+/// True while the data cannot be read or written: the password has not been typed yet.
+pub fn locked() -> bool {
+    matches!(*state(), State::Locked)
+}
+
+pub fn enabled() -> bool {
+    !matches!(*state(), State::Off)
+}
+
+/// `Some` opens the files with this key, `None` turns encryption off.
+pub fn set_key(key: Option<Key>) {
+    *state() = key.map_or(State::Off, State::Open);
+}
+
+fn random<const N: usize>() -> Option<[u8; N]> {
+    let mut bytes = [0; N];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+pub fn new_key() -> Option<Key> {
+    random()
+}
+
+fn seal_bytes(key: &Key, data: &[u8]) -> Option<Vec<u8>> {
+    let nonce = random::<NONCE>()?;
+    let sealed = XChaCha20Poly1305::new(&(*key).into())
+        .encrypt(&XNonce::from(nonce), data)
+        .ok()?;
+    Some([nonce.as_slice(), &sealed].concat())
+}
+
+fn open_bytes(key: &Key, data: &[u8]) -> Option<Vec<u8>> {
+    let (nonce, sealed) = data.split_first_chunk::<NONCE>()?;
+    XChaCha20Poly1305::new(&(*key).into())
+        .decrypt(&XNonce::from(*nonce), sealed)
+        .ok()
+}
+
+fn password_key(password: &str, salt: &[u8]) -> Option<Key> {
+    let mut key = [0; 32];
+    Argon2::default()
+        .hash_password_into(password.as_bytes(), salt, &mut key)
+        .ok()?;
+    Some(key)
+}
+
+/// The key as kept in the configuration, readable only with the password.
+pub fn wrap(password: &str, key: &Key) -> Option<String> {
+    let salt = random::<SALT>()?;
+    let sealed = seal_bytes(&password_key(password, &salt)?, key)?;
+    Some(STANDARD.encode([salt.as_slice(), &sealed].concat()))
+}
+
+pub fn unwrap_key(password: &str, wrapped: &str) -> Option<Key> {
+    let data = STANDARD.decode(wrapped).ok()?;
+    let (salt, sealed) = data.split_first_chunk::<SALT>()?;
+    open_bytes(&password_key(password, salt)?, sealed)?
+        .try_into()
+        .ok()
+}
+
+fn seal(key: &Key, text: &str) -> Option<String> {
+    let sealed = seal_bytes(key, text.as_bytes())?;
+    Some(format!("{HEADER}{}", STANDARD.encode(sealed)))
+}
+
+/// Plain text is returned as it is.
+fn open(key: Option<&Key>, content: String) -> io::Result<String> {
+    let Some(body) = content.strip_prefix(HEADER) else {
+        return Ok(content);
+    };
+    STANDARD
+        .decode(body.trim())
+        .ok()
+        .and_then(|data| open_bytes(key?, &data))
+        .and_then(|data| String::from_utf8(data).ok())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cannot decrypt"))
+}
+
+/// Never leaves a half written file behind.
+pub fn replace(path: &Path, content: &str) -> io::Result<()> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    std::fs::write(&temporary, content)?;
+    std::fs::rename(&temporary, path)
+}
+
+pub fn read(path: &Path) -> io::Result<String> {
+    let state = *state();
+    let key = match &state {
+        State::Open(key) => Some(key),
+        _ => None,
+    };
+    open(key, std::fs::read_to_string(path)?)
+}
+
+pub fn write(path: &Path, text: &str) -> io::Result<()> {
+    let state = *state();
+    match state {
+        State::Off => replace(path, text),
+        State::Locked => Err(io::Error::new(io::ErrorKind::PermissionDenied, "locked")),
+        State::Open(key) => {
+            let sealed = seal(&key, text).ok_or_else(|| io::Error::other("cannot encrypt"))?;
+            replace(path, &sealed)
+        }
+    }
+}
+
+fn is_data_file(name: &str) -> bool {
+    let data = name.starts_with("oxycash_")
+        && (name.ends_with(".json") || name.contains(".json.corrupt-"));
+    data || (name.starts_with(".oxycash_") && name.ends_with(".base.json"))
+}
+
+fn data_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    if !folder.exists() {
+        return Ok(Vec::new());
+    }
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() && is_data_file(&entry.file_name().to_string_lossy()) {
+            found.push(entry.path());
+        }
+    }
+    Ok(found)
+}
+
+/// Encrypt, or decrypt, every data file of these folders.
+/// A file written with another key is left as it is.
+pub fn convert(folders: &[PathBuf], key: &Key, encrypt: bool) -> io::Result<()> {
+    for folder in folders {
+        for path in data_files(folder)? {
+            let content = std::fs::read_to_string(&path)?;
+            if content.starts_with(HEADER) == encrypt {
+                continue;
+            }
+            if encrypt {
+                let sealed =
+                    seal(key, &content).ok_or_else(|| io::Error::other("cannot encrypt"))?;
+                replace(&path, &sealed)?;
+            } else if let Ok(text) = open(Some(key), content) {
+                replace(&path, &text)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_password_gives_the_key_back() {
+        let key = [7; 32];
+        let wrapped = wrap("open sesame", &key).unwrap_or_default();
+        assert_eq!(unwrap_key("open sesame", &wrapped), Some(key));
+        assert_eq!(unwrap_key("open sesame ", &wrapped), None);
+        assert_eq!(unwrap_key("open sesame", "garbage"), None);
+    }
+
+    #[test]
+    fn data_files_are_encrypted_and_restored() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-crypt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let data = dir.join("oxycash_a.json");
+        let other = dir.join("config.json");
+        std::fs::write(&data, "rent 1200")?;
+        std::fs::write(&other, "kept")?;
+        let key = [1; 32];
+
+        convert(std::slice::from_ref(&dir), &key, true)?;
+        let sealed = std::fs::read_to_string(&data)?;
+        assert!(sealed.starts_with(HEADER) && !sealed.contains("rent"));
+        assert!(open(Some(&[2; 32]), sealed.clone()).is_err());
+        assert!(open(None, sealed.clone()).is_err());
+        assert_eq!(open(Some(&key), sealed)?, "rent 1200");
+        assert_eq!(std::fs::read_to_string(&other)?, "kept");
+
+        convert(std::slice::from_ref(&dir), &key, false)?;
+        assert_eq!(std::fs::read_to_string(&data)?, "rent 1200");
+        std::fs::remove_dir_all(&dir)
+    }
+}

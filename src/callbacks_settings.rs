@@ -602,7 +602,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     .add_filter("JSON", &["json"])
                     .pick_file();
                 if let Some(p) = path {
-                    match std::fs::read_to_string(&p) {
+                    match crate::crypt::read(&p) {
                         Ok(raw) => {
                             let mut st = lock(&state_ref);
                             if st.storage.import_json(&raw) {

@@ -10,6 +10,7 @@ use slint::ComponentHandle;
 use crate::AppWindow;
 use crate::compute::sync_expenses_from_months;
 use crate::config::Config;
+use crate::crypt;
 use crate::i18n::tr;
 use crate::profiles::ProfileSync;
 use crate::push::{
@@ -170,7 +171,7 @@ pub fn poll(state: &Arc<Mutex<AppState>>) -> slint::Timer {
     timer.start(slint::TimerMode::Repeated, POLL, move || {
         let st = lock(&state);
         let slug = st.storage.cfg.active.clone();
-        if !st.storage.syncing && !st.storage.cfg.targets(&slug).is_empty() {
+        if !crypt::locked() && !st.storage.syncing && !st.storage.cfg.targets(&slug).is_empty() {
             let json = st.storage.data.to_json();
             queue_save(st.storage.cfg.clone(), slug, json, now_ts());
         }

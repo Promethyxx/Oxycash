@@ -7,6 +7,7 @@ use crate::config::{
     slugify,
 };
 use crate::config::{copy_data_files, keep_unreadable};
+use crate::crypt;
 use crate::model::{AppData, apply_recurring};
 use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
 use crate::secrets;
@@ -64,7 +65,7 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
         .filter_map(|(_, index)| index.as_deref())
         .fold(Vec::new(), |acc, index| merge(&acc, index));
 
-    let default_data = std::fs::read_to_string(local_data_file(cfg, "default")).unwrap_or_default();
+    let default_data = crypt::read(&local_data_file(cfg, "default")).unwrap_or_default();
     let sync = ProfileSync::new(&cfg.entries(), &remote, is_empty_data(&default_data));
 
     for (target, index) in &servers {
@@ -86,8 +87,10 @@ fn forget_password(cfg: &Config, account: &str) {
 
 impl Storage {
     pub fn new() -> Self {
+        let cfg = load_config();
+        crypt::start(!cfg.master_key.is_empty());
         Self {
-            cfg: load_config(),
+            cfg,
             data: AppData::default(),
             dav_ok: false,
             syncing: false,
@@ -332,12 +335,18 @@ impl Storage {
     pub fn load(&mut self) {
         let slug = self.cfg.active.clone();
         self.load_seq += 1;
-        self.syncing = !self.cfg.targets(&slug).is_empty();
         self.dav_ok = false;
+        // Nothing is read, written or synchronised before the password is typed
+        if crypt::locked() {
+            self.syncing = false;
+            self.data = AppData::new_empty();
+            return;
+        }
+        self.syncing = !self.cfg.targets(&slug).is_empty();
 
         let lf = local_data_file(&self.cfg, &slug);
         if lf.exists() {
-            match std::fs::read_to_string(&lf) {
+            match crypt::read(&lf) {
                 Ok(text) => match AppData::from_json(&text) {
                     Ok(mut app) => {
                         apply_recurring(&mut app);
@@ -349,7 +358,10 @@ impl Storage {
                         keep_unreadable(&self.cfg, &lf);
                     }
                 },
-                Err(e) => log_dav(&self.cfg, &format!("load: read local failed: {}", e)),
+                Err(e) => {
+                    log_dav(&self.cfg, &format!("load: read local failed: {}", e));
+                    keep_unreadable(&self.cfg, &lf);
+                }
             }
         }
 
@@ -363,13 +375,13 @@ impl Storage {
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log_dav(&self.cfg, &format!("load: create_dir failed: {}", e));
         }
-        if let Err(e) = std::fs::write(local_data_file(&self.cfg, &slug), self.data.to_json()) {
+        if let Err(e) = crypt::write(&local_data_file(&self.cfg, &slug), &self.data.to_json()) {
             log_dav(&self.cfg, &format!("load: write initial failed: {}", e));
         }
     }
 
     pub fn local_json(&self) -> String {
-        std::fs::read_to_string(local_data_file(&self.cfg, &self.cfg.active))
+        crypt::read(&local_data_file(&self.cfg, &self.cfg.active))
             .unwrap_or_else(|_| self.data.to_json())
     }
 
@@ -396,7 +408,7 @@ impl Storage {
         let current = if active {
             self.data.to_json()
         } else {
-            std::fs::read_to_string(&file).unwrap_or_else(|_| synced.sent.clone())
+            crypt::read(&file).unwrap_or_else(|_| synced.sent.clone())
         };
 
         let mut changed = false;
@@ -410,7 +422,7 @@ impl Storage {
             apply_recurring(&mut app);
             let json = app.to_json();
             if !shared::same(&json, &current) {
-                if let Err(e) = std::fs::write(&file, &json) {
+                if let Err(e) = crypt::write(&file, &json) {
                     log_dav(&self.cfg, &format!("sync: write local failed: {e}"));
                     return false;
                 }
@@ -427,6 +439,9 @@ impl Storage {
     // ── Save ──────────────────────────────────────────────────────────────────
 
     pub fn save(&mut self) -> SyncStatus {
+        if crypt::locked() {
+            return self.status();
+        }
         let slug = self.cfg.active.clone();
         self.data.assign_ids();
         self.data.apply_rebates();
@@ -436,7 +451,7 @@ impl Storage {
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log_dav(&self.cfg, &format!("save: create_dir failed: {}", e));
         }
-        if let Err(e) = std::fs::write(local_data_file(&self.cfg, &slug), &json) {
+        if let Err(e) = crypt::write(&local_data_file(&self.cfg, &slug), &json) {
             log_dav(&self.cfg, &format!("save: write local failed: {}", e));
         }
 
@@ -455,6 +470,9 @@ impl Storage {
     /// Backup all profiles on exit — synchronous.
     /// Active profile uses in-memory data; other profiles read from their local file.
     pub fn backup_on_exit(&self) {
+        if crypt::locked() {
+            return;
+        }
         let active_slug = self.cfg.active.clone();
         let active_json = self.data.to_json();
         let client = make_client().ok();
@@ -467,7 +485,7 @@ impl Storage {
                 active_json.clone()
             } else {
                 let lf = local_data_file(&self.cfg, slug);
-                match std::fs::read_to_string(&lf) {
+                match crypt::read(&lf) {
                     Ok(s) => s,
                     Err(e) => {
                         log_dav(
@@ -491,6 +509,15 @@ impl Storage {
                 }
             }
         }
+    }
+
+    // ── Encryption ────────────────────────────────────────────────────────────
+
+    /// Encrypt or decrypt the data files and their backups.
+    pub fn convert_files(&self, key: &crypt::Key, encrypt: bool) -> std::io::Result<()> {
+        sync::flush();
+        let folders = [base_dir(&self.cfg), backup_dir(&self.cfg)];
+        crypt::convert(&folders, key, encrypt)
     }
 
     // ── Status ────────────────────────────────────────────────────────────────

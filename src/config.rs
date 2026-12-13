@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+use crate::crypt;
 use crate::profiles::ProfileEntry;
 use crate::remote::Target;
 use crate::secrets;
@@ -89,6 +90,9 @@ pub struct Config {
     // PHC string of the optional master password, empty for none
     #[serde(default)]
     pub master_hash: String,
+    // Key of the encrypted data files, wrapped by the master password
+    #[serde(default)]
+    pub master_key: String,
 }
 
 const DAV_FOLDER: &str = "oxycash_config";
@@ -160,6 +164,7 @@ impl Default for Config {
             show_charts: true,
             reminder_days: default_reminder_days(),
             master_hash: String::new(),
+            master_key: String::new(),
         }
     }
 }
@@ -429,7 +434,7 @@ pub fn save_config(cfg: &Config) {
         let _ = std::fs::create_dir_all(parent);
     }
     if let Ok(json) = serde_json::to_string_pretty(&lock_passwords(cfg)) {
-        let _ = std::fs::write(path, json);
+        let _ = crypt::replace(&path, &json);
     }
 }
 
@@ -457,7 +462,9 @@ pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     let dir = backup_dir(cfg);
     let _ = std::fs::create_dir_all(&dir);
     let fname = format!("oxycash_{}_{}.json", slug, ts_filename());
-    let _ = std::fs::write(dir.join(&fname), json);
+    if let Err(e) = crypt::write(&dir.join(&fname), json) {
+        crate::webdav::log_dav(cfg, &format!("backup {fname} failed: {e}"));
+    }
 }
 
 #[cfg(test)]

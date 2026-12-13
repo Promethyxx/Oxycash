@@ -8,6 +8,7 @@ use reqwest::blocking::Client;
 use serde_json::Value;
 
 use crate::config::{Config, base_dir};
+use crate::crypt;
 use crate::merge::merge;
 use crate::model::AppData;
 use crate::profiles::is_empty_data;
@@ -81,13 +82,13 @@ fn base_file(cfg: &Config, slug: &str) -> PathBuf {
 }
 
 fn read_base(cfg: &Config, slug: &str, target: u64) -> Option<String> {
-    let text = std::fs::read_to_string(base_file(cfg, slug)).ok()?;
+    let text = crypt::read(&base_file(cfg, slug)).ok()?;
     let (key, json) = text.split_once('\n')?;
     (key.parse() == Ok(target)).then(|| json.to_string())
 }
 
 pub fn write_base(cfg: &Config, slug: &str, target: u64, json: &str) {
-    if let Err(e) = std::fs::write(base_file(cfg, slug), format!("{target}\n{json}")) {
+    if let Err(e) = crypt::write(&base_file(cfg, slug), &format!("{target}\n{json}")) {
         log_dav(cfg, &format!("sync: keep reference copy failed: {e}"));
     }
 }

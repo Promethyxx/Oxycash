@@ -1,4 +1,4 @@
-//! Master password of the application. It locks the screen; data files stay plain.
+//! Master password of the application. It locks the screen; `crypt` protects the data files.
 
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};

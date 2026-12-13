@@ -14,6 +14,7 @@ mod callbacks_rebates;
 mod callbacks_settings;
 mod compute;
 mod config;
+mod crypt;
 mod dropbox;
 mod fonts;
 mod i18n;

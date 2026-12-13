@@ -25,6 +25,10 @@ use crate::{callbacks_cloud, nextcloud};
 
 #[cfg(target_os = "android")]
 fn push_widget(state: &AppState) -> Result<(), String> {
+    // The widget keeps its figures while the data is locked
+    if crate::crypt::locked() {
+        return Ok(());
+    }
     let key = crate::model::detect_budget_month();
     let Some(m) = state.storage.data.months.get(key) else {
         return Err(format!("month {key} not found"));
