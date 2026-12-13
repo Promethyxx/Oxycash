@@ -223,3 +223,5 @@ cfg_master_hint = "অ্যাপ লক করে। ফাইল এনক্
 lock_unlock = "আনলক করুন"
 lock_wrong = "ভুল পাসওয়ার্ড"
 t_bad_date = "অবৈধ তারিখ"
+proj_amount = "প্রথম সারির পরিমাণ"
+proj_step = "প্রতি সারিতে বৃদ্ধি"

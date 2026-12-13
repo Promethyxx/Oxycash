@@ -223,3 +223,5 @@ cfg_master_hint = "መተግበሪያውን ይቆልፋል። ፋይሎች አ�
 lock_unlock = "ክፈት"
 lock_wrong = "የተሳሳተ የይለፍ ቃል"
 t_bad_date = "የማይሰራ ቀን"
+proj_amount = "የመጀመሪያው መስመር መጠን"
+proj_step = "በየመስመሩ ጭማሪ"

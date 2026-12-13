@@ -575,6 +575,8 @@ pub fn push_projection(window: &AppWindow, state: &AppState) {
             name: column_label(&c.name, &state.storage.cfg.lang).into(),
             is_income: c.is_income,
             delta_type: c.delta_type.clone().into(),
+            value: fmt(c.value).into(),
+            step: fmt(c.delta_val).into(),
             idx: i as i32,
         })
         .collect();
@@ -588,7 +590,9 @@ pub fn push_projection(window: &AppWindow, state: &AppState) {
             let cells: Vec<ProjBracketCell> = p
                 .values
                 .iter()
-                .map(|&v| ProjBracketCell { value: v as f32 })
+                .map(|&v| ProjBracketCell {
+                    value: fmt(v).into(),
+                })
                 .collect();
             let balance: f64 = vc
                 .columns
@@ -601,7 +605,8 @@ pub fn push_projection(window: &AppWindow, state: &AppState) {
                 .sum();
             ProjBracket {
                 cells: ModelRc::new(VecModel::from(cells)),
-                balance: balance as f32,
+                balance: fmt(balance).into(),
+                negative: money::cents(balance) < 0,
                 idx: pi as i32,
             }
         })
@@ -863,6 +868,8 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_master_new, "cfg_master_new");
     set!(set_cfg_master_hint, "cfg_master_hint");
     set!(set_lock_unlock, "lock_unlock");
+    set!(set_proj_amount, "proj_amount");
+    set!(set_proj_step, "proj_step");
     set!(set_cfg_backup, "cfg_backup");
     set!(set_cfg_backup_local, "cfg_backup_local");
     set!(set_cfg_backup_webdav, "cfg_backup_webdav");

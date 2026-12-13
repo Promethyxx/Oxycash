@@ -9,8 +9,8 @@ use crate::compute::{
 };
 use crate::i18n::tr;
 use crate::model::{
-    Debt, ProjectionBracket, ProjectionColumn, SavingsProject, SavingsRow, debts_from_json,
-    debts_to_json, new_debt_id, savings_from_json, savings_to_json,
+    Debt, ProjectionColumn, SavingsProject, SavingsRow, debts_from_json, debts_to_json,
+    new_debt_id, savings_from_json, savings_to_json,
 };
 use crate::money::round2;
 use crate::push::{push_debts, push_month, push_projection, push_savings};
@@ -558,10 +558,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            let nc = st.storage.data.projection.columns.len();
-            st.storage.data.projection.brackets.push(ProjectionBracket {
-                values: vec![0.0; nc],
-            });
+            let line = st.storage.data.projection.next_line();
+            st.storage.data.projection.brackets.push(line);
             st.storage.save();
             push_projection(&w, &st);
         });
@@ -584,28 +582,67 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
+    // Typing is kept at once, without redrawing the field that has the focus.
+    {
+        let state_ref = state.clone();
+        window.on_edit_proj_cell(move |line, column, val| {
+            let mut st = lock(&state_ref);
+            st.storage
+                .data
+                .projection
+                .set_cell(line as usize, column as usize, typed_number(&val));
+        });
+    }
+
+    {
+        let state_ref = state.clone();
+        window.on_edit_proj_column(move |idx, field, val| {
+            let mut st = lock(&state_ref);
+            let projection = &mut st.storage.data.projection;
+            let i = idx as usize;
+            match field.as_str() {
+                "value" => projection.set_start(i, typed_number(&val)),
+                "step" => {
+                    if let Some(column) = projection.columns.get_mut(i) {
+                        column.delta_val = typed_number(&val);
+                    }
+                }
+                "name" => {
+                    if let Some(column) = projection.columns.get_mut(i) {
+                        column.name = val.to_string();
+                    }
+                }
+                _ => {}
+            }
+        });
+    }
+
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_proj_cell(move |pi, ci, val| {
+        window.on_set_proj_column_type(move |idx, kind| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
-            let p = pi as usize;
-            let c = ci as usize;
-            let v: String = val.into();
-            if p < st.storage.data.projection.brackets.len() {
-                let pal = &mut st.storage.data.projection.brackets[p];
-                while pal.values.len() <= c {
-                    pal.values.push(0.0);
-                }
-                if let Ok(n) = v.parse::<f64>() {
-                    pal.values[c] = n;
-                }
-                st.storage.save();
-                push_projection(&w, &st);
+            if let Some(column) = st.storage.data.projection.columns.get_mut(idx as usize) {
+                column.delta_type = kind.to_string();
             }
+            st.storage.save();
+            push_projection(&w, &st);
+        });
+    }
+
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        window.on_commit_projection(move || {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            st.storage.save();
+            push_projection(&w, &st);
         });
     }
 
@@ -617,31 +654,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            let vc = &st.storage.data.projection;
-            let n = vc.n_brackets as usize;
-            let cols = &vc.columns;
-            if cols.is_empty() {
+            if st.storage.data.projection.columns.is_empty() {
                 return;
             }
-            let base: Vec<f64> = cols.iter().map(|c| c.value).collect();
-            let mut brackets = vec![];
-            for step in 0..n {
-                let vals: Vec<f64> = cols
-                    .iter()
-                    .enumerate()
-                    .map(|(ci, c)| {
-                        let b = base[ci];
-                        if c.delta_type == "pct" {
-                            (b * (1.0 + c.delta_val / 100.0).powi(step as i32) * 100.0).round()
-                                / 100.0
-                        } else {
-                            ((b + c.delta_val * step as f64) * 100.0).round() / 100.0
-                        }
-                    })
-                    .collect();
-                brackets.push(ProjectionBracket { values: vals });
-            }
-            st.storage.data.projection.brackets = brackets;
+            st.storage.data.projection.generate();
             st.storage.save();
             push_projection(&w, &st);
         });
@@ -710,23 +726,6 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_proj_column_name(move |idx, name| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let i = idx as usize;
-            if i < st.storage.data.projection.columns.len() {
-                st.storage.data.projection.columns[i].name = name.into();
-                st.storage.save();
-                push_projection(&w, &st);
-            }
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
         window.on_toggle_proj_column_income(move |idx| {
             let Some(w) = ww.upgrade() else {
                 return;
@@ -741,4 +740,12 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             }
         });
     }
+}
+
+/// What a number field holds, accepting a decimal comma and thousands separators.
+fn typed_number(text: &str) -> f64 {
+    text.replace(['\'', ' '], "")
+        .replace(',', ".")
+        .parse()
+        .unwrap_or(0.0)
 }

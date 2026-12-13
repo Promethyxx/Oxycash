@@ -253,12 +253,14 @@ export component AppWindow inherits Window {
     callback update-saving-row-field(int, int, string, string);
     callback add-proj-bracket();
     callback delete-proj-bracket(int);
-    callback update-proj-cell(int, int, string);
+    callback edit-proj-cell(int, int, string);
+    callback edit-proj-column(int, string, string);
+    callback set-proj-column-type(int, string);
+    callback commit-projection();
     callback generate-via();
     callback clear-via();
     callback add-proj-column();
     callback delete-proj-column(int);
-    callback update-proj-column-name(int, string);
     callback toggle-proj-column-income(int);
     callback save-dav();
     callback test-dav();
@@ -484,12 +486,14 @@ export component AppWindow inherits Window {
                 n-brackets:    proj-n-brackets;
                 add-bracket              => { root.add-proj-bracket(); }
                 delete-bracket(i)        => { root.delete-proj-bracket(i); }
-                update-cell(p, c, v)    => { root.update-proj-cell(p, c, v); }
+                edit-cell(p, c, v)       => { root.edit-proj-cell(p, c, v); }
+                edit-column(i, f, v)     => { root.edit-proj-column(i, f, v); }
+                set-column-type(i, k)    => { root.set-proj-column-type(i, k); }
+                commit                   => { root.commit-projection(); }
                 generate-brackets        => { root.generate-via(); }
                 clear-brackets           => { root.clear-via(); }
                 add-column              => { root.add-proj-column(); }
                 delete-column(i)        => { root.delete-proj-column(i); }
-                update-column-name(i,n) => { root.update-proj-column-name(i, n); }
                 toggle-column-income(i) => { root.toggle-proj-column-income(i); }
             }
             if current-tab == Tab.Charts    : ChartsView {

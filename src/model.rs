@@ -352,6 +352,75 @@ impl Default for ProjectionConfig {
     }
 }
 
+impl ProjectionColumn {
+    /// Value of the line under `previous`.
+    pub fn next(&self, previous: f64) -> f64 {
+        money::round2(if self.delta_type == "pct" {
+            previous * (1.0 + self.delta_val / 100.0)
+        } else {
+            previous + self.delta_val
+        })
+    }
+}
+
+impl ProjectionConfig {
+    /// The line following the last one, or the starting amounts of an empty table.
+    pub fn next_line(&self) -> ProjectionBracket {
+        let values = self
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(i, column)| match self.brackets.last() {
+                Some(last) => column.next(last.values.get(i).copied().unwrap_or(0.0)),
+                None => column.value,
+            })
+            .collect();
+        ProjectionBracket { values }
+    }
+
+    /// Rebuild the table from its first line and the increase of each column.
+    pub fn generate(&mut self) {
+        let lines = if self.brackets.is_empty() {
+            self.n_brackets as usize
+        } else {
+            self.brackets.len()
+        };
+        if let Some(first) = self.brackets.first() {
+            for (column, value) in self.columns.iter_mut().zip(&first.values) {
+                column.value = *value;
+            }
+        }
+        self.brackets.clear();
+        for _ in 0..lines {
+            let line = self.next_line();
+            self.brackets.push(line);
+        }
+    }
+
+    pub fn set_cell(&mut self, line: usize, column: usize, value: f64) {
+        let Some(bracket) = self.brackets.get_mut(line) else {
+            return;
+        };
+        if bracket.values.len() <= column {
+            bracket.values.resize(column + 1, 0.0);
+        }
+        bracket.values[column] = value;
+        if line == 0
+            && let Some(column) = self.columns.get_mut(column)
+        {
+            column.value = value;
+        }
+    }
+
+    /// The starting amount of a column, also shown in the first line.
+    pub fn set_start(&mut self, column: usize, value: f64) {
+        if let Some(c) = self.columns.get_mut(column) {
+            c.value = value;
+            self.set_cell(0, column, value);
+        }
+    }
+}
+
 fn default_projection_columns() -> Vec<ProjectionColumn> {
     vec![
         ProjectionColumn {
@@ -656,5 +725,36 @@ mod tests {
         assert!(saved.contains("\"creancier\"") && saved.contains("\"fixes\""));
         assert!(saved.contains("\"ponctuels\""));
         Ok(())
+    }
+
+    #[test]
+    fn projection_follows_the_first_line_and_the_increases() {
+        let column = |delta_type: &str, delta_val| ProjectionColumn {
+            delta_type: delta_type.into(),
+            delta_val,
+            ..Default::default()
+        };
+        let mut table = ProjectionConfig {
+            columns: vec![column("fixed", 500.0), column("pct", 10.0)],
+            brackets: vec![],
+            n_brackets: 3,
+        };
+        table.set_start(0, 5000.0);
+        table.set_start(1, 100.0);
+        table.generate();
+        let values = |t: &ProjectionConfig| -> Vec<Vec<f64>> {
+            t.brackets.iter().map(|b| b.values.clone()).collect()
+        };
+        assert_eq!(
+            values(&table),
+            [[5000.0, 100.0], [5500.0, 110.0], [6000.0, 121.0]]
+        );
+
+        table.set_cell(0, 0, 4000.0);
+        table.brackets.push(table.next_line());
+        table.generate();
+        assert_eq!(table.columns[0].value, 4000.0);
+        assert_eq!(table.brackets.len(), 4);
+        assert_eq!(table.brackets[3].values, [5500.0, 133.1]);
     }
 }
