@@ -190,6 +190,8 @@ export component SettingsView inherits Flickable {
     in property <string>     data-dir-display: "";
     in property <string>     backup-dir-display: "";
 
+    property <bool> lang-open: false;
+
     callback toggle-theme;
     callback set-lang(string);
     callback save-dav();
@@ -410,24 +412,57 @@ export component SettingsView inherits Flickable {
         Card {
             title: I18n.cfg-language;
             Rectangle {
-                height: ceil(languages.length / 3) * 42px - 6px;
+                height: 40px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Palette.card-border;
+                TouchArea { clicked => { root.lang-open = !root.lang-open; } }
+                for item in languages : Rectangle {
+                    if item.code == root.lang : Text {
+                        x: 12px;
+                        width: parent.width - 48px;
+                        height: parent.height;
+                        text: item.name;
+                        font-size: 15px + Palette.font-offset;
+                        font-weight: 600;
+                        color: Palette.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                Text {
+                    x: parent.width - 28px;
+                    height: parent.height;
+                    text: root.lang-open ? "▲" : "▼";
+                    font-size: 12px + Palette.font-offset;
+                    color: Palette.text2;
+                    vertical-alignment: center;
+                }
+            }
+            if root.lang-open : Flickable {
+                height: 320px;
+                content-height: languages.length * 38px;
                 for item[i] in languages : Rectangle {
-                    x: mod(i, 3) * (self.width + 6px);
-                    y: floor(i / 3) * 42px;
-                    width: (parent.width - 12px) / 3;
+                    y: i * 38px;
+                    width: parent.width;
                     height: 36px;
                     border-radius: 8px;
-                    border-width: 1px;
-                    border-color: item.code == root.lang ? Palette.gold : Palette.card-border;
-                    TouchArea { clicked => { root.set-lang(item.code); } }
+                    border-width: item.code == root.lang ? 1px : 0px;
+                    border-color: Palette.gold;
+                    TouchArea {
+                        clicked => {
+                            root.set-lang(item.code);
+                            root.lang-open = false;
+                        }
+                    }
                     Text {
-                        width: parent.width;
+                        x: 12px;
+                        width: parent.width - 24px;
                         height: parent.height;
                         text: item.name;
                         font-size: 14px + Palette.font-offset;
                         font-weight: item.code == root.lang ? 700 : 400;
                         color: item.code == root.lang ? Palette.gold : Palette.text;
-                        horizontal-alignment: center;
                         vertical-alignment: center;
                         overflow: elide;
                     }
