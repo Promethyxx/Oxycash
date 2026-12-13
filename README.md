@@ -61,6 +61,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - Automatic deduction of prices announced by Oxyshop
 - Shares tracking
 - Import from CSV and XLSX
+- Encrypt local data with the master password
 ## 🔵 LATER
 ### ci:
 - Automate WinGet updates through CI
