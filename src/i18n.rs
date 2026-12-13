@@ -44,15 +44,36 @@ fn tables() -> &'static HashMap<&'static str, Table> {
     })
 }
 
+type Strings = HashMap<&'static str, &'static str>;
+
+/// Each language laid over English, built once.
+fn merged() -> &'static HashMap<&'static str, Strings> {
+    static MERGED: OnceLock<HashMap<&'static str, Strings>> = OnceLock::new();
+    MERGED.get_or_init(|| {
+        let tables = tables();
+        tables
+            .iter()
+            .map(|(&lang, table)| {
+                let strings = tables
+                    .get("en")
+                    .into_iter()
+                    .chain([table])
+                    .flatten()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
+                (lang, strings)
+            })
+            .collect()
+    })
+}
+
 /// All strings of a language, with English filling the gaps.
-pub fn get_translations(lang: &str) -> HashMap<&'static str, &'static str> {
-    let mut out = HashMap::new();
-    for code in ["en", lang] {
-        if let Some(table) = tables().get(code) {
-            out.extend(table.iter().map(|(k, v)| (k.as_str(), v.as_str())));
-        }
-    }
-    out
+pub fn get_translations(lang: &str) -> &'static Strings {
+    static EMPTY: OnceLock<Strings> = OnceLock::new();
+    merged()
+        .get(lang)
+        .or_else(|| merged().get("en"))
+        .unwrap_or_else(|| EMPTY.get_or_init(Strings::new))
 }
 
 pub fn tr(lang: &str, key: &str) -> String {
