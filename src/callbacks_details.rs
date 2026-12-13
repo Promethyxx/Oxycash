@@ -9,12 +9,19 @@ use crate::model::{MONTHS, parse_due, shift_due};
 use crate::push::{push_details, push_month};
 use crate::state::{AppState, Shared, lock};
 use crate::ui_helpers::show_toast;
+use crate::webdav::log_dav;
 use crate::{AppLock, AppWindow, Details};
 
 const MAX_REMINDER_DAYS: i32 = 60;
 
 /// Lock the screen if a master password is set, otherwise announce right away.
 pub fn start(window: &AppWindow, state: &AppState) {
+    for (name, due) in crate::reminders::unreadable(&state.storage.data) {
+        log_dav(
+            &state.storage.cfg,
+            &format!("reminders: unreadable due date '{due}' on '{name}'"),
+        );
+    }
     let locked = !state.storage.cfg.master_hash.is_empty();
     AppLock::get(window).set_locked(locked);
     if !locked {
