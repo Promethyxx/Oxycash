@@ -427,6 +427,7 @@ impl Storage {
     pub fn save(&mut self) -> SyncStatus {
         let slug = self.cfg.active.clone();
         self.data.assign_ids();
+        self.data.apply_rebates();
         let json = self.data.to_json();
 
         let dir = base_dir(&self.cfg);

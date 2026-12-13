@@ -545,6 +545,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 "savings" => st.storage.cfg.show_savings = val,
                 "expenses" => st.storage.cfg.show_expenses = val,
                 "projection" => st.storage.cfg.show_projection = val,
+                "rebates" => st.storage.cfg.show_rebates = val,
                 "charts" => st.storage.cfg.show_charts = val,
                 _ => return,
             }

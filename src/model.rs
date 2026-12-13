@@ -67,6 +67,34 @@ pub struct Line {
     pub doc_number: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub category: String,
+    /// Discount already taken off `bank` and `cash`
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub off_bank: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub off_cash: f64,
+    /// Set on the income line a refund creates
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rebate_id: String,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+/// A discount or refund on the bills carrying a name.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Rebate {
+    #[serde(default)]
+    pub id: String,
+    pub name: String,
+    pub section: String,
+    #[serde(default)]
+    pub refund: bool,
+    pub value: f64,
+    #[serde(default)]
+    pub percent: bool,
+    pub freq: u32,
+    pub start: String,
 }
 
 impl Line {
@@ -83,7 +111,7 @@ impl Line {
     /// Nothing left to pay
     pub fn settled(&self) -> bool {
         if money::cents(self.bank) == 0 && money::cents(self.cash) == 0 {
-            !self.payments.is_empty()
+            !self.payments.is_empty() || self.off_bank > 0.0 || self.off_cash > 0.0
         } else {
             money::cents(self.remaining()) <= 0
         }
@@ -501,6 +529,8 @@ pub struct AppData {
     pub projection: ProjectionConfig,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rebates: Vec<Rebate>,
 }
 
 fn new_id() -> String {
@@ -530,6 +560,7 @@ impl AppData {
             .for_each(|line| fill(&mut line.id));
         }
         self.debts.iter_mut().for_each(|debt| fill(&mut debt.id));
+        self.rebates.iter_mut().for_each(|rule| fill(&mut rule.id));
         self.savings.polls.iter_mut().for_each(|p| fill(&mut p.id));
         for list in &mut self.savings.wishlists {
             fill(&mut list.id);
@@ -603,8 +634,11 @@ pub fn apply_recurring(data: &mut AppData) {
                         line: Line {
                             id: String::new(),
                             name: line.name.clone(),
-                            bank: line.bank,
-                            cash: line.cash,
+                            bank: line.gross().0,
+                            cash: line.gross().1,
+                            off_bank: 0.0,
+                            off_cash: 0.0,
+                            rebate_id: String::new(),
                             payments: vec![],
                             recurring: Some(Recurring {
                                 freq: rec.freq,
@@ -630,6 +664,7 @@ pub fn apply_recurring(data: &mut AppData) {
             }
         }
     }
+    data.apply_rebates();
 }
 
 /// The same day `months` later (or earlier), clamped to the end of the month.

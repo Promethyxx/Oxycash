@@ -1,0 +1,147 @@
+// oxycash-rs - ui/rebates_view.slint
+// Discounts and refunds: the list of rules and the form to add or change one
+
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+import { Rebates } from "globals.slint";
+
+component Choice inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+    height: 30px; horizontal-stretch: 1; border-radius: 6px; border-width: 1px;
+    border-color: root.active ? Palette.teal : Palette.card-border;
+    background: root.active ? Palette.teal.with-alpha(0.2) : transparent;
+    TouchArea { clicked => { root.clicked(); } }
+    Text {
+        x: 6px; width: parent.width - 12px; height: parent.height;
+        text: root.label; font-size: 14px + Palette.font-offset; overflow: elide;
+        color: root.active ? Palette.teal : Palette.text;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+}
+
+export component RebatesView inherits Flickable {
+    in property <string> currency: "CHF";
+
+    property <int> editing: -1;
+    property <bool> refund: false;
+    property <int> bill: -1;
+    property <string> bill-name: "";
+    property <bool> choosing: false;
+    property <string> value: "";
+    property <bool> percent: true;
+    property <int> freq: 0;
+    property <int> first: 0;
+
+    function reset() {
+        root.editing = -1; root.refund = false; root.bill = -1; root.bill-name = "";
+        root.choosing = false; root.value = ""; root.percent = true; root.freq = 0; root.first = 0;
+        amount.text = "";
+    }
+
+    content-height: content.preferred-height;
+
+    content := VerticalLayout {
+        alignment: start;
+        padding: 12px;
+        spacing: 10px;
+
+        for rule in Rebates.rows : Rectangle {
+            border-radius: 8px; border-width: 1px; background: Palette.card;
+            border-color: root.editing == rule.idx ? Palette.teal : Palette.card-border;
+            TouchArea {
+                clicked => {
+                    root.editing = rule.idx; root.refund = rule.refund; root.bill = -1;
+                    root.bill-name = rule.name; root.choosing = false; root.value = rule.value;
+                    amount.text = rule.value; root.percent = rule.percent;
+                    root.freq = rule.freq; root.first = rule.start;
+                }
+            }
+            HorizontalLayout {
+                padding: 10px; spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1; spacing: 2px;
+                    Text { text: rule.title; font-size: 16px + Palette.font-offset; font-weight: 600; color: Palette.text; wrap: word-wrap; }
+                    Text { text: rule.detail; font-size: 13px + Palette.font-offset; color: Palette.text3; wrap: word-wrap; }
+                }
+                Rectangle {
+                    width: 28px; height: 28px;
+                    TouchArea { clicked => { root.reset(); Rebates.delete(rule.idx); } }
+                    Text { text: "x"; font-size: 16px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+        }
+
+        Rectangle {
+            border-radius: 8px; border-width: 1px; background: Palette.card; border-color: Palette.card-border;
+            VerticalLayout {
+                padding: 12px; spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Choice { label: I18n.reb-discount; active: !root.refund; clicked => { root.refund = false; } }
+                    Choice { label: I18n.reb-refund; active: root.refund; clicked => { root.refund = true; } }
+                }
+
+                Text { text: I18n.reb-line; font-size: 14px + Palette.font-offset; color: Palette.text2; }
+                Choice {
+                    label: (root.bill-name == "" ? "…" : root.bill-name) + (root.choosing ? "  ▴" : "  ▾");
+                    active: root.choosing;
+                    clicked => { root.choosing = !root.choosing; }
+                }
+                if root.choosing : VerticalLayout {
+                    spacing: 4px;
+                    for name[i] in Rebates.bills : Choice {
+                        label: name; active: root.bill == i;
+                        clicked => { root.bill = i; root.bill-name = name; root.choosing = false; }
+                    }
+                }
+
+                Text { text: I18n.reb-amount; font-size: 14px + Palette.font-offset; color: Palette.text2; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        horizontal-stretch: 2; height: 30px; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
+                        amount := TextInput {
+                            x: 8px; width: parent.width - 16px; height: parent.height;
+                            input-type: decimal; vertical-alignment: center;
+                            font-size: 15px + Palette.font-offset; color: Palette.text;
+                            edited => { root.value = self.text; }
+                        }
+                    }
+                    Choice { label: "%"; active: root.percent; clicked => { root.percent = true; } }
+                    Choice { label: root.currency; active: !root.percent; clicked => { root.percent = false; } }
+                }
+
+                Text { text: I18n.rec-frequency; font-size: 14px + Palette.font-offset; color: Palette.text2; }
+                for label[i] in [I18n.rec-every-1, I18n.rec-every-2, I18n.rec-every-3, I18n.rec-every-6, I18n.rec-every-12] : Choice {
+                    label: label; active: root.freq == i; clicked => { root.freq = i; }
+                }
+
+                Text { text: I18n.deb-start; font-size: 14px + Palette.font-offset; color: Palette.text2; }
+                for offset in [0, 6] : HorizontalLayout {
+                    spacing: 4px;
+                    for month[i] in offset == 0 ? [I18n.jan, I18n.feb, I18n.mar, I18n.apr, I18n.mai, I18n.jun]
+                                                : [I18n.jul, I18n.aug, I18n.sep, I18n.oct, I18n.nov, I18n.dec] : Choice {
+                        label: month; active: root.first == offset + i; clicked => { root.first = offset + i; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Choice { label: I18n.rec-cancel; clicked => { root.reset(); } }
+                    Choice {
+                        label: I18n.cfg-save; active: true;
+                        clicked => {
+                            if (root.bill-name != "" && root.value != "") {
+                                Rebates.save(root.editing, root.refund, root.bill, root.value, root.percent, root.freq, root.first);
+                                root.reset();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -4,8 +4,9 @@ import { Palette }      from "palette.slint";
 import { I18n }         from "i18n.slint";
 export { Palette }
 export { I18n }
-import { Details, Graphs, AppLock, ReminderItem, MonthBar, CategoryBar } from "globals.slint";
-export { Details, Graphs, AppLock, ReminderItem, MonthBar, CategoryBar }
+import { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, RebateRow } from "globals.slint";
+export { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, RebateRow }
+import { RebatesView } from "rebates_view.slint";
 import { LockView } from "lock_view.slint";
 import { MonthView, LineItem, PaymentItem, RegisterEntry } from "month_view.slint";
 import { SettingsView, ProfileItem, LangItem } from "settings.slint";
@@ -18,7 +19,7 @@ import { ProjectionView, ProjColumn, ProjBracket, ProjBracketCell } from "projec
 export enum Tab {
     JAN, FEB, MAR, APR, MAI, JUN,
     JUL, AUG, SEP, OCT, NOV, DEC,
-    Debts, Savings, Expenses, Projection, Charts, Config
+    Debts, Savings, Expenses, Projection, Rebates, Charts, Config
 }
 
 component TabButton inherits Rectangle {
@@ -213,6 +214,7 @@ export component AppWindow inherits Window {
     in-out property <bool>      show-savings: true;
     in-out property <bool>      show-expenses: true;
     in-out property <bool>      show-projection: true;
+    in-out property <bool>      show-rebates: true;
     in-out property <bool>      show-charts: true;
 
     callback tab-changed(Tab);
@@ -396,6 +398,7 @@ export component AppWindow inherits Window {
                         if show-savings : TabButton { label: I18n.tab-savings;   active: current-tab == Tab.Savings;   special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Savings); } }
                         if show-expenses : TabButton { label: I18n.tab-expenses;  active: current-tab == Tab.Expenses;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Expenses); } }
                         if show-projection : TabButton { label: I18n.tab-projection; active: current-tab == Tab.Projection; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Projection); } }
+                        if show-rebates : TabButton { label: I18n.tab-rebates;   active: current-tab == Tab.Rebates; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Rebates); } }
                         if show-charts : TabButton { label: I18n.tab-charts;    active: current-tab == Tab.Charts;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Charts); } }
                         TabButton { label: I18n.tab-config;    active: current-tab == Tab.Config;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Config); } }
                     }
@@ -496,6 +499,7 @@ export component AppWindow inherits Window {
                 delete-column(i)        => { root.delete-proj-column(i); }
                 toggle-column-income(i) => { root.toggle-proj-column-income(i); }
             }
+            if current-tab == Tab.Rebates   : RebatesView { currency: currency; }
             if current-tab == Tab.Charts    : ChartsView {
                 currency:              currency;
                 total-income:          charts-total-income;
@@ -572,6 +576,7 @@ export component AppWindow inherits Window {
                 show-savings <=> root.show-savings;
                 show-expenses <=> root.show-expenses;
                 show-projection <=> root.show-projection;
+                show-rebates <=> root.show-rebates;
                 show-charts <=> root.show-charts;
                 set-tab-visible(n, v) => { root.set-tab-visible(n, v); }
             }

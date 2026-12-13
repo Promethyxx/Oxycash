@@ -26,3 +26,12 @@ export global AppLock {
     callback unlock(string);
     callback set-password(string, string);
 }
+
+export struct RebateRow { title: string, detail: string, name: string, value: string, refund: bool, percent: bool, freq: int, start: int, idx: int }
+
+export global Rebates {
+    in property <[RebateRow]> rows;
+    in property <[string]> bills;
+    callback save(int, bool, int, string, bool, int, int);
+    callback delete(int);
+}

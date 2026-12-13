@@ -10,6 +10,7 @@ mod callbacks_cloud;
 mod callbacks_data;
 mod callbacks_details;
 mod callbacks_misc;
+mod callbacks_rebates;
 mod callbacks_settings;
 mod compute;
 mod config;
@@ -23,6 +24,7 @@ mod nextcloud;
 mod oauth;
 mod profiles;
 mod push;
+mod rebates;
 mod reminders;
 mod remote;
 mod secrets;
@@ -88,6 +90,7 @@ fn run() -> Result<(), slint::PlatformError> {
         push_savings(&window, &st);
         push_expenses(&window, &st);
         push_projection(&window, &st);
+        push::push_rebates(&window, &st);
         push_settings(&window, &st);
         callbacks_details::start(&window, &st);
         apply_theme(&window, true);
@@ -104,6 +107,7 @@ fn run() -> Result<(), slint::PlatformError> {
     callbacks_misc::register(&window, &state);
     callbacks_cloud::register(&window, &state);
     callbacks_details::register(&window, &state);
+    callbacks_rebates::register(&window, &state);
 
     sync::watch(&window, &state);
     sync::refresh(&window, &state, None);

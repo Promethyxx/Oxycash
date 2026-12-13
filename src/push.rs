@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use slint::{Global, ModelRc, SharedString, VecModel};
 
 use crate::compute::{compute_summary, debt_month_amounts, debt_stats};
-use crate::i18n;
+use crate::i18n::{self, tr};
 use crate::model::{AppData, ExpenseEntry, Line, MONTHS, fmt, fmt_sign};
 use crate::money::{self, amount, cents, round2};
+use crate::rebates::BILLS;
 use crate::reminders;
 use crate::state::AppState;
 use crate::ui_helpers::{
@@ -15,8 +16,8 @@ use crate::ui_helpers::{
 };
 use crate::{
     AppLock, AppWindow, CategoryBar, DebtItem, Details, ExpenseLine, ExpenseSection, Graphs, I18n,
-    LangItem, MonthBar, ProfileItem, ProjBracket, ProjBracketCell, ProjColumn, RegisterEntry,
-    ReminderItem, SavingsEntry, SavingsRowItem,
+    LangItem, MonthBar, ProfileItem, ProjBracket, ProjBracketCell, ProjColumn, RebateRow, Rebates,
+    RegisterEntry, ReminderItem, SavingsEntry, SavingsRowItem,
 };
 use crate::{callbacks_cloud, nextcloud};
 
@@ -51,6 +52,75 @@ fn push_widget(state: &AppState) -> Result<(), String> {
 }
 
 // ── Month view ────────────────────────────────────────────────────────────────
+
+/// Choices of the frequency list, in months. 12 is a single month.
+pub const FREQUENCIES: [u32; 5] = [1, 2, 3, 6, 12];
+
+/// The (section, name) of every line a rebate can apply to, by name.
+pub fn bills(data: &AppData) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = data
+        .months
+        .values()
+        .flat_map(|month| {
+            BILLS.iter().flat_map(|section| {
+                month
+                    .section(section)
+                    .iter()
+                    .filter(|line| line.debt_id.is_none())
+                    .map(|line| (section.to_string(), line.name.clone()))
+            })
+        })
+        .collect();
+    found.sort_by_key(|(section, name)| (name.to_lowercase(), section.clone()));
+    found.dedup();
+    found
+}
+
+pub fn push_rebates(window: &AppWindow, state: &AppState) {
+    let data = &state.storage.data;
+    let cfg = &state.storage.cfg;
+    let rows: Vec<RebateRow> = data
+        .rebates
+        .iter()
+        .enumerate()
+        .map(|(idx, rule)| {
+            let freq = FREQUENCIES
+                .iter()
+                .position(|&f| f == rule.freq)
+                .unwrap_or(0);
+            let start = MONTHS.iter().position(|&m| m == rule.start).unwrap_or(0);
+            let unit = if rule.percent { "%" } else { &cfg.currency };
+            let kind = if rule.refund {
+                "reb_refund"
+            } else {
+                "reb_discount"
+            };
+            let every = format!("rec_every_{}", FREQUENCIES[freq]);
+            let month = MONTHS[start].to_lowercase();
+            RebateRow {
+                title: format!("{}  {} {unit}", rule.name, fmt(rule.value)).into(),
+                detail: format!(
+                    "{} · {} · {}",
+                    tr(&cfg.lang, kind),
+                    tr(&cfg.lang, &every),
+                    tr(&cfg.lang, &month)
+                )
+                .into(),
+                name: rule.name.clone().into(),
+                value: fmt(rule.value).into(),
+                refund: rule.refund,
+                percent: rule.percent,
+                freq: freq as i32,
+                start: start as i32,
+                idx: idx as i32,
+            }
+        })
+        .collect();
+    let names: Vec<SharedString> = bills(data).into_iter().map(|(_, n)| n.into()).collect();
+    let global = Rebates::get(window);
+    global.set_rows(ModelRc::new(VecModel::from(rows)));
+    global.set_bills(ModelRc::new(VecModel::from(names)));
+}
 
 pub fn push_month(window: &AppWindow, state: &AppState) {
     #[cfg(target_os = "android")]
@@ -684,6 +754,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_show_savings(cfg.show_savings);
     window.set_show_expenses(cfg.show_expenses);
     window.set_show_projection(cfg.show_projection);
+    window.set_show_rebates(cfg.show_rebates);
     window.set_show_charts(cfg.show_charts);
     push_details(window, state);
 }
@@ -869,6 +940,11 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_master_hint, "cfg_master_hint");
     set!(set_lock_unlock, "lock_unlock");
     set!(set_proj_amount, "proj_amount");
+    set!(set_tab_rebates, "tab_rebates");
+    set!(set_reb_discount, "reb_discount");
+    set!(set_reb_refund, "reb_refund");
+    set!(set_reb_line, "reb_line");
+    set!(set_reb_amount, "reb_amount");
     set!(set_proj_step, "proj_step");
     set!(set_cfg_backup, "cfg_backup");
     set!(set_cfg_backup_local, "cfg_backup_local");

@@ -57,7 +57,6 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 ## 🟡 NEXT
 - WinGet release
 ### feat:
-- Refunds and rebates as a percentage
 - Oxyshop ↔ Oxycash link
 - Automatic deduction of prices announced by Oxyshop
 - Shares tracking

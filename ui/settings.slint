@@ -184,6 +184,7 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> show-savings: true;
     in-out property <bool> show-expenses: true;
     in-out property <bool> show-projection: true;
+    in-out property <bool> show-rebates: true;
     in-out property <bool> show-charts: true;
 
     // Backup
@@ -406,6 +407,7 @@ export component SettingsView inherits Rectangle {
             Toggle { label: I18n.tab-savings; value <=> root.show-savings; changed(v) => { root.set-tab-visible("savings", v); } }
             Toggle { label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }
             Toggle { label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible("projection", v); } }
+            Toggle { label: I18n.tab-rebates; value <=> root.show-rebates; changed(v) => { root.set-tab-visible("rebates", v); } }
             Toggle { label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible("charts", v); } }
         }
 

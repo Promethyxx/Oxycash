@@ -32,7 +32,15 @@ fn objects(
     let added = remote.keys().filter(|k| !local.contains_key(*k));
     for key in local.keys().chain(added) {
         let b = base.get(key);
-        let value = match (local.get(key), remote.get(key)) {
+        // An empty list is left out of the file
+        let empty = Value::Array(Vec::new());
+        let mut l = local.get(key);
+        let mut r = remote.get(key);
+        if l.or(r).is_some_and(Value::is_array) {
+            l = l.or(Some(&empty));
+            r = r.or(Some(&empty));
+        }
+        let value = match (l, r) {
             (Some(l), Some(r)) if key == WHOLE => Some(if b == Some(l) { r } else { l }.clone()),
             (Some(l), Some(r)) => Some(merge(b.unwrap_or(&Value::Null), l, r)),
             // Removed on one side: it stays only if the other side changed it
@@ -220,6 +228,17 @@ mod tests {
         assert_eq!(
             merge(&base, &local, &remote),
             json!([line("x", "a", 7), line("y", "b", 5)])
+        );
+    }
+
+    #[test]
+    fn a_list_emptied_on_one_side_keeps_what_the_other_added() {
+        let base = json!({ "rebates": [line("1", "a", 1)] });
+        let local = json!({});
+        let remote = json!({ "rebates": [line("1", "a", 1), line("2", "b", 2)] });
+        assert_eq!(
+            merge(&base, &local, &remote),
+            json!({ "rebates": [line("2", "b", 2)] })
         );
     }
 
