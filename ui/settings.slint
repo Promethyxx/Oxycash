@@ -96,7 +96,6 @@ component InputField inherits Rectangle {
     in-out property <string> value;
     in property <bool>    is-password: false;
     in-out property <bool> show-password: false;
-    in property <string>   placeholder;
     height: 56px;
     background: transparent;
     VerticalLayout {
@@ -121,14 +120,6 @@ component InputField inherits Rectangle {
                     font-size: 15px + Palette.font-offset;
                     color: Palette.text;
                     vertical-alignment: center;
-                }
-                if root.value == "" : Text {
-                    x: 8px; width: parent.width - 16px; height: parent.height;
-                    text: root.placeholder;
-                    font-size: 15px + Palette.font-offset;
-                    color: Palette.text3;
-                    vertical-alignment: center;
-                    overflow: elide;
                 }
                 if is-password && !show-password : TextInput {
                     x: 8px; width: parent.width - 16px; height: parent.height;
@@ -557,7 +548,13 @@ export component SettingsView inherits Flickable {
             InputField {
                 label-text: I18n.cfg-folder;
                 value <=> root.cloud-folder;
-                placeholder: root.cloud-provider == 1 ? "Apps/Oxycash" : "oxycash_config";
+            }
+            Text {
+                text: "→ " + (root.cloud-provider == 1 ? "Apps/Oxycash/" : "")
+                    + (root.cloud-folder == "" ? "" : root.cloud-folder + "/") + "oxycash_config";
+                font-size: 12px + Palette.font-offset;
+                color: Palette.text3;
+                wrap: word-wrap;
             }
             if (root.cloud-provider == 0 && root.nextcloud-connected)
                 || (root.cloud-provider == 1 && root.dropbox-connected) : Text {

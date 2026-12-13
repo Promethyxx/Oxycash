@@ -68,7 +68,7 @@ pub struct Config {
     // Replaces WebDAV1 as the main service when set
     #[serde(default)]
     pub dropbox_token: String,
-    // Folder of the main service, empty for its default
+    // Where the main service keeps `oxycash_config`, empty for its root
     #[serde(default)]
     pub folder: String,
     #[serde(default = "default_true")]
@@ -93,6 +93,18 @@ pub fn clean_folder(input: &str) -> String {
         .filter(|part| !matches!(*part, "" | "." | ".."))
         .collect::<Vec<_>>()
         .join("/")
+}
+
+/// `oxycash_config` inside the chosen folder.
+fn data_folder(chosen: &str) -> String {
+    let folder = clean_folder(chosen);
+    if folder.split('/').next_back() == Some(DAV_FOLDER) {
+        folder
+    } else if folder.is_empty() {
+        DAV_FOLDER.into()
+    } else {
+        format!("{folder}/{DAV_FOLDER}")
+    }
 }
 
 fn default_slug() -> String {
@@ -163,7 +175,7 @@ impl Config {
             targets.push(Target::Dropbox {
                 token: self.dropbox_token.clone(),
                 slug: slug.to_string(),
-                folder: clean_folder(&self.folder),
+                folder: data_folder(&self.folder),
             });
         } else if self.has_dav() {
             targets.push(Target::Dav(self.dav_profile(slug)));
@@ -176,14 +188,9 @@ impl Config {
 
     /// Build a Profile-shaped struct for dav functions that expect credentials + slug.
     pub fn dav_profile(&self, slug: &str) -> DavProfile {
-        let folder = clean_folder(&self.folder);
         DavProfile {
             slug: slug.to_string(),
-            folder: if folder.is_empty() {
-                DAV_FOLDER.into()
-            } else {
-                folder
-            },
+            folder: data_folder(&self.folder),
             dav_url: self.dav_url.clone(),
             dav_user: self.dav_user.clone(),
             dav_pass: self.dav_pass.clone(),
@@ -477,7 +484,8 @@ mod tests {
             folder: "Budget".into(),
             ..Config::default()
         };
-        assert_eq!(cfg.dav_profile("a").folder, "Budget");
+        assert_eq!(cfg.dav_profile("a").folder, "Budget/oxycash_config");
+        assert_eq!(data_folder("x/oxycash_config/"), "x/oxycash_config");
         assert_eq!(cfg.dav2_profile("a").folder, DAV_FOLDER);
         assert_eq!(Config::default().dav_profile("a").folder, DAV_FOLDER);
     }
