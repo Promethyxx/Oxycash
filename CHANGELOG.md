@@ -1,3 +1,19 @@
+## [1.3.0] - 2026-12-13
+
+### 🚀 Features
+
+- Add 13 languages with embedded Noto fonts and rename Viability to Projection
+- Add 12 more languages
+- Sort languages by English name
+
+### 🐛 Bug Fixes
+
+- Wrong location
+- *(android)* Remove needless returns in path
+
+### 📚 Documentation
+
+- Update the list of languages
 ## [1.2.0] - 2026-12-12
 
 ### 📚 Documentation
