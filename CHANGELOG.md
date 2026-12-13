@@ -1,4 +1,4 @@
-## [1.5.0] - 2026-12-13
+## [1.6.1] - 2026-12-13
 
 ### 🚀 Features
 
@@ -9,6 +9,8 @@
 - Add cloud folder setting
 - Add cloud folder setting
 - Add payment details, reminders, charts and optional master password
+- Set the starting amount and increase of each projection column
+- Merge changes from several people on a shared budget
 
 ### 🐛 Bug Fixes
 
@@ -24,6 +26,7 @@
 
 - *(release)* 1.3.0
 - (release) 1.4.0
+- (release) 1.5.0
 ## [1.2.0] - 2026-12-12
 
 ### 📚 Documentation
