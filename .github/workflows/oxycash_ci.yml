@@ -207,6 +207,7 @@ jobs:
           |---|:---:|---|
           | Android | ✅ | Oxycash_And.apk |
           | Linux x64 (added on demand) | ✅ | Oxycash_Lin_x64.flatpak |
+          | macOS ARM64 (added on demand) | ✅ | Oxycash_Mac_ARM64.dmg |
           | Windows x64 | ✅ | Oxycash_Win_x64.exe |
           | Windows x64 (Microsoft Store package) | ✅ | Oxycash_Win_x64.msix |
 
@@ -214,6 +215,9 @@ jobs:
 
           ## Linux install
           `flatpak install --user Oxycash_Lin_x64.flatpak`
+
+          ## macOS install
+          Open the `.dmg` and drag Oxycash into Applications. The app is not notarized by Apple: after the first blocked launch, go to System Settings > Privacy & Security and click Open Anyway.
         files: |
           Oxycash_Win_x64.exe
           Oxycash_Win_x64.msix
