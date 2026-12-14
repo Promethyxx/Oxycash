@@ -14,7 +14,7 @@ use crate::secrets;
 use crate::shared::{self, SyncError, Synced};
 use crate::sync;
 use crate::webdav::{log_dav, make_client, now_ts};
-use crate::years::{self, FIRST_YEAR};
+use crate::years::{self, BASE_YEAR, ProfileBundle};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SyncStatus {
@@ -193,6 +193,10 @@ impl Storage {
         }
 
         // Local file rename
+        let local: Vec<i16> = years::docs(&self.cfg, old_slug)
+            .iter()
+            .map(|doc| years::split_doc(doc).1)
+            .collect();
         for old_doc in years::docs(&self.cfg, old_slug) {
             shared::forget_base(&self.cfg, &old_doc);
             let (_, year) = years::split_doc(&old_doc);
@@ -216,16 +220,27 @@ impl Storage {
             }
         }
 
-        // Remote rename (data file + marker file), including years this device never opened
+        // Remote rename (data file + marker file)
         sync::flush();
         match make_client() {
             Ok(client) => {
-                for year in years::list(&self.cfg) {
+                for &year in &local {
                     let new_doc = years::doc(&new_slug, year);
                     for target in self.cfg.targets(&years::doc(old_slug, year)) {
                         target.rename(&client, &new_doc, &self.cfg);
                     }
                 }
+                // Years this device never opened may exist on the server: move them aside
+                let cfg = self.cfg.clone();
+                let (old_slug, new_slug) = (old_slug.to_string(), new_slug.clone());
+                std::thread::spawn(move || {
+                    for year in years::all().filter(|y| !local.contains(y)) {
+                        let new_doc = years::doc(&new_slug, year);
+                        for target in cfg.targets(&years::doc(&old_slug, year)) {
+                            target.rename(&client, &new_doc, &cfg);
+                        }
+                    }
+                });
             }
             Err(e) => log_dav(&self.cfg, &format!("rename_profile: {e}")),
         }
@@ -359,7 +374,7 @@ impl Storage {
             None => self.create_profile_file(&slug),
         };
         let year = self.cfg.year;
-        if year != FIRST_YEAR {
+        if year != BASE_YEAR {
             let content = self
                 .read_doc(&years::doc(&slug, year))
                 .unwrap_or_else(|| self.start_year(&slug, year));
@@ -411,7 +426,7 @@ impl Storage {
 
     /// The first opening of a year, started from the latest year before it.
     fn start_year(&self, slug: &str, year: i16) -> AppData {
-        let previous = (FIRST_YEAR..year)
+        let previous = (BASE_YEAR..year)
             .rev()
             .find_map(|y| Some((y, self.read_doc(&years::doc(slug, y))?)));
         let Some((from, mut data)) = previous else {
@@ -456,7 +471,7 @@ impl Storage {
     /// The documents holding what is shown: the profile file, and the year file if any.
     pub fn documents(&self) -> Vec<(String, String)> {
         let slug = self.cfg.active.clone();
-        if self.cfg.year == FIRST_YEAR {
+        if self.cfg.year == BASE_YEAR {
             return vec![(slug, self.data.to_json())];
         }
         let mut documents = Vec::new();
@@ -507,7 +522,7 @@ impl Storage {
             return false;
         }
         let active = self.cfg.active == slug;
-        let is_profile_file = year == FIRST_YEAR;
+        let is_profile_file = year == BASE_YEAR;
         let shown_year = active && self.cfg.year == year;
         let file = local_data_file(&self.cfg, doc);
         let stored = || crypt::read(&file).unwrap_or_else(|_| synced.sent.clone());
@@ -673,7 +688,7 @@ impl Storage {
         } else {
             first
         };
-        if year != FIRST_YEAR {
+        if year != BASE_YEAR {
             let content = self.read_doc(&years::doc(slug, year))?;
             data.set_year_part(content);
         }
@@ -681,22 +696,125 @@ impl Storage {
         Some(data.to_json())
     }
 
-    pub fn import_json(&mut self, raw: &str) -> bool {
-        match AppData::from_json(raw) {
-            Ok(app) if !app.months.is_empty() => {
-                self.data = app;
-                self.refresh_paid_elsewhere();
-                self.save();
-                true
+    /// Every year of a profile present on this device, in one file.
+    pub fn export_profile(&self, slug: &str) -> Option<String> {
+        let name = self
+            .cfg
+            .profiles
+            .iter()
+            .find(|p| p.slug == slug)?
+            .name
+            .clone();
+        let active = self.cfg.active == slug;
+        let mut shared = if active {
+            self.data.clone()
+        } else {
+            self.read_doc(slug)?
+        };
+        shared.set_year_part(AppData::default());
+
+        let mut content = std::collections::BTreeMap::new();
+        for doc in years::docs(&self.cfg, slug) {
+            let (_, year) = years::split_doc(&doc);
+            let data = if active && self.cfg.year == year {
+                self.data.year_part()
+            } else {
+                // A year that cannot be read fails the export rather than being left out
+                self.read_doc(&doc)?.year_part()
+            };
+            content.insert(year, data);
+        }
+        let bundle = ProfileBundle {
+            name,
+            shared,
+            years: content,
+        };
+        serde_json::to_string_pretty(&bundle).ok()
+    }
+
+    /// Create a profile out of an exported one and return its slug.
+    pub fn import_profile(&mut self, mut bundle: ProfileBundle) -> String {
+        let wanted = match bundle.name.trim() {
+            "" => "Import",
+            name => name,
+        };
+        let mut name = wanted.to_string();
+        let mut n = 2;
+        while self.cfg.profiles.iter().any(|p| p.name == name) {
+            name = format!("{wanted} {n}");
+            n += 1;
+        }
+        let slug = self.add_profile(&name);
+
+        let mut first = bundle.shared;
+        first.set_year_part(
+            bundle
+                .years
+                .remove(&BASE_YEAR)
+                .unwrap_or_else(AppData::new_empty),
+        );
+        self.store(&slug, first);
+        for year in years::all() {
+            if let Some(data) = bundle.years.remove(&year) {
+                self.store(&years::doc(&slug, year), data);
             }
-            Ok(_) => {
-                log_dav(&self.cfg, "import_json: empty months, rejected");
-                false
+        }
+        slug
+    }
+
+    /// Replace one year of a profile. Its shared lists only take what they were missing.
+    pub fn import_year(&mut self, slug: &str, year: i16, incoming: &AppData) -> bool {
+        if incoming.months.is_empty() || self.cfg.profiles.iter().all(|p| p.slug != slug) {
+            log_dav(&self.cfg, "import: nothing to import");
+            return false;
+        }
+        let active = self.cfg.active == slug;
+        let shown = active && self.cfg.year == year;
+        let doc = years::doc(slug, year);
+
+        if active {
+            self.data.fill_missing_shared(incoming);
+            if shown {
+                self.data.set_year_part(incoming.year_part());
             }
-            Err(e) => {
-                log_dav(&self.cfg, &format!("import_json: parse failed: {}", e));
-                false
+        }
+        // The profile file holds the shared lists and the base year
+        if !active || (!shown && year == BASE_YEAR) {
+            let file = local_data_file(&self.cfg, slug);
+            let mut first = match self.read_doc(slug) {
+                Some(data) => data,
+                None if !file.exists() => AppData::new_empty(),
+                None => return false,
+            };
+            if !active {
+                first.fill_missing_shared(incoming);
             }
+            if year == BASE_YEAR {
+                first.set_year_part(incoming.year_part());
+            }
+            self.store(slug, first);
+        }
+        if !shown && year != BASE_YEAR {
+            self.store(&doc, incoming.year_part());
+        }
+        if active {
+            self.refresh_paid_elsewhere();
+            self.save();
+        }
+        true
+    }
+
+    /// Write a document that is not necessarily shown, and synchronise it.
+    fn store(&self, doc: &str, mut data: AppData) {
+        data.assign_ids();
+        let json = data.to_json();
+        if let Err(e) = std::fs::create_dir_all(base_dir(&self.cfg)) {
+            log_dav(&self.cfg, &format!("import: create_dir failed: {e}"));
+        }
+        self.write_doc(doc, &json);
+        let (slug, _) = years::split_doc(doc);
+        if !self.cfg.targets(slug).is_empty() {
+            sync::queue_save(self.cfg.clone(), doc.to_string(), json, now_ts());
         }
     }
 
@@ -832,7 +950,7 @@ mod year_tests {
         month.fixed.push(Line::new("new in 2027"));
         storage.save();
 
-        storage.cfg.year = FIRST_YEAR;
+        storage.cfg.year = BASE_YEAR;
         storage.load();
         assert_eq!(fixed(&storage.data), [("rent".to_string(), 100.0)]);
         assert_eq!(storage.data.categories, ["home"]);
@@ -844,6 +962,40 @@ mod year_tests {
         assert_eq!(fixed(&exported).len(), 2);
         assert_eq!(exported.categories, ["home"]);
         assert!(storage.export_json("default", 2030).is_none());
+
+        // A whole profile becomes a new one
+        let bundle = storage
+            .export_profile("default")
+            .and_then(|json| serde_json::from_str::<ProfileBundle>(&json).ok());
+        assert!(bundle.is_some());
+        let slug = bundle
+            .map(|b| storage.import_profile(b))
+            .unwrap_or_default();
+        assert_eq!(slug, "default_2");
+        let copy = storage
+            .export_json(&slug, 2027)
+            .and_then(|json| AppData::from_json(&json).ok())
+            .unwrap_or_default();
+        assert_eq!(fixed(&copy).len(), 2);
+        assert_eq!(copy.categories, ["home"]);
+
+        // A single year goes into another profile without replacing its lists
+        let club = storage.add_profile("club");
+        storage.store(
+            &club,
+            AppData {
+                categories: vec!["club".into()],
+                ..AppData::new_empty()
+            },
+        );
+        assert!(storage.import_year(&club, 2015, &exported));
+        let imported = storage
+            .export_json(&club, 2015)
+            .and_then(|json| AppData::from_json(&json).ok())
+            .unwrap_or_default();
+        assert_eq!(fixed(&imported).len(), 2);
+        assert_eq!(imported.categories, ["club"]);
+        assert_eq!(imported.debts.len(), 1);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

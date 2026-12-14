@@ -134,7 +134,7 @@ fn default_lang() -> String {
     crate::i18n::AUTO.into()
 }
 fn default_year() -> i16 {
-    crate::years::FIRST_YEAR
+    crate::years::BASE_YEAR
 }
 fn default_currency() -> String {
     "CHF".into()

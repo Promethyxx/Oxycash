@@ -167,7 +167,7 @@ component Dropdown inherits VerticalLayout {
             vertical-alignment: center;
         }
     }
-    if root.open : Flickable {
+    if root.open : list := Flickable {
         height: min(320px, root.choices.length * 38px);
         content-height: root.choices.length * 38px;
         for item[i] in root.choices : Rectangle {
@@ -177,6 +177,11 @@ component Dropdown inherits VerticalLayout {
             border-radius: 8px;
             border-width: item.code == root.current ? 1px : 0px;
             border-color: Palette.gold;
+            init => {
+                if (item.code == root.current) {
+                    list.content-y = -clamp(i * 38px - 114px, 0px, max(0px, root.choices.length * 38px - 320px));
+                }
+            }
             TouchArea {
                 clicked => {
                     root.open = false;
@@ -295,13 +300,14 @@ export component SettingsView inherits Rectangle {
     in property <[Choice]> languages: [];
     in property <string>     lang: "en";
 
-    // Year, and what the export takes
+    // Year, and what the export and import work on
     in property <[Choice]> years: [];
     in property <string> year;
     in property <[Choice]> profile-choices: [];
     in property <string> active-slug;
-    property <string> export-profile;
-    property <string> export-year;
+    in property <[Choice]> io-years: [];
+    property <string> io-profile;
+    property <string> io-year;
 
     // Currency
     in property <[Choice]> currencies: [];
@@ -345,7 +351,7 @@ export component SettingsView inherits Rectangle {
     callback save-currency();
     callback do-export(string, string);
     callback set-year(string);
-    callback do-import();
+    callback do-import(string, string);
     callback do-reset();
     callback switch-profile(int);
     callback delete-profile(int);
@@ -473,6 +479,12 @@ export component SettingsView inherits Rectangle {
                         new-name-input.text = "";
                     }
                 }
+            }
+            Text { text: I18n.cfg-year; font-size: 12px + Palette.font-offset; color: Palette.text2; }
+            Dropdown {
+                choices: root.years;
+                current: root.year;
+                chosen(code) => { root.set-year(code); }
             }
         }
 
@@ -618,14 +630,6 @@ export component SettingsView inherits Rectangle {
                 text: dav2-status; font-size: 13px + Palette.font-offset;
                 color: Palette.text2; wrap: word-wrap;
             }
-        }
-
-        // ── Year ─────────────────────────────
-        Picker {
-            title: "📅  " + I18n.cfg-year.to-uppercase();
-            choices: root.years;
-            current: root.year;
-            chosen(code) => { root.set-year(code); }
         }
 
         // ── Currency ─────────────────────────
@@ -827,27 +831,27 @@ export component SettingsView inherits Rectangle {
             Text { text: I18n.cfg-profiles; font-size: 12px + Palette.font-offset; color: Palette.text2; }
             Dropdown {
                 choices: root.profile-choices;
-                current: root.export-profile == "" ? root.active-slug : root.export-profile;
-                chosen(code) => { root.export-profile = code; }
+                current: root.io-profile == "" ? root.active-slug : root.io-profile;
+                chosen(code) => { root.io-profile = code; }
             }
             Text { text: I18n.cfg-year; font-size: 12px + Palette.font-offset; color: Palette.text2; }
             Dropdown {
-                choices: root.years;
-                current: root.export-year == "" ? root.year : root.export-year;
-                chosen(code) => { root.export-year = code; }
+                choices: root.io-years;
+                current: root.io-year == "" ? root.year : root.io-year;
+                chosen(code) => { root.io-year = code; }
             }
             HorizontalLayout {
                 spacing: 8px; alignment: start;
                 ActionBtn {
                     label: "📤 " + I18n.cfg-export-short;
                     width: 120px;
-                    clicked => { root.do-export(root.export-profile, root.export-year); }
+                    clicked => { root.do-export(root.io-profile, root.io-year); }
                 }
                 ActionBtn {
                     label: "📂 " + I18n.cfg-browse;
                     width: 140px;
                     bg-color: Palette.gold; text-color: #1a1a1a;
-                    clicked => { root.do-import(); }
+                    clicked => { root.do-import(root.io-profile, root.io-year); }
                 }
             }
         }

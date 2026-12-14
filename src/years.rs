@@ -1,20 +1,24 @@
 //! A year holds its own months and expenses. Debts, savings, projection, rebates and
 //! categories are shared by all of them and stay in the profile file.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ops::RangeInclusive;
+
+use serde::{Deserialize, Serialize};
 
 use crate::config::{Config, local_data_file};
 use crate::model::{AppData, MONTHS, shift_due};
 use crate::money::round2;
 
 /// The year of the data written before years existed, kept in the profile file.
-pub const FIRST_YEAR: i16 = 2026;
+pub const BASE_YEAR: i16 = 2026;
 
-const MAX_YEARS: i16 = 50;
+/// The years offered in the lists.
+const YEARS: RangeInclusive<i16> = 2000..=2030;
 
 /// The name under which a year of a profile is stored and synchronised.
 pub fn doc(slug: &str, year: i16) -> String {
-    if year == FIRST_YEAR {
+    if year == BASE_YEAR {
         slug.to_string()
     } else {
         format!("{slug}-{year}")
@@ -25,12 +29,11 @@ pub fn doc(slug: &str, year: i16) -> String {
 pub fn split_doc(doc: &str) -> (&str, i16) {
     doc.rsplit_once('-')
         .and_then(|(slug, year)| Some((slug, year.parse().ok()?)))
-        .unwrap_or((doc, FIRST_YEAR))
+        .unwrap_or((doc, BASE_YEAR))
 }
 
 fn on_disk(cfg: &Config, slug: &str) -> impl Iterator<Item = i16> {
-    (FIRST_YEAR + 1..=FIRST_YEAR + MAX_YEARS)
-        .filter(move |&year| local_data_file(cfg, &doc(slug, year)).exists())
+    YEARS.filter(move |&year| year != BASE_YEAR && local_data_file(cfg, &doc(slug, year)).exists())
 }
 
 /// The documents of a profile present on this device.
@@ -40,14 +43,17 @@ pub fn docs(cfg: &Config, slug: &str) -> Vec<String> {
         .collect()
 }
 
-/// The years offered in the lists: up to next year, or further if there is data.
-pub fn list(cfg: &Config) -> Vec<i16> {
-    let next = jiff::ZonedDateTime::now().year() + 1;
-    let last = on_disk(cfg, &cfg.active)
-        .chain([next, cfg.year, FIRST_YEAR])
-        .max()
-        .unwrap_or(FIRST_YEAR);
-    (FIRST_YEAR..=last).collect()
+pub fn all() -> RangeInclusive<i16> {
+    YEARS
+}
+
+/// Every year of a profile in one file.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ProfileBundle {
+    #[serde(rename = "oxycash_profile")]
+    pub name: String,
+    pub shared: AppData,
+    pub years: BTreeMap<i16, AppData>,
 }
 
 /// What has been paid on each debt.
@@ -93,6 +99,35 @@ impl AppData {
         data
     }
 
+    /// Take from `other` each shared list that is still empty here.
+    pub fn fill_missing_shared(&mut self, other: &Self) {
+        if self.debts.is_empty() {
+            self.debts.clone_from(&other.debts);
+        }
+        let savings = &self.savings;
+        if savings.polls.is_empty() && savings.wishlists.is_empty() && savings.savings.is_empty() {
+            self.savings.clone_from(&other.savings);
+        }
+        let projection = &self.projection;
+        let untouched = projection
+            .brackets
+            .iter()
+            .all(|b| b.values.iter().all(|v| *v == 0.0))
+            && projection
+                .columns
+                .iter()
+                .all(|c| c.value == 0.0 && c.delta_val == 0.0);
+        if untouched {
+            self.projection.clone_from(&other.projection);
+        }
+        if self.rebates.is_empty() {
+            self.rebates.clone_from(&other.rebates);
+        }
+        if self.categories.is_empty() {
+            self.categories.clone_from(&other.categories);
+        }
+    }
+
     /// The start of a later year: recurring lines and fixed costs, unpaid.
     pub fn next_year(&self, years: i16) -> Self {
         let mut next = Self::new_empty();
@@ -129,9 +164,9 @@ mod tests {
 
     #[test]
     fn documents_are_named_after_the_year() {
-        assert_eq!(doc("home", FIRST_YEAR), "home");
+        assert_eq!(doc("home", BASE_YEAR), "home");
         assert_eq!(doc("home", 2027), "home-2027");
-        assert_eq!(split_doc("home"), ("home", FIRST_YEAR));
+        assert_eq!(split_doc("home"), ("home", BASE_YEAR));
         assert_eq!(split_doc("my_home-2027"), ("my_home", 2027));
     }
 

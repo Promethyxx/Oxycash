@@ -755,14 +755,21 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
         })
         .collect();
     window.set_settings_profile_choices(ModelRc::new(VecModel::from(profiles)));
-    let years: Vec<Choice> = years::list(cfg)
-        .into_iter()
+    let years: Vec<Choice> = years::all()
         .map(|year| Choice {
             code: year.to_string().into(),
             name: year.to_string().into(),
         })
         .collect();
+    let every_year = Choice {
+        code: "all".into(),
+        name: i18n::tr(&cfg.lang, "cfg_all_years").into(),
+    };
+    let io_years: Vec<Choice> = std::iter::once(every_year)
+        .chain(years.iter().cloned())
+        .collect();
     window.set_settings_years(ModelRc::new(VecModel::from(years)));
+    window.set_settings_io_years(ModelRc::new(VecModel::from(io_years)));
     window.set_settings_year(cfg.year.to_string().into());
 
     let automatic = (i18n::AUTO, i18n::tr(&cfg.lang, "lang_auto"));

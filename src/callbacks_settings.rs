@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use crate::config::save_config;
 use crate::fonts;
 use crate::i18n::{self, tr};
+#[cfg(not(target_os = "android"))]
+use crate::model::AppData;
 use crate::push::push_i18n;
 use crate::push::{
     push_charts, push_currencies, push_debts, push_expenses, push_month, push_projection,
@@ -16,6 +18,8 @@ use crate::state::{AppState, lock};
 use crate::sync;
 use crate::ui_helpers::{apply_theme, show_toast, status_str};
 use crate::webdav::{dav_test_http, make_client};
+#[cfg(not(target_os = "android"))]
+use crate::years::ProfileBundle;
 use crate::{AppWindow, Palette};
 
 fn lang_of(state: &Arc<Mutex<AppState>>) -> String {
@@ -582,13 +586,19 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             } else {
                 slug.to_string()
             };
-            let year = year.parse().unwrap_or(st.storage.cfg.year);
             let lang = st.storage.cfg.lang.clone();
-            let Some(json) = st.storage.export_json(&slug, year) else {
+            let (json, fname) = if year == "all" {
+                let fname = format!("oxycash_{slug}.json");
+                (st.storage.export_profile(&slug), fname)
+            } else {
+                let year = year.parse().unwrap_or(st.storage.cfg.year);
+                let fname = format!("oxycash_{slug}_{year}.json");
+                (st.storage.export_json(&slug, year), fname)
+            };
+            let Some(json) = json else {
                 show_toast(&w, &tr(&lang, "t_nothing"));
                 return;
             };
-            let fname = format!("oxycash_{slug}_{year}.json");
             drop(st);
             #[cfg(not(target_os = "android"))]
             {
@@ -618,7 +628,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_do_import(move || {
+        window.on_do_import(move |slug, year| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
@@ -629,19 +639,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     .pick_file();
                 if let Some(p) = path {
                     match crate::crypt::read(&p) {
-                        Ok(raw) => {
-                            let mut st = lock(&state_ref);
-                            if st.storage.import_json(&raw) {
-                                push_month(&w, &st);
-                                push_charts(&w, &st);
-                                push_debts(&w, &st);
-                                push_savings(&w, &st);
-                                push_expenses(&w, &st);
-                                show_toast(&w, &tr(&st.storage.cfg.lang, "t_import_ok"));
-                            } else {
-                                show_toast(&w, &tr(&st.storage.cfg.lang, "t_invalid"));
-                            }
-                        }
+                        Ok(raw) => import(&w, &state_ref, &raw, &slug, &year),
                         Err(e) => show_toast(
                             &w,
                             &format!("{}: {}", tr(&lang_of(&state_ref), "t_error"), e),
@@ -650,7 +648,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 }
             }
             #[cfg(target_os = "android")]
-            show_toast(&w, &tr(&lang_of(&state_ref), "t_no_import"));
+            {
+                let _ = (slug, year);
+                show_toast(&w, &tr(&lang_of(&state_ref), "t_no_import"));
+            }
         });
     }
 
@@ -674,6 +675,39 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────
+
+/// A file holding a whole profile creates one, any other goes into the picked year.
+#[cfg(not(target_os = "android"))]
+fn import(w: &AppWindow, state: &Arc<Mutex<AppState>>, raw: &str, slug: &str, year: &str) {
+    let mut st = lock(state);
+    let lang = st.storage.cfg.lang.clone();
+    if let Ok(bundle) = serde_json::from_str::<ProfileBundle>(raw) {
+        let slug = st.storage.import_profile(bundle);
+        st.storage.switch_profile(&slug);
+    } else {
+        let Ok(data) = AppData::from_json(raw) else {
+            show_toast(w, &tr(&lang, "t_invalid"));
+            return;
+        };
+        if year == "all" {
+            show_toast(w, &tr(&lang, "t_pick_year"));
+            return;
+        }
+        let slug = if slug.is_empty() {
+            st.storage.cfg.active.clone()
+        } else {
+            slug.to_string()
+        };
+        let year = year.parse().unwrap_or(st.storage.cfg.year);
+        if !st.storage.import_year(&slug, year, &data) {
+            show_toast(w, &tr(&lang, "t_invalid"));
+            return;
+        }
+    }
+    drop(st);
+    sync::refresh(w, state, None);
+    show_toast(w, &tr(&lang, "t_import_ok"));
+}
 
 pub fn extract_host(url: &str) -> String {
     let s = url

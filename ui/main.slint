@@ -199,6 +199,7 @@ export component AppWindow inherits Window {
     in property <[Choice]>    settings-languages: [];
     in property <[Choice]> settings-currencies;
     in property <[Choice]> settings-years;
+    in property <[Choice]> settings-io-years;
     in property <string> settings-year;
     in property <[Choice]> settings-profile-choices;
     in property <string> settings-active-slug;
@@ -278,7 +279,7 @@ export component AppWindow inherits Window {
     callback save-currency();
     callback do-export(string, string);
     callback set-year(string);
-    callback do-import();
+    callback do-import(string, string);
     callback do-reset();
     callback switch-profile(int);
     callback delete-profile(int);
@@ -572,10 +573,11 @@ export component AppWindow inherits Window {
                 do-export(slug, year) => { root.do-export(slug, year); }
                 set-year(year)        => { root.set-year(year); }
                 years:                  settings-years;
+                io-years:               settings-io-years;
                 year:                   settings-year;
                 profile-choices:        settings-profile-choices;
                 active-slug:            settings-active-slug;
-                do-import          => { root.do-import(); }
+                do-import(slug, year) => { root.do-import(slug, year); }
                 do-reset           => { root.do-reset(); }
                 switch-profile(i)  => { root.switch-profile(i); }
                 delete-profile(i)  => { root.delete-profile(i); }
