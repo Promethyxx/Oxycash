@@ -127,14 +127,14 @@ component Stepper inherits HorizontalLayout {
     ActionBtn { label: "+"; width: 44px; clicked => { root.step(1); } }
 }
 
-component Picker inherits Card {
+component Dropdown inherits VerticalLayout {
     in property <[Choice]> choices;
     in property <string> current;
     in property <bool> locked;
     callback chosen(string);
 
     property <bool> open;
-    heading: true;
+    spacing: 6px;
 
     Rectangle {
         height: 40px;
@@ -196,6 +196,23 @@ component Picker inherits Card {
             }
         }
     }
+}
+
+component Picker inherits Card {
+    in property <[Choice]> choices;
+    in property <string> current;
+    in property <bool> locked;
+    callback chosen(string);
+
+    heading: true;
+
+    Dropdown {
+        choices: root.choices;
+        current: root.current;
+        locked: root.locked;
+        chosen(code) => { root.chosen(code); }
+    }
+    @children
 }
 
 component InputField inherits Rectangle {
@@ -278,6 +295,14 @@ export component SettingsView inherits Rectangle {
     in property <[Choice]> languages: [];
     in property <string>     lang: "en";
 
+    // Year, and what the export takes
+    in property <[Choice]> years: [];
+    in property <string> year;
+    in property <[Choice]> profile-choices: [];
+    in property <string> active-slug;
+    property <string> export-profile;
+    property <string> export-year;
+
     // Currency
     in property <[Choice]> currencies: [];
     in-out property <string> currency-edit: "CHF";
@@ -318,7 +343,8 @@ export component SettingsView inherits Rectangle {
     callback test-dav2();
     callback clear-dav2();
     callback save-currency();
-    callback do-export();
+    callback do-export(string, string);
+    callback set-year(string);
     callback do-import();
     callback do-reset();
     callback switch-profile(int);
@@ -594,6 +620,14 @@ export component SettingsView inherits Rectangle {
             }
         }
 
+        // ── Year ─────────────────────────────
+        Picker {
+            title: "📅  " + I18n.cfg-year.to-uppercase();
+            choices: root.years;
+            current: root.year;
+            chosen(code) => { root.set-year(code); }
+        }
+
         // ── Currency ─────────────────────────
         Picker {
             title: "💱  " + I18n.cfg-currency.to-uppercase();
@@ -790,12 +824,24 @@ export component SettingsView inherits Rectangle {
         Card {
             title: "💾  " + I18n.cfg-manual-io.to-uppercase();
             caps: true;
+            Text { text: I18n.cfg-profiles; font-size: 12px + Palette.font-offset; color: Palette.text2; }
+            Dropdown {
+                choices: root.profile-choices;
+                current: root.export-profile == "" ? root.active-slug : root.export-profile;
+                chosen(code) => { root.export-profile = code; }
+            }
+            Text { text: I18n.cfg-year; font-size: 12px + Palette.font-offset; color: Palette.text2; }
+            Dropdown {
+                choices: root.years;
+                current: root.export-year == "" ? root.year : root.export-year;
+                chosen(code) => { root.export-year = code; }
+            }
             HorizontalLayout {
                 spacing: 8px; alignment: start;
                 ActionBtn {
                     label: "📤 " + I18n.cfg-export-short;
                     width: 120px;
-                    clicked => { root.do-export(); }
+                    clicked => { root.do-export(root.export-profile, root.export-year); }
                 }
                 ActionBtn {
                     label: "📂 " + I18n.cfg-browse;

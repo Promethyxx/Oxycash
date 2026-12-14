@@ -551,19 +551,44 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        window.on_set_year(move |year| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let Ok(year) = year.parse() else {
+                return;
+            };
+            lock(&state_ref).storage.switch_year(year);
+            sync::refresh(&w, &state_ref, None);
+        });
+    }
+
     // ── Export / Import / Reset ───────────────────────────────────────────────
 
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_do_export(move || {
+        window.on_do_export(move |slug, year| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let st = lock(&state_ref);
-            let json = st.storage.export_json();
-            let fname = format!("oxycash_{}.json", st.storage.cfg.active);
+            // Empty until something else than what is shown is picked
+            let slug = if slug.is_empty() {
+                st.storage.cfg.active.clone()
+            } else {
+                slug.to_string()
+            };
+            let year = year.parse().unwrap_or(st.storage.cfg.year);
             let lang = st.storage.cfg.lang.clone();
+            let Some(json) = st.storage.export_json(&slug, year) else {
+                show_toast(&w, &tr(&lang, "t_nothing"));
+                return;
+            };
+            let fname = format!("oxycash_{slug}_{year}.json");
             drop(st);
             #[cfg(not(target_os = "android"))]
             {

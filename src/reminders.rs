@@ -101,16 +101,18 @@ pub struct Message {
 
 impl Snapshot {
     /// With a master password, only the due dates leave the encrypted files.
-    pub fn new(data: &AppData, cfg: &Config) -> Self {
+    pub fn new(years: &[&AppData], cfg: &Config) -> Self {
         let hidden = !cfg.master_hash.is_empty() || !cfg.master_key.is_empty();
-        let mut entries: Vec<Entry> = due_soon(data, jiff::civil::Date::MAX, 0)
-            .into_iter()
+        let mut entries: Vec<Entry> = years
+            .iter()
+            .flat_map(|data| due_soon(data, jiff::civil::Date::MAX, 0))
             .map(|r| Entry {
                 name: if hidden { String::new() } else { r.name },
                 due: r.due,
                 amount: if hidden { 0.0 } else { r.amount },
             })
             .collect();
+        entries.sort_by(|a, b| a.due.cmp(&b.due));
         if hidden {
             entries.dedup_by(|a, b| a.due == b.due);
         }
@@ -261,7 +263,7 @@ mod tests {
             line("rent", "2026-01-17", 0.0),
             line("tax", "2026-01-17", 0.0),
         ];
-        Snapshot::new(&data, cfg)
+        Snapshot::new(&[&data], cfg)
     }
 
     #[test]

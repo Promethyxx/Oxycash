@@ -37,7 +37,7 @@ enum Job {
     Load {
         cfg: Config,
         slug: String,
-        local_json: String,
+        documents: Vec<(String, String)>,
         done: Box<dyn FnOnce(Option<ProfileSync>, Remote) + Send>,
     },
     Flush(Sender<()>),
@@ -109,7 +109,7 @@ fn worker(rx: Receiver<Job>) {
             Job::Load {
                 cfg,
                 slug,
-                local_json,
+                documents,
                 done,
             } => {
                 let Some(c) = &client else {
@@ -125,7 +125,10 @@ fn worker(rx: Receiver<Job>) {
                     if cfg.targets(&slug).is_empty() {
                         Remote::Skipped
                     } else {
-                        sync_data(c, &cfg, &slug, &local_json, true, now_ts())
+                        documents
+                            .iter()
+                            .map(|(doc, json)| sync_data(c, &cfg, doc, json, true, now_ts()))
+                            .collect::<Result<_, _>>()
                             .map_or_else(Remote::Failed, Remote::Synced)
                     }
                 } else {
@@ -172,8 +175,9 @@ pub fn poll(state: &Arc<Mutex<AppState>>) -> slint::Timer {
         let st = lock(&state);
         let slug = st.storage.cfg.active.clone();
         if !crypt::locked() && !st.storage.syncing && !st.storage.cfg.targets(&slug).is_empty() {
-            let json = st.storage.data.to_json();
-            queue_save(st.storage.cfg.clone(), slug, json, now_ts());
+            for (doc, json) in st.storage.documents() {
+                queue_save(st.storage.cfg.clone(), doc, json, now_ts());
+            }
         }
     });
     timer
@@ -251,7 +255,7 @@ pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) 
     let job = Job::Load {
         cfg: st.storage.cfg.clone(),
         slug: st.storage.cfg.active.clone(),
-        local_json: st.storage.local_json(),
+        documents: st.storage.local_documents(),
         done: Box::new(move |profiles, remote| {
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(w) = weak.upgrade() else { return };

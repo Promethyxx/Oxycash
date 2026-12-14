@@ -132,7 +132,7 @@ pub struct DebtStats {
 pub fn debt_stats(data: &AppData, id: &str) -> DebtStats {
     let mut s = DebtStats {
         planned: 0.0,
-        paid: 0.0,
+        paid: data.paid_elsewhere.get(id).copied().unwrap_or(0.0),
     };
     if id.is_empty() {
         return s;
@@ -257,7 +257,8 @@ pub fn recurrence_amounts(
     };
     let before = money::sum(out[..start].iter().copied());
     let mut remaining = if target > 0.0 {
-        round2(target - before)
+        let elsewhere = data.paid_elsewhere.get(&d.id).copied().unwrap_or(0.0);
+        round2(target - before - elsewhere)
     } else {
         f64::MAX
     };

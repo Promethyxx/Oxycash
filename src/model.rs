@@ -531,6 +531,9 @@ pub struct AppData {
     pub categories: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rebates: Vec<Rebate>,
+    /// Paid on each debt during the other years
+    #[serde(skip)]
+    pub paid_elsewhere: HashMap<String, f64>,
 }
 
 fn new_id() -> String {

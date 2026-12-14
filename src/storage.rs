@@ -14,6 +14,7 @@ use crate::secrets;
 use crate::shared::{self, SyncError, Synced};
 use crate::sync;
 use crate::webdav::{log_dav, make_client, now_ts};
+use crate::years::{self, FIRST_YEAR};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SyncStatus {
@@ -32,7 +33,7 @@ pub struct Storage {
 }
 
 pub enum Remote {
-    Synced(Synced),
+    Synced(Vec<Synced>),
     Failed(SyncError),
     Skipped,
 }
@@ -140,13 +141,15 @@ impl Storage {
         self.cfg
             .removed
             .push(ProfileEntry::tombstone(slug, now_ts(), None));
-        shared::forget_base(&self.cfg, slug);
-        let lf = local_data_file(&self.cfg, slug);
-        if let Err(e) = std::fs::remove_file(&lf) {
-            log_dav(
-                &self.cfg,
-                &format!("delete_profile: remove {:?} failed: {}", lf, e),
-            );
+        for doc in years::docs(&self.cfg, slug) {
+            shared::forget_base(&self.cfg, &doc);
+            let lf = local_data_file(&self.cfg, &doc);
+            if let Err(e) = std::fs::remove_file(&lf) {
+                log_dav(
+                    &self.cfg,
+                    &format!("delete_profile: remove {:?} failed: {}", lf, e),
+                );
+            }
         }
         if self.cfg.active == slug
             && let Some(first) = self.cfg.profiles.first()
@@ -189,34 +192,39 @@ impl Storage {
             return new_slug;
         }
 
-        shared::forget_base(&self.cfg, old_slug);
-
         // Local file rename
-        let old_lf = local_data_file(&self.cfg, old_slug);
-        let new_lf = local_data_file(&self.cfg, &new_slug);
-        if old_lf.exists()
-            && let Err(e) = std::fs::rename(&old_lf, &new_lf)
-        {
-            log_dav(
-                &self.cfg,
-                &format!(
-                    "rename_profile: rename {:?}→{:?} failed: {}",
-                    old_lf, new_lf, e
-                ),
-            );
-            if let Ok(data) = std::fs::read_to_string(&old_lf)
-                && std::fs::write(&new_lf, &data).is_ok()
+        for old_doc in years::docs(&self.cfg, old_slug) {
+            shared::forget_base(&self.cfg, &old_doc);
+            let (_, year) = years::split_doc(&old_doc);
+            let old_lf = local_data_file(&self.cfg, &old_doc);
+            let new_lf = local_data_file(&self.cfg, &years::doc(&new_slug, year));
+            if old_lf.exists()
+                && let Err(e) = std::fs::rename(&old_lf, &new_lf)
             {
-                let _ = std::fs::remove_file(&old_lf);
+                log_dav(
+                    &self.cfg,
+                    &format!(
+                        "rename_profile: rename {:?}→{:?} failed: {}",
+                        old_lf, new_lf, e
+                    ),
+                );
+                if let Ok(data) = std::fs::read_to_string(&old_lf)
+                    && std::fs::write(&new_lf, &data).is_ok()
+                {
+                    let _ = std::fs::remove_file(&old_lf);
+                }
             }
         }
 
-        // Remote rename (data file + marker file)
+        // Remote rename (data file + marker file), including years this device never opened
         sync::flush();
         match make_client() {
             Ok(client) => {
-                for target in self.cfg.targets(old_slug) {
-                    target.rename(&client, &new_slug, &self.cfg);
+                for year in years::list(&self.cfg) {
+                    let new_doc = years::doc(&new_slug, year);
+                    for target in self.cfg.targets(&years::doc(old_slug, year)) {
+                        target.rename(&client, &new_doc, &self.cfg);
+                    }
                 }
             }
             Err(e) => log_dav(&self.cfg, &format!("rename_profile: {e}")),
@@ -269,18 +277,20 @@ impl Storage {
             .iter()
             .filter(|p| self.cfg.profiles.iter().all(|n| n.slug != p.slug))
         {
-            let file = local_data_file(&self.cfg, &gone.slug);
-            if !file.exists() {
-                continue;
-            }
-            let dir = backup_dir(&self.cfg);
-            let _ = std::fs::create_dir_all(&dir);
-            let target = dir.join(format!("oxycash_{}_removed_{}.json", gone.slug, now_ts()));
-            if let Err(e) = std::fs::rename(&file, &target) {
-                log_dav(
-                    &self.cfg,
-                    &format!("profiles: move {:?} failed: {}", file, e),
-                );
+            for doc in years::docs(&self.cfg, &gone.slug) {
+                let file = local_data_file(&self.cfg, &doc);
+                if !file.exists() {
+                    continue;
+                }
+                let dir = backup_dir(&self.cfg);
+                let _ = std::fs::create_dir_all(&dir);
+                let target = dir.join(format!("oxycash_{}_removed_{}.json", doc, now_ts()));
+                if let Err(e) = std::fs::rename(&file, &target) {
+                    log_dav(
+                        &self.cfg,
+                        &format!("profiles: move {:?} failed: {}", file, e),
+                    );
+                }
             }
         }
         save_config(&self.cfg);
@@ -344,71 +354,172 @@ impl Storage {
         }
         self.syncing = !self.cfg.targets(&slug).is_empty();
 
-        let lf = local_data_file(&self.cfg, &slug);
-        if lf.exists() {
-            match crypt::read(&lf) {
-                Ok(text) => match AppData::from_json(&text) {
-                    Ok(mut app) => {
-                        apply_recurring(&mut app);
-                        self.data = app;
-                        return;
-                    }
-                    Err(e) => {
-                        log_dav(&self.cfg, &format!("load: parse local failed: {}", e));
-                        keep_unreadable(&self.cfg, &lf);
-                    }
-                },
-                Err(e) => {
-                    log_dav(&self.cfg, &format!("load: read local failed: {}", e));
-                    keep_unreadable(&self.cfg, &lf);
-                }
+        self.data = match self.read_doc(&slug) {
+            Some(data) => data,
+            None => self.create_profile_file(&slug),
+        };
+        let year = self.cfg.year;
+        if year != FIRST_YEAR {
+            let content = self
+                .read_doc(&years::doc(&slug, year))
+                .unwrap_or_else(|| self.start_year(&slug, year));
+            self.data.set_year_part(content);
+        }
+        apply_recurring(&mut self.data);
+        self.refresh_paid_elsewhere();
+    }
+
+    /// The local copy of a document. An unreadable one is kept aside.
+    fn read_doc(&self, doc: &str) -> Option<AppData> {
+        let file = local_data_file(&self.cfg, doc);
+        if !file.exists() {
+            return None;
+        }
+        let parsed = crypt::read(&file)
+            .map_err(|e| e.to_string())
+            .and_then(|text| AppData::from_json(&text).map_err(|e| e.to_string()));
+        match parsed {
+            Ok(data) => Some(data),
+            Err(e) => {
+                log_dav(&self.cfg, &format!("load: local '{doc}' unreadable: {e}"));
+                keep_unreadable(&self.cfg, &file);
+                None
             }
         }
+    }
 
+    fn write_doc(&self, doc: &str, json: &str) {
+        if let Err(e) = crypt::write(&local_data_file(&self.cfg, doc), json) {
+            log_dav(&self.cfg, &format!("save: write '{doc}' failed: {e}"));
+        }
+    }
+
+    fn create_profile_file(&self, slug: &str) -> AppData {
         log_dav(
             &self.cfg,
             &format!("load: no data for '{}', starting empty", slug),
         );
-        self.data = AppData::new_empty();
-        apply_recurring(&mut self.data);
+        let mut data = AppData::new_empty();
+        apply_recurring(&mut data);
         let dir = base_dir(&self.cfg);
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log_dav(&self.cfg, &format!("load: create_dir failed: {}", e));
         }
-        if let Err(e) = crypt::write(&local_data_file(&self.cfg, &slug), &self.data.to_json()) {
-            log_dav(&self.cfg, &format!("load: write initial failed: {}", e));
-        }
+        self.write_doc(slug, &data.to_json());
+        data
     }
 
-    pub fn local_json(&self) -> String {
-        crypt::read(&local_data_file(&self.cfg, &self.cfg.active))
-            .unwrap_or_else(|_| self.data.to_json())
+    /// The first opening of a year, started from the latest year before it.
+    fn start_year(&self, slug: &str, year: i16) -> AppData {
+        let previous = (FIRST_YEAR..year)
+            .rev()
+            .find_map(|y| Some((y, self.read_doc(&years::doc(slug, y))?)));
+        let Some((from, mut data)) = previous else {
+            return AppData::new_empty();
+        };
+        apply_recurring(&mut data);
+        let next = data.next_year(year - from);
+        // An empty year is not written, so that it can still be started later
+        if !is_empty_data(&next.to_json()) {
+            self.write_doc(&years::doc(slug, year), &next.to_json());
+        }
+        next
+    }
+
+    /// The years of the active profile other than the shown one.
+    pub fn other_years(&self) -> Vec<AppData> {
+        let slug = &self.cfg.active;
+        let shown = years::doc(slug, self.cfg.year);
+        years::docs(&self.cfg, slug)
+            .iter()
+            .filter(|doc| **doc != shown)
+            .filter_map(|doc| self.read_doc(doc))
+            .collect()
+    }
+
+    fn refresh_paid_elsewhere(&mut self) {
+        let mut total = std::collections::HashMap::new();
+        for year in self.other_years() {
+            for (id, paid) in years::debt_payments(&year) {
+                *total.entry(id).or_insert(0.0) += paid;
+            }
+        }
+        self.data.paid_elsewhere = total;
+    }
+
+    pub fn switch_year(&mut self, year: i16) {
+        self.cfg.year = year;
+        save_config(&self.cfg);
+        self.load();
+    }
+
+    /// The documents holding what is shown: the profile file, and the year file if any.
+    pub fn documents(&self) -> Vec<(String, String)> {
+        let slug = self.cfg.active.clone();
+        if self.cfg.year == FIRST_YEAR {
+            return vec![(slug, self.data.to_json())];
+        }
+        let mut documents = Vec::new();
+        // An unreadable profile file is left alone rather than replaced
+        if let Some(first) = self.read_doc(&slug) {
+            let mut base = self.data.with_year(&first);
+            base.apply_rebates();
+            documents.push((slug.clone(), base.to_json()));
+        }
+        documents.push((
+            years::doc(&slug, self.cfg.year),
+            self.data.year_part().to_json(),
+        ));
+        documents
+    }
+
+    /// The same documents as they are on disk.
+    pub fn local_documents(&self) -> Vec<(String, String)> {
+        self.documents()
+            .into_iter()
+            .map(|(doc, json)| {
+                let file = local_data_file(&self.cfg, &doc);
+                let json = crypt::read(&file).unwrap_or(json);
+                (doc, json)
+            })
+            .collect()
     }
 
     pub fn apply_remote(&mut self, remote: Remote) -> bool {
         self.syncing = false;
         self.dav_ok = !matches!(remote, Remote::Failed(_));
-        if let Remote::Synced(synced) = remote {
-            self.apply_synced(&synced);
+        if let Remote::Synced(documents) = remote {
+            for synced in &documents {
+                self.apply_synced(synced);
+            }
         }
         self.dav_ok
     }
 
     /// Bring into the local copy what the others changed. True when the shown data changed.
     pub fn apply_synced(&mut self, synced: &Synced) -> bool {
-        let slug = synced.slug.as_str();
+        let doc = synced.slug.as_str();
+        let (slug, year) = years::split_doc(doc);
         // The profile or the server may have changed while the exchange was running
         if self.cfg.profiles.iter().all(|p| p.slug != slug)
-            || shared::target_key(&self.cfg, slug) != Some(synced.target)
+            || shared::target_key(&self.cfg, doc) != Some(synced.target)
         {
             return false;
         }
         let active = self.cfg.active == slug;
-        let file = local_data_file(&self.cfg, slug);
-        let current = if active {
-            self.data.to_json()
-        } else {
-            crypt::read(&file).unwrap_or_else(|_| synced.sent.clone())
+        let is_profile_file = year == FIRST_YEAR;
+        let shown_year = active && self.cfg.year == year;
+        let file = local_data_file(&self.cfg, doc);
+        let stored = || crypt::read(&file).unwrap_or_else(|_| synced.sent.clone());
+        let current = match (shown_year, is_profile_file) {
+            (true, true) => self.data.to_json(),
+            (true, false) => self.data.year_part().to_json(),
+            // The shared entries are in memory, the months of the profile file are not
+            (false, true) if active => match AppData::from_json(&stored()) {
+                Ok(first) => self.data.with_year(&first).to_json(),
+                Err(_) => stored(),
+            },
+            _ => stored(),
         };
 
         let mut changed = false;
@@ -419,7 +530,19 @@ impl Storage {
                 log_dav(&self.cfg, "sync: could not merge the server copy");
                 return false;
             };
-            apply_recurring(&mut app);
+            if is_profile_file {
+                apply_recurring(&mut app);
+            } else {
+                // The discounts are kept with the shared entries
+                let first = if active {
+                    self.data.clone()
+                } else {
+                    self.read_doc(slug).unwrap_or_default()
+                };
+                let mut whole = first.with_year(&app);
+                apply_recurring(&mut whole);
+                app = whole.year_part();
+            }
             let json = app.to_json();
             if !shared::same(&json, &current) {
                 if let Err(e) = crypt::write(&file, &json) {
@@ -427,12 +550,18 @@ impl Storage {
                     return false;
                 }
                 if active {
-                    self.data = app;
+                    match (shown_year, is_profile_file) {
+                        (true, true) => self.data = app,
+                        (true, false) => self.data.set_year_part(app),
+                        (false, true) => self.data = app.with_year(&self.data),
+                        (false, false) => {}
+                    }
+                    self.refresh_paid_elsewhere();
                     changed = true;
                 }
             }
         }
-        shared::write_base(&self.cfg, slug, synced.target, &synced.merged);
+        shared::write_base(&self.cfg, doc, synced.target, &synced.merged);
         changed
     }
 
@@ -445,24 +574,25 @@ impl Storage {
         let slug = self.cfg.active.clone();
         self.data.assign_ids();
         self.data.apply_rebates();
-        let json = self.data.to_json();
 
         let dir = base_dir(&self.cfg);
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log_dav(&self.cfg, &format!("save: create_dir failed: {}", e));
         }
-        if let Err(e) = crypt::write(&local_data_file(&self.cfg, &slug), &json) {
-            log_dav(&self.cfg, &format!("save: write local failed: {}", e));
+        let synchronised = !self.cfg.targets(&slug).is_empty();
+        for (doc, json) in self.documents() {
+            self.write_doc(&doc, &json);
+            if synchronised {
+                sync::queue_save(self.cfg.clone(), doc, json, now_ts());
+            }
         }
 
-        if !self.cfg.targets(&slug).is_empty() {
-            sync::queue_save(self.cfg.clone(), slug, json, now_ts());
-            self.dav_ok = true;
-            return SyncStatus::Dav;
+        self.dav_ok = synchronised;
+        if synchronised {
+            SyncStatus::Dav
+        } else {
+            SyncStatus::Local
         }
-
-        self.dav_ok = false;
-        SyncStatus::Local
     }
 
     // ── Exit backup ───────────────────────────────────────────────────────────
@@ -473,39 +603,36 @@ impl Storage {
         if crypt::locked() {
             return;
         }
-        let active_slug = self.cfg.active.clone();
-        let active_json = self.data.to_json();
+        let shown = self.documents();
         let client = make_client().ok();
 
         for prof in &self.cfg.profiles {
-            let slug = &prof.slug;
+            for doc in years::docs(&self.cfg, &prof.slug) {
+                // The shown documents come from memory, the others from their local file
+                let json = match shown.iter().find(|(name, _)| *name == doc) {
+                    Some((_, json)) => json.clone(),
+                    None => match crypt::read(&local_data_file(&self.cfg, &doc)) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            log_dav(
+                                &self.cfg,
+                                &format!("backup_on_exit: read '{}' failed: {}", doc, e),
+                            );
+                            continue;
+                        }
+                    },
+                };
 
-            // Get the JSON for this profile
-            let json: String = if *slug == active_slug {
-                active_json.clone()
-            } else {
-                let lf = local_data_file(&self.cfg, slug);
-                match crypt::read(&lf) {
-                    Ok(s) => s,
-                    Err(e) => {
-                        log_dav(
-                            &self.cfg,
-                            &format!("backup_on_exit: read '{}' failed: {}", slug, e),
-                        );
-                        continue;
+                // Local backup
+                backup_local(&self.cfg, &doc, &json);
+
+                // Remote backup
+                if self.cfg.backup_webdav
+                    && let Some(c) = &client
+                {
+                    for target in self.cfg.targets(&doc) {
+                        target.backup(c, &json, &self.cfg);
                     }
-                }
-            };
-
-            // Local backup
-            backup_local(&self.cfg, slug, &json);
-
-            // Remote backup
-            if self.cfg.backup_webdav
-                && let Some(c) = &client
-            {
-                for target in self.cfg.targets(slug) {
-                    target.backup(c, &json, &self.cfg);
                 }
             }
         }
@@ -534,14 +661,31 @@ impl Storage {
 
     // ── Import / Export / Reset ───────────────────────────────────────────────
 
-    pub fn export_json(&self) -> String {
-        self.data.to_json()
+    /// A year of a profile with its shared entries, `None` when it has no data here.
+    pub fn export_json(&self, slug: &str, year: i16) -> Option<String> {
+        let active = self.cfg.active == slug;
+        if active && self.cfg.year == year {
+            return Some(self.data.to_json());
+        }
+        let first = self.read_doc(slug)?;
+        let mut data = if active {
+            self.data.with_year(&first)
+        } else {
+            first
+        };
+        if year != FIRST_YEAR {
+            let content = self.read_doc(&years::doc(slug, year))?;
+            data.set_year_part(content);
+        }
+        apply_recurring(&mut data);
+        Some(data.to_json())
     }
 
     pub fn import_json(&mut self, raw: &str) -> bool {
         match AppData::from_json(raw) {
             Ok(app) if !app.months.is_empty() => {
                 self.data = app;
+                self.refresh_paid_elsewhere();
                 self.save();
                 true
             }
@@ -562,6 +706,7 @@ impl Storage {
             &format!("reset: clearing data for '{}'", self.cfg.active),
         );
         self.data = AppData::new_empty();
+        self.refresh_paid_elsewhere();
         self.save();
     }
 
@@ -585,7 +730,11 @@ impl Storage {
         let from = base_dir(&self.cfg);
         let mut next = self.cfg.clone();
         next.data_dir = path.trim().to_string();
-        let slugs: Vec<String> = next.profiles.iter().map(|p| p.slug.clone()).collect();
+        let slugs: Vec<String> = next
+            .profiles
+            .iter()
+            .flat_map(|p| years::docs(&self.cfg, &p.slug))
+            .collect();
         if let Err(e) = copy_data_files(&slugs, &from, &base_dir(&next)) {
             log_dav(&self.cfg, &format!("data folder: {e}"));
             return;
@@ -614,5 +763,88 @@ impl Storage {
 
     pub fn backup_dir_display(&self) -> String {
         backup_dir(&self.cfg).to_string_lossy().to_string()
+    }
+}
+
+#[cfg(test)]
+mod year_tests {
+    use super::*;
+    use crate::model::{Debt, Line, Payment};
+
+    #[test]
+    fn each_year_keeps_its_months_and_shares_the_rest() {
+        let dir = std::env::temp_dir().join(format!("oxycash-years-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+        };
+        let fixed = |data: &AppData| -> Vec<(String, f64)> {
+            data.months
+                .get("JAN")
+                .map(|m| m.fixed.iter().map(|l| (l.name.clone(), l.paid())).collect())
+                .unwrap_or_default()
+        };
+
+        storage.load();
+        let month = storage.data.months.entry("JAN".into()).or_default();
+        month.fixed.push(Line {
+            bank: 100.0,
+            debt_id: None,
+            payments: vec![Payment {
+                date: "2026-01-02".into(),
+                amount: 100.0,
+                quick: false,
+            }],
+            ..Line::new("rent")
+        });
+        month.variables.push(Line {
+            bank: 40.0,
+            debt_id: Some("d1".into()),
+            payments: vec![Payment {
+                date: "2026-01-03".into(),
+                amount: 40.0,
+                quick: false,
+            }],
+            ..Line::new("loan")
+        });
+        storage.data.debts.push(Debt {
+            id: "d1".into(),
+            ..Debt::default()
+        });
+        storage.save();
+
+        storage.cfg.year = 2027;
+        storage.load();
+        assert_eq!(fixed(&storage.data), [("rent".to_string(), 0.0)]);
+        assert_eq!(storage.data.debts.len(), 1);
+        assert_eq!(storage.data.paid_elsewhere.get("d1"), Some(&40.0));
+
+        storage.data.categories.push("home".into());
+        let month = storage.data.months.entry("JAN".into()).or_default();
+        month.fixed.push(Line::new("new in 2027"));
+        storage.save();
+
+        storage.cfg.year = FIRST_YEAR;
+        storage.load();
+        assert_eq!(fixed(&storage.data), [("rent".to_string(), 100.0)]);
+        assert_eq!(storage.data.categories, ["home"]);
+
+        let exported = storage
+            .export_json("default", 2027)
+            .and_then(|json| AppData::from_json(&json).ok())
+            .unwrap_or_default();
+        assert_eq!(fixed(&exported).len(), 2);
+        assert_eq!(exported.categories, ["home"]);
+        assert!(storage.export_json("default", 2030).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

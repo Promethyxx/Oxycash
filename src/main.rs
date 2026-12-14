@@ -41,6 +41,7 @@ mod webdav;
 mod widget;
 #[cfg(not(target_os = "android"))]
 mod window_state;
+mod years;
 
 use std::sync::{Arc, Mutex};
 

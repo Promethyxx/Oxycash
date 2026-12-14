@@ -42,6 +42,9 @@ pub struct Config {
     pub lang: String,
     #[serde(default)]
     pub font_scale: i32,
+    // Year shown, each one having its own months
+    #[serde(default = "default_year")]
+    pub year: i16,
     #[serde(default = "default_currency")]
     pub currency: String,
     #[serde(default)]
@@ -130,6 +133,9 @@ fn default_slug() -> String {
 fn default_lang() -> String {
     crate::i18n::AUTO.into()
 }
+fn default_year() -> i16 {
+    crate::years::FIRST_YEAR
+}
 fn default_currency() -> String {
     "CHF".into()
 }
@@ -151,6 +157,7 @@ impl Default for Config {
             active: "default".into(),
             lang: default_lang(),
             font_scale: 0,
+            year: default_year(),
             currency: "CHF".into(),
             data_dir: String::new(),
             backup_local: true,

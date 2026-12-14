@@ -14,6 +14,7 @@ use crate::state::AppState;
 use crate::ui_helpers::{
     color_for, hex_color, make_bool_model, make_line_items, make_payment_items,
 };
+use crate::years;
 use crate::{
     AppLock, AppWindow, CategoryBar, Choice, DebtItem, Details, ExpenseLine, ExpenseSection,
     Graphs, I18n, MonthBar, ProfileItem, ProjBracket, ProjBracketCell, ProjColumn, RebateRow,
@@ -744,6 +745,25 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
         })
         .collect();
     window.set_settings_profiles(ModelRc::new(VecModel::from(items)));
+    window.set_settings_active_slug(active_slug.as_str().into());
+    let profiles: Vec<Choice> = cfg
+        .profiles
+        .iter()
+        .map(|p| Choice {
+            code: p.slug.as_str().into(),
+            name: p.name.as_str().into(),
+        })
+        .collect();
+    window.set_settings_profile_choices(ModelRc::new(VecModel::from(profiles)));
+    let years: Vec<Choice> = years::list(cfg)
+        .into_iter()
+        .map(|year| Choice {
+            code: year.to_string().into(),
+            name: year.to_string().into(),
+        })
+        .collect();
+    window.set_settings_years(ModelRc::new(VecModel::from(years)));
+    window.set_settings_year(cfg.year.to_string().into());
 
     let automatic = (i18n::AUTO, i18n::tr(&cfg.lang, "lang_auto"));
     let languages: Vec<Choice> = std::iter::once(automatic)
@@ -973,6 +993,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_notifications, "cfg_notifications");
     set!(set_cfg_days_before, "cfg_days_before");
     set!(set_cfg_time, "cfg_time");
+    set!(set_cfg_year, "cfg_year");
     set!(set_rem_none, "rem_none");
     set!(set_cfg_manual_io, "cfg_manual_io");
     set!(set_cfg_export_short, "cfg_export_short");

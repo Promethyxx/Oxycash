@@ -25,13 +25,19 @@ fn current() -> MutexGuard<'static, Option<(PathBuf, Snapshot)>> {
     CURRENT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+fn snapshot(storage: &Storage) -> Snapshot {
+    let others = storage.other_years();
+    let years: Vec<_> = std::iter::once(&storage.data).chain(&others).collect();
+    Snapshot::new(&years, &storage.cfg)
+}
+
 /// Reschedule if the data or the settings changed. Locked data is left alone.
 pub fn refresh(storage: &Storage) {
     if crypt::locked() {
         return;
     }
     let dir = base_dir(&storage.cfg);
-    let next = (dir, Snapshot::new(&storage.data, &storage.cfg));
+    let next = (dir, snapshot(storage));
     let mut current = current();
     if current.as_ref() != Some(&next) {
         platform::schedule(&next.0, &next.1);
@@ -46,7 +52,7 @@ pub fn settings_changed(storage: &Storage) {
 }
 
 pub fn test(storage: &Storage) {
-    let snapshot = Snapshot::new(&storage.data, &storage.cfg);
+    let snapshot = snapshot(storage);
     let today = jiff::ZonedDateTime::now().date();
     platform::show(&snapshot.test_message(today), None);
 }
