@@ -1,0 +1,531 @@
+// oxycash-rs - config.rs
+// Profile & Config structs, file-system paths, config I/O, local backup, slugify.
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+use crate::crypt;
+use crate::profiles::ProfileEntry;
+use crate::remote::Target;
+use crate::secrets;
+
+// ── Profile ───────────────────────────────────────────────────────────────────
+// A profile is just a named data slot. DAV credentials are global (in Config).
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Profile {
+    pub name: String,
+    pub slug: String,
+    #[serde(default)]
+    pub updated: u64,
+}
+
+impl Profile {
+    pub fn default_profile() -> Self {
+        Self {
+            name: "Default".into(),
+            slug: "default".into(),
+            updated: 0,
+        }
+    }
+}
+
+// ── Config ────────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Config {
+    pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub removed: Vec<ProfileEntry>,
+    #[serde(default = "default_slug")]
+    pub active: String,
+    #[serde(default = "default_lang")]
+    pub lang: String,
+    #[serde(default)]
+    pub font_scale: i32,
+    #[serde(default = "default_currency")]
+    pub currency: String,
+    #[serde(default)]
+    pub data_dir: String,
+    #[serde(default = "default_true")]
+    pub backup_local: bool,
+    #[serde(default = "default_true")]
+    pub backup_webdav: bool,
+    // WebDAV1 — global, shared by all profiles
+    #[serde(default)]
+    pub dav_url: String,
+    #[serde(default)]
+    pub dav_user: String,
+    #[serde(default)]
+    pub dav_pass: String,
+    // WebDAV2 — optional secondary, global
+    #[serde(default)]
+    pub dav2_url: String,
+    #[serde(default)]
+    pub dav2_user: String,
+    #[serde(default)]
+    pub dav2_pass: String,
+    #[serde(default)]
+    pub dav2_enabled: bool,
+    // Replaces WebDAV1 as the main service when set
+    #[serde(default)]
+    pub dropbox_token: String,
+    // Where the main service keeps `oxycash_config`, empty for its root
+    #[serde(default)]
+    pub folder: String,
+    #[serde(default = "default_true")]
+    pub show_debts: bool,
+    #[serde(default = "default_true")]
+    pub show_savings: bool,
+    #[serde(default = "default_true")]
+    pub show_expenses: bool,
+    #[serde(default = "default_true", rename = "show_viability")]
+    pub show_projection: bool,
+    #[serde(default = "default_true")]
+    pub show_rebates: bool,
+    #[serde(default = "default_true")]
+    pub show_charts: bool,
+    // How long before its due date a payment is announced
+    #[serde(default = "default_reminder_days")]
+    pub reminder_days: u32,
+    // PHC string of the optional master password, empty for none
+    #[serde(default)]
+    pub master_hash: String,
+    // Key of the encrypted data files, wrapped by the master password
+    #[serde(default)]
+    pub master_key: String,
+}
+
+const DAV_FOLDER: &str = "oxycash_config";
+
+/// A relative path without empty, `.` or `..` parts.
+pub fn clean_folder(input: &str) -> String {
+    input
+        .split(['/', '\\'])
+        .map(str::trim)
+        .filter(|part| !matches!(*part, "" | "." | ".."))
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// `oxycash_config` inside the chosen folder.
+fn data_folder(chosen: &str) -> String {
+    let folder = clean_folder(chosen);
+    if folder.split('/').next_back() == Some(DAV_FOLDER) {
+        folder
+    } else if folder.is_empty() {
+        DAV_FOLDER.into()
+    } else {
+        format!("{folder}/{DAV_FOLDER}")
+    }
+}
+
+fn default_slug() -> String {
+    "default".into()
+}
+fn default_lang() -> String {
+    "en".into()
+}
+fn default_currency() -> String {
+    "CHF".into()
+}
+fn default_true() -> bool {
+    true
+}
+fn default_reminder_days() -> u32 {
+    7
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            profiles: vec![Profile::default_profile()],
+            removed: Vec::new(),
+            active: "default".into(),
+            lang: "en".into(),
+            font_scale: 0,
+            currency: "CHF".into(),
+            data_dir: String::new(),
+            backup_local: true,
+            backup_webdav: true,
+            dav_url: String::new(),
+            dav_user: String::new(),
+            dav_pass: String::new(),
+            dav2_url: String::new(),
+            dav2_user: String::new(),
+            dav2_pass: String::new(),
+            dav2_enabled: false,
+            dropbox_token: String::new(),
+            folder: String::new(),
+            show_debts: true,
+            show_savings: true,
+            show_expenses: true,
+            show_projection: true,
+            show_rebates: true,
+            show_charts: true,
+            reminder_days: default_reminder_days(),
+            master_hash: String::new(),
+            master_key: String::new(),
+        }
+    }
+}
+
+impl Config {
+    pub fn has_dav(&self) -> bool {
+        !self.dav_url.trim().is_empty()
+            && !self.dav_user.trim().is_empty()
+            && !self.dav_pass.trim().is_empty()
+    }
+
+    pub fn has_dav2(&self) -> bool {
+        self.dav2_enabled
+            && !self.dav2_url.trim().is_empty()
+            && !self.dav2_user.trim().is_empty()
+            && !self.dav2_pass.trim().is_empty()
+    }
+
+    pub fn has_dropbox(&self) -> bool {
+        !self.dropbox_token.is_empty()
+    }
+
+    /// Where a profile is synchronised: the main service first, then WebDAV 2.
+    pub fn targets(&self, slug: &str) -> Vec<Target> {
+        let mut targets = Vec::new();
+        if self.has_dropbox() {
+            targets.push(Target::Dropbox {
+                token: self.dropbox_token.clone(),
+                slug: slug.to_string(),
+                folder: data_folder(&self.folder),
+            });
+        } else if self.has_dav() {
+            targets.push(Target::Dav(self.dav_profile(slug)));
+        }
+        if self.has_dav2() {
+            targets.push(Target::Dav(self.dav2_profile(slug)));
+        }
+        targets
+    }
+
+    /// Build a Profile-shaped struct for dav functions that expect credentials + slug.
+    pub fn dav_profile(&self, slug: &str) -> DavProfile {
+        DavProfile {
+            slug: slug.to_string(),
+            folder: data_folder(&self.folder),
+            dav_url: self.dav_url.clone(),
+            dav_user: self.dav_user.clone(),
+            dav_pass: self.dav_pass.clone(),
+        }
+    }
+
+    pub fn dav2_profile(&self, slug: &str) -> DavProfile {
+        DavProfile {
+            slug: slug.to_string(),
+            folder: DAV_FOLDER.into(),
+            dav_url: self.dav2_url.clone(),
+            dav_user: self.dav2_user.clone(),
+            dav_pass: self.dav2_pass.clone(),
+        }
+    }
+}
+
+/// Lightweight credential+slug bundle used by webdav functions.
+/// Replaces the old per-profile DAV fields.
+#[derive(Debug, Clone)]
+pub struct DavProfile {
+    pub slug: String,
+    pub folder: String,
+    pub dav_url: String,
+    pub dav_user: String,
+    pub dav_pass: String,
+}
+
+impl DavProfile {
+    #[allow(dead_code)]
+    pub fn has_dav(&self) -> bool {
+        !self.dav_url.trim().is_empty()
+            && !self.dav_user.trim().is_empty()
+            && !self.dav_pass.trim().is_empty()
+    }
+}
+
+// ── Android data-dir override ─────────────────────────────────────────────────
+
+#[cfg(target_os = "android")]
+static ANDROID_DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub fn set_android_data_dir(path: PathBuf) {
+    let _ = ANDROID_DATA_DIR.set(path);
+}
+
+// ── Paths ─────────────────────────────────────────────────────────────────────
+
+/// `oxycash_config` next to the executable when it is writable (portable use),
+/// otherwise the user's data directory (MSIX, Flatpak, Program Files).
+/// macOS always uses the user's data directory: an app bundle must not be written to.
+#[cfg(not(target_os = "android"))]
+pub fn app_dir() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let portable = std::env::current_exe()
+            .ok()
+            .filter(|_| !cfg!(target_os = "macos"))
+            .and_then(|exe| exe.parent().map(|p| p.join("oxycash_config")));
+        match portable {
+            Some(dir) if is_writable(&dir) => dir,
+            _ => dirs::data_local_dir()
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join("oxycash"),
+        }
+    })
+    .clone()
+}
+
+#[cfg(not(target_os = "android"))]
+fn is_writable(dir: &std::path::Path) -> bool {
+    let probe = dir.join(".write_test");
+    let ok = std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(probe);
+    ok
+}
+
+pub fn base_dir(cfg: &Config) -> PathBuf {
+    #[cfg(target_os = "android")]
+    {
+        let _ = cfg;
+        ANDROID_DATA_DIR
+            .get()
+            .cloned()
+            .unwrap_or_else(|| PathBuf::from("."))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        if !cfg.data_dir.trim().is_empty() {
+            return PathBuf::from(cfg.data_dir.trim());
+        }
+        app_dir()
+    }
+}
+
+pub fn backup_dir(cfg: &Config) -> PathBuf {
+    base_dir(cfg).join("backup")
+}
+
+pub fn default_conf_file() -> PathBuf {
+    #[cfg(target_os = "android")]
+    {
+        ANDROID_DATA_DIR
+            .get()
+            .map_or_else(|| PathBuf::from("config.json"), |p| p.join("config.json"))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        app_dir().join("config.json")
+    }
+}
+
+pub fn local_data_file(cfg: &Config, slug: &str) -> PathBuf {
+    base_dir(cfg).join(format!("oxycash_{}.json", slug))
+}
+
+pub fn dav_filename(slug: &str) -> String {
+    format!("oxycash_{}.json", slug)
+}
+pub fn dav_marker_filename(slug: &str) -> String {
+    format!("oxycash_{}.sync.json", slug)
+}
+
+// ── Config I/O ────────────────────────────────────────────────────────────────
+
+/// Copy a file that can no longer be parsed, so that it is never silently overwritten.
+pub fn keep_unreadable(cfg: &Config, path: &std::path::Path) {
+    let mut name = path.as_os_str().to_owned();
+    name.push(format!(".corrupt-{}", ts_filename()));
+    if let Err(e) = std::fs::copy(path, &name) {
+        crate::webdav::log_dav(cfg, &format!("keep {:?} failed: {}", path, e));
+    }
+}
+
+/// Read passwords from the vault, and move any still written in the config file into it.
+fn unlock_passwords(cfg: &mut Config) {
+    let legacy =
+        !cfg.dav_pass.is_empty() || !cfg.dav2_pass.is_empty() || !cfg.dropbox_token.is_empty();
+    let log = cfg.clone();
+    for (account, password) in [
+        (secrets::DAV, &mut cfg.dav_pass),
+        (secrets::DAV2, &mut cfg.dav2_pass),
+        (secrets::DROPBOX, &mut cfg.dropbox_token),
+    ] {
+        if !password.is_empty() {
+            continue;
+        }
+        match secrets::load(account) {
+            Ok(found) => *password = found.unwrap_or_default(),
+            Err(e) => crate::webdav::log_dav(&log, &format!("vault: read {account} failed: {e}")),
+        }
+    }
+    if legacy {
+        save_config(cfg);
+    }
+}
+
+/// The config as written to disk. A password stays in it only if the vault refused it.
+fn lock_passwords(cfg: &Config) -> Config {
+    let mut stored = cfg.clone();
+    for (account, password) in [
+        (secrets::DAV, &mut stored.dav_pass),
+        (secrets::DAV2, &mut stored.dav2_pass),
+        (secrets::DROPBOX, &mut stored.dropbox_token),
+    ] {
+        if password.is_empty() {
+            continue;
+        }
+        match secrets::save(account, password) {
+            Ok(()) => password.clear(),
+            Err(e) => crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}")),
+        }
+    }
+    stored
+}
+
+fn read_config(path: &std::path::Path) -> Config {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Config::default();
+    };
+    match serde_json::from_str::<Config>(&text) {
+        Ok(mut cfg) => {
+            if cfg.profiles.is_empty() {
+                cfg.profiles.push(Profile::default_profile());
+                cfg.active = "default".into();
+            }
+            unlock_passwords(&mut cfg);
+            cfg
+        }
+        Err(e) => {
+            let cfg = Config::default();
+            crate::webdav::log_dav(&cfg, &format!("config unreadable: {e}"));
+            keep_unreadable(&cfg, path);
+            cfg
+        }
+    }
+}
+
+pub fn load_config() -> Config {
+    read_config(&default_conf_file())
+}
+
+/// Copy the profile files that the new folder does not have yet.
+pub fn copy_data_files(
+    slugs: &[String],
+    from: &std::path::Path,
+    to: &std::path::Path,
+) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for slug in slugs {
+        let name = dav_filename(slug);
+        let (source, target) = (from.join(&name), to.join(&name));
+        if source.exists() && !target.exists() {
+            std::fs::copy(source, target)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn save_config(cfg: &Config) {
+    let path = default_conf_file();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(&lock_passwords(cfg)) {
+        let _ = crypt::replace(&path, &json);
+    }
+}
+
+pub fn slugify(name: &str) -> String {
+    let s: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '_' })
+        .collect();
+    s.trim_matches('_').to_string()
+}
+
+// ── Local backup ──────────────────────────────────────────────────────────────
+
+fn ts_filename() -> String {
+    jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%d_%H%M%S")
+        .to_string()
+}
+
+pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
+    if !cfg.backup_local {
+        return;
+    }
+    let dir = backup_dir(cfg);
+    let _ = std::fs::create_dir_all(&dir);
+    let fname = format!("oxycash_{}_{}.json", slug, ts_filename());
+    if let Err(e) = crypt::write(&dir.join(&fname), json) {
+        crate::webdav::log_dav(cfg, &format!("backup {fname} failed: {e}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passwords_are_not_written_to_the_config() {
+        let cfg = Config {
+            dav_pass: "s3cret".into(),
+            ..Config::default()
+        };
+        let mut stored = lock_passwords(&cfg);
+        assert!(stored.dav_pass.is_empty());
+        unlock_passwords(&mut stored);
+        assert_eq!(stored.dav_pass, "s3cret");
+    }
+
+    #[test]
+    fn data_files_follow_the_folder_without_overwriting() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("oxycash_dir_{}", std::process::id()));
+        let (from, to) = (root.join("from"), root.join("to"));
+        std::fs::create_dir_all(&from)?;
+        std::fs::create_dir_all(&to)?;
+        std::fs::write(from.join("oxycash_a.json"), "old a")?;
+        std::fs::write(from.join("oxycash_b.json"), "old b")?;
+        std::fs::write(to.join("oxycash_b.json"), "kept")?;
+        copy_data_files(&["a".into(), "b".into()], &from, &to)?;
+        assert_eq!(std::fs::read_to_string(to.join("oxycash_a.json"))?, "old a");
+        assert_eq!(std::fs::read_to_string(to.join("oxycash_b.json"))?, "kept");
+        std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn folder_is_cleaned_and_only_moves_the_main_service() {
+        assert_eq!(clean_folder(" /Apps\\ Budget/../x/ "), "Apps/Budget/x");
+        let cfg = Config {
+            folder: "Budget".into(),
+            ..Config::default()
+        };
+        assert_eq!(cfg.dav_profile("a").folder, "Budget/oxycash_config");
+        assert_eq!(data_folder("x/oxycash_config/"), "x/oxycash_config");
+        assert_eq!(cfg.dav2_profile("a").folder, DAV_FOLDER);
+        assert_eq!(Config::default().dav_profile("a").folder, DAV_FOLDER);
+    }
+
+    #[test]
+    fn keeps_a_copy_of_an_unreadable_config() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash_cfg_{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("config.json");
+        std::fs::write(&path, "{broken")?;
+        assert_eq!(read_config(&path).profiles.len(), 1);
+        let kept = std::fs::read_dir(&dir)?
+            .flatten()
+            .filter(|f| f.file_name().to_string_lossy().contains(".corrupt-"))
+            .count();
+        std::fs::remove_dir_all(&dir)?;
+        assert_eq!(kept, 1);
+        Ok(())
+    }
+}

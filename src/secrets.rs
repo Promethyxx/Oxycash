@@ -1,5 +1,5 @@
 //! WebDAV passwords and the Dropbox token live in the system vault: Windows Credential Manager,
-//! Secret Service (KWallet, GNOME Keyring) or the Android Keystore.
+//! Secret Service (KWallet, GNOME Keyring), the macOS Keychain or the Android Keystore.
 
 use std::sync::OnceLock;
 
@@ -23,6 +23,12 @@ fn open_store() -> Result<()> {
     Ok(())
 }
 
+#[cfg(all(not(test), target_os = "macos"))]
+fn open_store() -> Result<()> {
+    keyring_core::set_default_store(apple_native_keyring_store::keychain::Store::new()?);
+    Ok(())
+}
+
 #[cfg(all(not(test), target_os = "android"))]
 fn open_store() -> Result<()> {
     keyring_core::set_default_store(android_native_keyring_store::Store::new()?);
@@ -31,7 +37,12 @@ fn open_store() -> Result<()> {
 
 #[cfg(all(
     not(test),
-    not(any(target_os = "windows", target_os = "linux", target_os = "android"))
+    not(any(
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))
 ))]
 fn open_store() -> Result<()> {
     Err(Error::NoDefaultStore)
