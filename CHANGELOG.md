@@ -1,3 +1,13 @@
+## [1.7.0] - 2026-12-14
+
+### 🚀 Features
+
+- Reorganize the settings and pick the language and currency from lists
+- Follow the system language automatically
+- Schedule the payment reminder at a chosen hour
+- Keep separate months and expenses for each year, from 2000 to 2030
+- Export or import a whole profile or a single year
+
 ## [1.6.1] - 2026-12-13
 
 ### 🚀 Features
