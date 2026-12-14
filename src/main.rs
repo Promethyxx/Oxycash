@@ -22,6 +22,7 @@ mod merge;
 mod model;
 mod money;
 mod nextcloud;
+mod notify;
 mod oauth;
 mod profiles;
 mod push;
@@ -57,6 +58,7 @@ fn android_main(app: slint::android::AndroidApp) {
     if let Some(path) = app.internal_data_path() {
         config::set_android_data_dir(path);
     }
+    notify::init(app.clone());
     let result = slint::android::init(app)
         .map_err(|e| e.to_string())
         .and_then(|()| run().map_err(|e| e.to_string()));
@@ -84,7 +86,7 @@ fn run() -> Result<(), slint::PlatformError> {
         window.set_currency(st.storage.cfg.currency.clone().into());
         window.set_sync_status(status_str(st.storage.status()).into());
         fonts::register();
-        fonts::prefer(&st.storage.cfg.lang);
+        fonts::prefer(i18n::resolve(&st.storage.cfg.lang));
         push_month(&window, &st);
         push_charts(&window, &st);
         push_debts(&window, &st);
@@ -113,6 +115,11 @@ fn run() -> Result<(), slint::PlatformError> {
     sync::watch(&window, &state);
     sync::refresh(&window, &state, None);
     let _shared = sync::poll(&state);
+    let _reminders = notify::watch();
+    #[cfg(target_os = "android")]
+    slint::Timer::single_shot(std::time::Duration::from_millis(800), || {
+        notify::request_permission();
+    });
 
     #[cfg(not(target_os = "android"))]
     window_state::restore(&window);

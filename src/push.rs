@@ -15,9 +15,9 @@ use crate::ui_helpers::{
     color_for, hex_color, make_bool_model, make_line_items, make_payment_items,
 };
 use crate::{
-    AppLock, AppWindow, CategoryBar, DebtItem, Details, ExpenseLine, ExpenseSection, Graphs, I18n,
-    LangItem, MonthBar, ProfileItem, ProjBracket, ProjBracketCell, ProjColumn, RebateRow, Rebates,
-    RegisterEntry, ReminderItem, SavingsEntry, SavingsRowItem,
+    AppLock, AppWindow, CategoryBar, Choice, DebtItem, Details, ExpenseLine, ExpenseSection,
+    Graphs, I18n, MonthBar, ProfileItem, ProjBracket, ProjBracketCell, ProjColumn, RebateRow,
+    Rebates, RegisterEntry, ReminderItem, SavingsEntry, SavingsRowItem,
 };
 use crate::{callbacks_cloud, nextcloud};
 
@@ -242,6 +242,9 @@ pub fn push_details(window: &AppWindow, state: &AppState) {
         .collect();
     details.set_categories(ModelRc::new(VecModel::from(categories)));
     details.set_reminder_days(cfg.reminder_days as i32);
+    details.set_reminder_hour(cfg.reminder_hour as i32);
+    details.set_notify_enabled(cfg.notify_enabled);
+    crate::notify::refresh(&state.storage);
 
     let reminders: Vec<ReminderItem> = reminders::due_soon(
         &state.storage.data,
@@ -691,6 +694,40 @@ pub fn push_projection(window: &AppWindow, state: &AppState) {
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 
+const CURRENCIES: [(&str, &str); 10] = [
+    ("$", "cur_usd"),
+    ("€", "cur_eur"),
+    ("£", "cur_gbp"),
+    ("¥", "cur_jpy"),
+    ("CHF", "cur_chf"),
+    ("CNY", "cur_cny"),
+    ("AUD", "cur_aud"),
+    ("CAD", "cur_cad"),
+    ("HKD", "cur_hkd"),
+    ("NZD", "cur_nzd"),
+];
+
+/// The known currencies sorted by name, plus the typed one when it is none of them.
+pub fn push_currencies(window: &AppWindow, state: &AppState) {
+    let cfg = &state.storage.cfg;
+    let mut known: Vec<(&str, String)> = CURRENCIES
+        .iter()
+        .map(|&(code, key)| (code, format!("{} ({code})", i18n::tr(&cfg.lang, key))))
+        .collect();
+    known.sort_by_key(|(_, name)| name.to_lowercase());
+    if !known.iter().any(|(code, _)| *code == cfg.currency) {
+        known.push((&cfg.currency, cfg.currency.clone()));
+    }
+    let currencies: Vec<Choice> = known
+        .into_iter()
+        .map(|(code, name)| Choice {
+            code: code.into(),
+            name: name.into(),
+        })
+        .collect();
+    window.set_settings_currencies(ModelRc::new(VecModel::from(currencies)));
+}
+
 pub fn push_settings(window: &AppWindow, state: &AppState) {
     let cfg = &state.storage.cfg;
     let active_slug = &cfg.active;
@@ -708,14 +745,16 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
         .collect();
     window.set_settings_profiles(ModelRc::new(VecModel::from(items)));
 
-    let languages: Vec<LangItem> = i18n::languages()
-        .into_iter()
-        .map(|(code, name)| LangItem {
+    let automatic = (i18n::AUTO, i18n::tr(&cfg.lang, "lang_auto"));
+    let languages: Vec<Choice> = std::iter::once(automatic)
+        .chain(i18n::languages())
+        .map(|(code, name)| Choice {
             code: code.into(),
             name: name.into(),
         })
         .collect();
     window.set_settings_languages(ModelRc::new(VecModel::from(languages)));
+    push_currencies(window, state);
     window.set_settings_lang(cfg.lang.as_str().into());
 
     // DAV credentials are global
@@ -906,13 +945,9 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_test, "cfg_test");
     set!(set_cfg_clear, "cfg_clear");
     set!(set_cfg_export, "cfg_export");
-    set!(set_cfg_export_btn, "cfg_export_btn");
     set!(set_cfg_import, "cfg_import");
-    set!(set_cfg_import_btn, "cfg_import_btn");
     set!(set_cfg_data, "cfg_data");
     set!(set_cfg_reset, "cfg_reset");
-    set!(set_cfg_export_desc, "cfg_export_desc");
-    set!(set_cfg_import_desc, "cfg_import_desc");
     set!(set_cfg_statement_title, "cfg_statement_title");
     set!(set_cfg_statement_import_desc, "cfg_statement_import_desc");
     set!(set_cfg_statement_export_desc, "cfg_statement_export_desc");
@@ -935,6 +970,13 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_rem_title, "rem_title");
     set!(set_rem_overdue, "rem_overdue");
     set!(set_cfg_reminder, "cfg_reminder");
+    set!(set_cfg_notifications, "cfg_notifications");
+    set!(set_cfg_days_before, "cfg_days_before");
+    set!(set_cfg_time, "cfg_time");
+    set!(set_rem_none, "rem_none");
+    set!(set_cfg_manual_io, "cfg_manual_io");
+    set!(set_cfg_export_short, "cfg_export_short");
+    set!(set_cfg_browse, "cfg_browse");
     set!(set_cfg_categories, "cfg_categories");
     set!(set_chart_months, "chart_months");
     set!(set_chart_categories, "chart_categories");

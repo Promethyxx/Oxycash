@@ -32,6 +32,36 @@ const SOURCES: &[(&str, &str, &str)] = &[
     ("am", "Amharic", include_str!("../i18n/am.toml")),
 ];
 
+/// The setting that follows the system language.
+pub const AUTO: &str = "auto";
+
+/// The language to use for a setting.
+pub fn resolve(setting: &str) -> &str {
+    static SYSTEM: OnceLock<&'static str> = OnceLock::new();
+    if setting == AUTO {
+        SYSTEM.get_or_init(|| supported(sys_locale::get_locale().as_deref()))
+    } else {
+        setting
+    }
+}
+
+/// The closest language to a system locale such as `fr-CH`, English when there is none.
+fn supported(locale: Option<&str>) -> &'static str {
+    let base = locale
+        .and_then(|l| l.split(['-', '_', '.']).next())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let wanted = match base.as_str() {
+        "fil" => "tl",
+        "in" => "id",
+        other => other,
+    };
+    SOURCES
+        .iter()
+        .find(|(code, _, _)| *code == wanted)
+        .map_or("en", |&(code, _, _)| code)
+}
+
 type Table = HashMap<String, String>;
 
 fn tables() -> &'static HashMap<&'static str, Table> {
@@ -71,7 +101,7 @@ fn merged() -> &'static HashMap<&'static str, Strings> {
 pub fn get_translations(lang: &str) -> &'static Strings {
     static EMPTY: OnceLock<Strings> = OnceLock::new();
     merged()
-        .get(lang)
+        .get(resolve(lang))
         .or_else(|| merged().get("en"))
         .unwrap_or_else(|| EMPTY.get_or_init(Strings::new))
 }
@@ -117,6 +147,14 @@ mod tests {
         assert_eq!(codes.len(), SOURCES.len());
         assert_eq!(codes.first(), Some(&"am"));
         assert_eq!(codes.last(), Some(&"vi"));
+    }
+
+    #[test]
+    fn the_system_locale_maps_to_a_language() {
+        assert_eq!(supported(Some("fr-CH")), "fr");
+        assert_eq!(supported(Some("fil_PH.UTF-8")), "tl");
+        assert_eq!(supported(Some("xx")), "en");
+        assert_eq!(supported(None), "en");
     }
 
     #[test]

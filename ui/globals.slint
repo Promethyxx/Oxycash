@@ -8,10 +8,15 @@ export global Details {
     in property <[string]> categories;
     in property <[ReminderItem]> reminders;
     in property <int> reminder-days: 7;
+    in property <int> reminder-hour: 9;
+    in-out property <bool> notify-enabled: true;
     callback save(int, int, string, string, string);
     callback add-category(string);
     callback delete-category(string);
     callback set-reminder-days(int);
+    callback set-reminder-hour(int);
+    callback set-notify-enabled(bool);
+    callback test-reminder();
 }
 
 export global Graphs {

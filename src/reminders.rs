@@ -1,6 +1,10 @@
 //! Payment due dates that are overdue or coming up.
 
+use crate::config::Config;
+use crate::i18n::tr;
 use crate::model::{AppData, Line, MONTHS, parse_due};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 pub struct Reminder {
     pub name: String,
@@ -59,34 +63,144 @@ pub fn due_soon(data: &AppData, today: jiff::civil::Date, lead_days: u32) -> Vec
     found
 }
 
-#[cfg(not(target_os = "android"))]
-pub fn notify(title: String, reminders: &[Reminder], currency: &str) {
-    if reminders.is_empty() {
-        return;
-    }
-    let body = reminders
-        .iter()
-        .take(5)
-        .map(|r| {
-            format!(
-                "{}  {}  {} {currency}",
-                r.due,
-                r.name,
-                crate::model::fmt(r.amount)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    std::thread::spawn(move || {
-        let shown = notify_rust::Notification::new()
-            .appname("Oxycash")
-            .summary(&title)
-            .body(&body)
-            .show();
-        if let Err(e) = shown {
-            eprintln!("notification: {e}");
+#[cfg(target_os = "android")]
+const SNAPSHOT_FILE: &str = "notify.json";
+const DONE_FILE: &str = "notify_last";
+const MAX_LINES: usize = 5;
+#[cfg(any(target_os = "android", test))]
+const DAY_SECS: i64 = 86_400;
+#[cfg(any(target_os = "android", test))]
+const CATCH_UP_SECS: i64 = 60;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Entry {
+    pub name: String,
+    pub due: String,
+    pub amount: f64,
+}
+
+/// Everything a notification needs, readable without opening the data files.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub enabled: bool,
+    pub hour: u32,
+    pub lead_days: u32,
+    pub currency: String,
+    pub title: String,
+    pub nothing: String,
+    pub channel: String,
+    pub entries: Vec<Entry>,
+}
+
+pub struct Message {
+    pub title: String,
+    pub body: String,
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub channel: String,
+}
+
+impl Snapshot {
+    /// With a master password, only the due dates leave the encrypted files.
+    pub fn new(data: &AppData, cfg: &Config) -> Self {
+        let hidden = !cfg.master_hash.is_empty() || !cfg.master_key.is_empty();
+        let mut entries: Vec<Entry> = due_soon(data, jiff::civil::Date::MAX, 0)
+            .into_iter()
+            .map(|r| Entry {
+                name: if hidden { String::new() } else { r.name },
+                due: r.due,
+                amount: if hidden { 0.0 } else { r.amount },
+            })
+            .collect();
+        if hidden {
+            entries.dedup_by(|a, b| a.due == b.due);
         }
-    });
+        Self {
+            enabled: cfg.notify_enabled,
+            hour: cfg.reminder_hour,
+            lead_days: cfg.reminder_days,
+            currency: cfg.currency.clone(),
+            title: tr(&cfg.lang, "rem_title"),
+            nothing: tr(&cfg.lang, "rem_none"),
+            channel: tr(&cfg.lang, "cfg_notifications"),
+            entries,
+        }
+    }
+
+    /// The payments overdue or due within the lead time.
+    pub fn message(&self, today: jiff::civil::Date) -> Option<Message> {
+        let span = jiff::Span::new().days(i64::from(self.lead_days));
+        let limit = today.checked_add(span).ok()?;
+        let lines: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|e| e.due.parse::<jiff::civil::Date>().is_ok_and(|d| d <= limit))
+            .take(MAX_LINES)
+            .map(|e| {
+                if e.name.is_empty() {
+                    e.due.clone()
+                } else {
+                    let amount = crate::model::fmt(e.amount);
+                    format!("{}  {}  {amount} {}", e.due, e.name, self.currency)
+                }
+            })
+            .collect();
+        (!lines.is_empty()).then(|| self.with_body(lines.join("\n")))
+    }
+
+    pub fn test_message(&self, today: jiff::civil::Date) -> Message {
+        self.message(today)
+            .unwrap_or_else(|| self.with_body(self.nothing.clone()))
+    }
+
+    fn with_body(&self, body: String) -> Message {
+        Message {
+            title: self.title.clone(),
+            body,
+            channel: self.channel.clone(),
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn save(&self, dir: &Path) -> std::io::Result<()> {
+        let text = serde_json::to_string(self).map_err(std::io::Error::other)?;
+        std::fs::write(dir.join(SNAPSHOT_FILE), text)
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn load(dir: &Path) -> Option<Self> {
+        let text = std::fs::read_to_string(dir.join(SNAPSHOT_FILE)).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+}
+
+/// Whether today's reminder has already been shown.
+pub fn is_done(dir: &Path, today: jiff::civil::Date) -> bool {
+    std::fs::read_to_string(dir.join(DONE_FILE))
+        .is_ok_and(|s| s.parse().is_ok_and(|d: jiff::civil::Date| d == today))
+}
+
+pub fn mark_done(dir: &Path, today: jiff::civil::Date) {
+    if let Err(e) = std::fs::write(dir.join(DONE_FILE), today.to_string()) {
+        eprintln!("notifications: {e}");
+    }
+}
+
+pub fn clear_done(dir: &Path) {
+    // Nothing to clear when the file is not there
+    let _ = std::fs::remove_file(dir.join(DONE_FILE));
+}
+
+/// Seconds from now, `now_secs` after midnight, until the next reminder.
+#[cfg(any(target_os = "android", test))]
+pub fn delay_secs(now_secs: i64, hour: u32, done_today: bool) -> i64 {
+    let target = i64::from(hour) * 3600;
+    if done_today {
+        DAY_SECS - now_secs + target
+    } else if now_secs < target {
+        target - now_secs
+    } else {
+        CATCH_UP_SECS
+    }
 }
 
 #[cfg(test)]
@@ -139,6 +253,46 @@ mod tests {
         let dates: Vec<_> = found.iter().map(|r| r.due.as_str()).collect();
         assert_eq!(dates, ["2026-01-12"]);
         assert_eq!(unreadable(&data), [("broken", "soon")]);
+    }
+
+    fn snapshot(cfg: &Config) -> Snapshot {
+        let mut data = AppData::new_empty();
+        data.months.entry("JAN".into()).or_default().fixed = vec![
+            line("rent", "2026-01-17", 0.0),
+            line("tax", "2026-01-17", 0.0),
+        ];
+        Snapshot::new(&data, cfg)
+    }
+
+    #[test]
+    fn message_starts_within_the_lead_time() {
+        let snapshot = snapshot(&Config::default());
+        let day = |d| jiff::civil::date(2026, 1, d);
+        assert!(snapshot.message(day(9)).is_none());
+        assert!(
+            snapshot
+                .message(day(10))
+                .is_some_and(|m| m.body.contains("rent"))
+        );
+    }
+
+    #[test]
+    fn a_master_password_keeps_names_and_amounts_out() {
+        let cfg = Config {
+            master_hash: "set".into(),
+            ..Config::default()
+        };
+        let snapshot = snapshot(&cfg);
+        assert_eq!(snapshot.entries.len(), 1);
+        let message = snapshot.message(jiff::civil::date(2026, 1, 16));
+        assert_eq!(message.map(|m| m.body).as_deref(), Some("2026-01-17"));
+    }
+
+    #[test]
+    fn waits_for_the_hour_once_a_day() {
+        assert_eq!(delay_secs(8 * 3600, 9, false), 3600);
+        assert_eq!(delay_secs(10 * 3600, 9, false), 60);
+        assert_eq!(delay_secs(10 * 3600, 9, true), 23 * 3600);
     }
 
     #[test]

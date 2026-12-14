@@ -87,6 +87,11 @@ pub struct Config {
     // How long before its due date a payment is announced
     #[serde(default = "default_reminder_days")]
     pub reminder_days: u32,
+    #[serde(default = "default_true")]
+    pub notify_enabled: bool,
+    // Hour of the day the reminder is shown at
+    #[serde(default = "default_reminder_hour")]
+    pub reminder_hour: u32,
     // PHC string of the optional master password, empty for none
     #[serde(default)]
     pub master_hash: String,
@@ -123,7 +128,7 @@ fn default_slug() -> String {
     "default".into()
 }
 fn default_lang() -> String {
-    "en".into()
+    crate::i18n::AUTO.into()
 }
 fn default_currency() -> String {
     "CHF".into()
@@ -134,6 +139,9 @@ fn default_true() -> bool {
 fn default_reminder_days() -> u32 {
     7
 }
+fn default_reminder_hour() -> u32 {
+    9
+}
 
 impl Default for Config {
     fn default() -> Self {
@@ -141,7 +149,7 @@ impl Default for Config {
             profiles: vec![Profile::default_profile()],
             removed: Vec::new(),
             active: "default".into(),
-            lang: "en".into(),
+            lang: default_lang(),
             font_scale: 0,
             currency: "CHF".into(),
             data_dir: String::new(),
@@ -163,6 +171,8 @@ impl Default for Config {
             show_rebates: true,
             show_charts: true,
             reminder_days: default_reminder_days(),
+            notify_enabled: true,
+            reminder_hour: default_reminder_hour(),
             master_hash: String::new(),
             master_key: String::new(),
         }

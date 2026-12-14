@@ -9,7 +9,7 @@ export { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar,
 import { RebatesView } from "rebates_view.slint";
 import { LockView } from "lock_view.slint";
 import { MonthView, LineItem, PaymentItem, RegisterEntry } from "month_view.slint";
-import { SettingsView, ProfileItem, LangItem } from "settings.slint";
+import { SettingsView, ProfileItem, Choice } from "settings.slint";
 import { ChartsView }   from "charts_view.slint";
 import { DebtsView, DebtItem }    from "debts_view.slint";
 import { SavingsView, SavingsEntry, SavingsRowItem }  from "savings_view.slint";
@@ -196,7 +196,8 @@ export component AppWindow inherits Window {
 
     // Settings properties
     in property <[ProfileItem]> settings-profiles:  [];
-    in property <[LangItem]>    settings-languages: [];
+    in property <[Choice]>    settings-languages: [];
+    in property <[Choice]> settings-currencies;
     in property <string>        settings-lang: "en";
     in property <string>        settings-dav-status: "";
     in-out property <string>    settings-dav-url:   "";
@@ -528,6 +529,7 @@ export component AppWindow inherits Window {
                 is-dark:       is-dark;
                 profiles:      settings-profiles;
                 languages:     settings-languages;
+                currencies: settings-currencies;
                 lang:          settings-lang;
                 set-lang(code) => { root.set-lang(code); }
                 dav-status:    settings-dav-status;

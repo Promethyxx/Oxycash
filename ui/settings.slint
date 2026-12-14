@@ -11,8 +11,15 @@ export struct ProfileItem {
     idx: int,
 }
 
+export struct Choice {
+    code: string,
+    name: string,
+}
+
 component Card inherits Rectangle {
     in property <string> title;
+    in property <bool> caps: false;
+    in property <bool> heading: false;
     border-radius: 12px;
     background: Palette.card;
     border-width: 1px;
@@ -22,9 +29,10 @@ component Card inherits Rectangle {
         spacing: 6px;
         Text {
             text: title;
-            font-size: 14px + Palette.font-offset;
-            font-weight: 600;
-            color: Palette.text3;
+            font-size: (caps || heading ? 11px : 14px) + Palette.font-offset;
+            font-weight: heading ? 700 : 600;
+            color: heading ? Palette.text2 : Palette.text3;
+            letter-spacing: caps ? 1px : 0px;
         }
         @children
     }
@@ -56,6 +64,7 @@ component ActionBtn inherits Rectangle {
 component Toggle inherits Rectangle {
     in property <string> label;
     in-out property <bool> value;
+    in property <color> on-color: Palette.teal;
     callback changed(bool);
     height: 36px;
 
@@ -72,7 +81,7 @@ component Toggle inherits Rectangle {
         Rectangle {
             width: 50px; height: 26px;
             border-radius: 13px;
-            background: value ? Palette.teal : Palette.card-border;
+            background: value ? on-color : Palette.card-border;
             animate background { duration: 150ms; }
             TouchArea {
                 clicked => {
@@ -87,6 +96,103 @@ component Toggle inherits Rectangle {
                 x: value ? parent.width - self.width - 3px : 3px;
                 y: (parent.height - self.height) / 2;
                 animate x { duration: 150ms; }
+            }
+        }
+    }
+}
+
+component Stepper inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    callback step(int);
+    spacing: 8px;
+    height: 36px;
+
+    Text {
+        text: label;
+        font-size: 14px + Palette.font-offset;
+        color: Palette.text;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+    ActionBtn { label: "−"; width: 44px; clicked => { root.step(-1); } }
+    Text {
+        width: 48px;
+        text: value;
+        font-size: 15px + Palette.font-offset;
+        color: Palette.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ActionBtn { label: "+"; width: 44px; clicked => { root.step(1); } }
+}
+
+component Picker inherits Card {
+    in property <[Choice]> choices;
+    in property <string> current;
+    in property <bool> locked;
+    callback chosen(string);
+
+    property <bool> open;
+    heading: true;
+
+    Rectangle {
+        height: 40px;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: root.open ? Palette.gold : Palette.card-border;
+        background: Palette.bg2;
+        TouchArea {
+            enabled: !root.locked;
+            clicked => { root.open = !root.open; }
+        }
+        for item in root.choices : Rectangle {
+            if item.code == root.current : Text {
+                x: 12px;
+                width: parent.width - 48px;
+                height: parent.height;
+                text: item.name;
+                font-size: 15px + Palette.font-offset;
+                color: Palette.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        Text {
+            x: parent.width - 28px;
+            height: parent.height;
+            text: root.open ? "▲" : "▼";
+            font-size: 12px + Palette.font-offset;
+            color: Palette.text2;
+            vertical-alignment: center;
+        }
+    }
+    if root.open : Flickable {
+        height: min(320px, root.choices.length * 38px);
+        content-height: root.choices.length * 38px;
+        for item[i] in root.choices : Rectangle {
+            y: i * 38px;
+            width: parent.width;
+            height: 36px;
+            border-radius: 8px;
+            border-width: item.code == root.current ? 1px : 0px;
+            border-color: Palette.gold;
+            TouchArea {
+                clicked => {
+                    root.open = false;
+                    root.chosen(item.code);
+                }
+            }
+            Text {
+                x: 12px;
+                width: parent.width - 24px;
+                height: parent.height;
+                text: item.name;
+                font-size: 14px + Palette.font-offset;
+                font-weight: item.code == root.current ? 700 : 400;
+                color: item.code == root.current ? Palette.gold : Palette.text;
+                vertical-alignment: center;
+                overflow: elide;
             }
         }
     }
@@ -145,11 +251,6 @@ component InputField inherits Rectangle {
     }
 }
 
-export struct LangItem {
-    code: string,
-    name: string,
-}
-
 export component SettingsView inherits Rectangle {
     property <bool> dav2-added: false;
     property <string> current-password;
@@ -174,10 +275,11 @@ export component SettingsView inherits Rectangle {
     in-out property <bool>   dav2-enabled: false;
     in property <string>     dav2-status:  "";
 
-    in property <[LangItem]> languages: [];
+    in property <[Choice]> languages: [];
     in property <string>     lang: "en";
 
     // Currency
+    in property <[Choice]> currencies: [];
     in-out property <string> currency-edit: "CHF";
 
     in-out property <bool> show-debts: true;
@@ -194,8 +296,6 @@ export component SettingsView inherits Rectangle {
     in property <string>     data-dir-display: "";
     in property <string>     backup-dir-display: "";
 
-    property <bool> lang-open: false;
-
     // Main cloud service: 0 Nextcloud, 1 Dropbox, 2 WebDAV
     in-out property <int>    cloud-provider: 0;
     in-out property <string> cloud-server: "";
@@ -205,7 +305,6 @@ export component SettingsView inherits Rectangle {
     in property <bool>       dropbox-connected: false;
 
     property <[string]> cloud-names: ["Nextcloud", "Dropbox", "WebDAV"];
-    property <bool> cloud-open: false;
 
     callback cloud-connect();
     callback cloud-save-folder();
@@ -351,261 +450,30 @@ export component SettingsView inherits Rectangle {
             }
         }
 
-        // ── Currency ─────────────────────────
-        Card {
-            title: I18n.cfg-currency;
-            for row[r] in [0, 1] : HorizontalLayout {
-                spacing: 4px;
-                for opt[k] in (r == 0 ? ["$", "€", "£", "¥", "CHF"] : ["CNY", "AUD", "CAD", "HKD", "NZD"]) : Rectangle {
-                    horizontal-stretch: 1;
-                    height: 34px;
-                    border-radius: 6px;
-                    border-width: 1px;
-                    border-color: root.currency-edit == opt ? Palette.gold : Palette.card-border;
-                    background: root.currency-edit == opt ? Palette.gold.with-alpha(0.2) : transparent;
-                    TouchArea {
-                        clicked => {
-                            root.currency-edit = opt;
-                            root.save-currency();
-                        }
-                    }
-                    Text {
-                        text: opt;
-                        font-size: 15px + Palette.font-offset;
-                        font-weight: 600;
-                        color: root.currency-edit == opt ? Palette.gold : Palette.text;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-            HorizontalLayout {
-                spacing: 8px; height: 36px;
-                Rectangle {
-                    width: 80px; border-radius: 6px;
-                    border-width: 1px; border-color: Palette.card-border;
-                    TextInput {
-                        text <=> root.currency-edit;
-                        font-size: 15px + Palette.font-offset;
-                        color: Palette.text;
-                        vertical-alignment: center;
-                        horizontal-alignment: center;
-                    }
-                }
-                ActionBtn {
-                    label: I18n.cfg-save;
-                    bg-color: Palette.gold; text-color: #1a1a1a;
-                    clicked => { root.save-currency(); }
-                }
-            }
-        }
-
-        // ── Tabs ─────────────────────────────
-        Card {
-            title: I18n.cfg-tabs;
-            Toggle { label: I18n.tab-debts; value <=> root.show-debts; changed(v) => { root.set-tab-visible("debts", v); } }
-            Toggle { label: I18n.tab-savings; value <=> root.show-savings; changed(v) => { root.set-tab-visible("savings", v); } }
-            Toggle { label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }
-            Toggle { label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible("projection", v); } }
-            Toggle { label: I18n.tab-rebates; value <=> root.show-rebates; changed(v) => { root.set-tab-visible("rebates", v); } }
-            Toggle { label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible("charts", v); } }
-        }
-
-        // ── Categories ───────────────────────
-        Card {
-            title: I18n.cfg-categories;
-            for name in Details.categories : HorizontalLayout {
-                height: 32px; spacing: 8px;
-                Text { text: name; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; }
-                Rectangle { width: 28px;
-                    TouchArea { clicked => { Details.delete-category(name); } }
-                    Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
-                }
-            }
-            HorizontalLayout {
-                spacing: 6px; height: 36px;
-                Rectangle {
-                    horizontal-stretch: 1; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
-                    category-input := TextInput {
-                        x: 8px; width: parent.width - 16px; height: parent.height;
-                        font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center;
-                        accepted => { Details.add-category(self.text); self.text = ""; }
-                    }
-                }
-                ActionBtn {
-                    label: I18n.cfg-add-profile;
-                    bg-color: Palette.teal; text-color: #1a1a1a;
-                    clicked => { Details.add-category(category-input.text); category-input.text = ""; }
-                }
-            }
-        }
-
-        // ── Reminder ─────────────────────────
-        Card {
-            title: I18n.cfg-reminder;
-            HorizontalLayout {
-                spacing: 8px; height: 36px; alignment: start;
-                ActionBtn { label: "−"; width: 44px; clicked => { Details.set-reminder-days(Details.reminder-days - 1); } }
-                Text { text: Details.reminder-days; width: 40px; font-size: 16px + Palette.font-offset; color: Palette.text;
-                    horizontal-alignment: center; vertical-alignment: center; }
-                ActionBtn { label: "+"; width: 44px; clicked => { Details.set-reminder-days(Details.reminder-days + 1); } }
-            }
-        }
-
-        // ── Master password ──────────────────
-        Card {
-            title: I18n.cfg-master;
-            Text { text: I18n.cfg-master-hint; font-size: 12px + Palette.font-offset; color: Palette.text3; wrap: word-wrap; }
-            if AppLock.enabled : InputField { label-text: I18n.cfg-master-current; value <=> root.current-password; is-password: true; }
-            InputField { label-text: I18n.cfg-master-new; value <=> root.new-password; is-password: true; }
-            ActionBtn {
-                label: I18n.cfg-save;
-                bg-color: Palette.gold; text-color: #1a1a1a;
-                clicked => {
-                    AppLock.set-password(root.current-password, root.new-password);
-                    root.current-password = "";
-                    root.new-password = "";
-                }
-            }
-        }
-
-        // ── Theme ────────────────────────────
-        Card {
-            title: I18n.cfg-theme;
-            Rectangle {
-                height: 40px; border-radius: 8px;
-                border-width: 1px; border-color: Palette.card-border;
-                TouchArea { clicked => { root.toggle-theme(); } }
-                HorizontalLayout {
-                    padding-left: 12px; spacing: 8px;
-                    Text { text: is-dark ? "🌙" : "☀️"; font-size: 20px + Palette.font-offset; vertical-alignment: center; }
-                    Text {
-                        text: is-dark ? I18n.cfg-dark-to-light : I18n.cfg-light-to-dark;
-                        font-size: 15px + Palette.font-offset; font-weight: 600;
-                        color: Palette.text; vertical-alignment: center;
-                    }
-                }
-            }
-        }
-
         // ── Language ─────────────────────────
-        Card {
-            title: I18n.cfg-language;
-            Rectangle {
-                height: 40px;
-                border-radius: 8px;
-                border-width: 1px;
-                border-color: Palette.card-border;
-                TouchArea { clicked => { root.lang-open = !root.lang-open; } }
-                for item in languages : Rectangle {
-                    if item.code == root.lang : Text {
-                        x: 12px;
-                        width: parent.width - 48px;
-                        height: parent.height;
-                        text: item.name;
-                        font-size: 15px + Palette.font-offset;
-                        font-weight: 600;
-                        color: Palette.text;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
-                Text {
-                    x: parent.width - 28px;
-                    height: parent.height;
-                    text: root.lang-open ? "▲" : "▼";
-                    font-size: 12px + Palette.font-offset;
-                    color: Palette.text2;
-                    vertical-alignment: center;
-                }
-            }
-            if root.lang-open : Flickable {
-                height: 320px;
-                content-height: languages.length * 38px;
-                for item[i] in languages : Rectangle {
-                    y: i * 38px;
-                    width: parent.width;
-                    height: 36px;
-                    border-radius: 8px;
-                    border-width: item.code == root.lang ? 1px : 0px;
-                    border-color: Palette.gold;
-                    TouchArea {
-                        clicked => {
-                            root.set-lang(item.code);
-                            root.lang-open = false;
-                        }
-                    }
-                    Text {
-                        x: 12px;
-                        width: parent.width - 24px;
-                        height: parent.height;
-                        text: item.name;
-                        font-size: 14px + Palette.font-offset;
-                        font-weight: item.code == root.lang ? 700 : 400;
-                        color: item.code == root.lang ? Palette.gold : Palette.text;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
-            }
+        Picker {
+            title: "🌐  " + I18n.cfg-language.to-uppercase();
+            choices: root.languages;
+            current: root.lang;
+            chosen(code) => { root.set-lang(code); }
         }
 
         // ── Cloud ────────────────────────────
-        Card {
-            title: "☁️ " + I18n.cfg-cloud;
+        Picker {
+            title: "☁️  " + I18n.cfg-cloud.to-uppercase();
+            choices: [
+                { code: "0", name: "Nextcloud" },
+                { code: "1", name: "Dropbox" },
+                { code: "2", name: "WebDAV" },
+            ];
+            current: root.cloud-provider;
+            locked: root.cloud-waiting;
+            chosen(code) => { root.cloud-provider = code.to-float(); }
+        }
 
-            Rectangle {
-                height: 40px;
-                border-radius: 8px;
-                border-width: 1px;
-                border-color: root.cloud-open ? Palette.gold : Palette.card-border;
-                TouchArea {
-                    enabled: !root.cloud-waiting;
-                    clicked => { root.cloud-open = !root.cloud-open; }
-                }
-                Text {
-                    x: 12px;
-                    width: parent.width - 48px;
-                    height: parent.height;
-                    text: root.cloud-names[root.cloud-provider];
-                    font-size: 15px + Palette.font-offset;
-                    font-weight: 600;
-                    color: Palette.text;
-                    vertical-alignment: center;
-                }
-                Text {
-                    x: parent.width - 28px;
-                    height: parent.height;
-                    text: root.cloud-open ? "▲" : "▼";
-                    font-size: 12px + Palette.font-offset;
-                    color: Palette.text2;
-                    vertical-alignment: center;
-                }
-            }
-            if root.cloud-open : VerticalLayout {
-                spacing: 2px;
-                for name[i] in root.cloud-names : Rectangle {
-                    height: 36px;
-                    border-radius: 8px;
-                    border-width: i == root.cloud-provider ? 1px : 0px;
-                    border-color: Palette.gold;
-                    TouchArea {
-                        clicked => {
-                            root.cloud-provider = i;
-                            root.cloud-open = false;
-                        }
-                    }
-                    Text {
-                        x: 12px;
-                        width: parent.width - 24px;
-                        height: parent.height;
-                        text: name;
-                        font-size: 14px + Palette.font-offset;
-                        color: i == root.cloud-provider ? Palette.gold : Palette.text;
-                        vertical-alignment: center;
-                    }
-                }
-            }
+        Card {
+            title: "☁️  " + root.cloud-names[root.cloud-provider].to-uppercase();
+            caps: true;
 
             if root.cloud-provider == 0 : InputField {
                 label-text: I18n.cfg-server;
@@ -726,6 +594,101 @@ export component SettingsView inherits Rectangle {
             }
         }
 
+        // ── Currency ─────────────────────────
+        Picker {
+            title: "💱  " + I18n.cfg-currency.to-uppercase();
+            choices: root.currencies;
+            current: root.currency;
+            chosen(code) => {
+                root.currency-edit = code;
+                root.save-currency();
+            }
+            HorizontalLayout {
+                spacing: 8px; height: 36px;
+                Rectangle {
+                    width: 80px; border-radius: 6px;
+                    border-width: 1px; border-color: Palette.card-border;
+                    TextInput {
+                        text <=> root.currency-edit;
+                        font-size: 15px + Palette.font-offset;
+                        color: Palette.text;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+                }
+                ActionBtn {
+                    label: I18n.cfg-save;
+                    bg-color: Palette.gold; text-color: #1a1a1a;
+                    clicked => { root.save-currency(); }
+                }
+            }
+        }
+
+        // ── Categories ───────────────────────
+        Card {
+            title: I18n.cfg-categories;
+            for name in Details.categories : HorizontalLayout {
+                height: 32px; spacing: 8px;
+                Text { text: name; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; }
+                Rectangle { width: 28px;
+                    TouchArea { clicked => { Details.delete-category(name); } }
+                    Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px; height: 36px;
+                Rectangle {
+                    horizontal-stretch: 1; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
+                    category-input := TextInput {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center;
+                        accepted => { Details.add-category(self.text); self.text = ""; }
+                    }
+                }
+                ActionBtn {
+                    label: I18n.cfg-add-profile;
+                    bg-color: Palette.teal; text-color: #1a1a1a;
+                    clicked => { Details.add-category(category-input.text); category-input.text = ""; }
+                }
+            }
+        }
+
+        // ── Master password ──────────────────
+        Card {
+            title: I18n.cfg-master;
+            Text { text: I18n.cfg-master-hint; font-size: 12px + Palette.font-offset; color: Palette.text3; wrap: word-wrap; }
+            if AppLock.enabled : InputField { label-text: I18n.cfg-master-current; value <=> root.current-password; is-password: true; }
+            InputField { label-text: I18n.cfg-master-new; value <=> root.new-password; is-password: true; }
+            ActionBtn {
+                label: I18n.cfg-save;
+                bg-color: Palette.gold; text-color: #1a1a1a;
+                clicked => {
+                    AppLock.set-password(root.current-password, root.new-password);
+                    root.current-password = "";
+                    root.new-password = "";
+                }
+            }
+        }
+
+        // ── Theme ────────────────────────────
+        Card {
+            title: I18n.cfg-theme;
+            Rectangle {
+                height: 40px; border-radius: 8px;
+                border-width: 1px; border-color: Palette.card-border;
+                TouchArea { clicked => { root.toggle-theme(); } }
+                HorizontalLayout {
+                    padding-left: 12px; spacing: 8px;
+                    Text { text: is-dark ? "🌙" : "☀️"; font-size: 20px + Palette.font-offset; vertical-alignment: center; }
+                    Text {
+                        text: is-dark ? I18n.cfg-dark-to-light : I18n.cfg-light-to-dark;
+                        font-size: 15px + Palette.font-offset; font-weight: 600;
+                        color: Palette.text; vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
         // ── Backup ───────────────────────────
         Card {
             title: I18n.cfg-backup;
@@ -785,33 +748,61 @@ export component SettingsView inherits Rectangle {
             }
         }
 
-        // ── Export profil JSON ────────────────
+        // ── Reminder ─────────────────────────
         Card {
-            title: I18n.cfg-export;
-            Text {
-                text: I18n.cfg-export-desc;
-                font-size: 12px + Palette.font-offset;
-                color: Palette.text3; wrap: word-wrap;
+            title: "🔔  " + I18n.cfg-notifications.to-uppercase();
+            caps: true;
+            Toggle {
+                label: I18n.cfg-reminder;
+                on-color: Palette.gold;
+                value <=> Details.notify-enabled;
+                changed(v) => { Details.set-notify-enabled(v); }
             }
-            ActionBtn {
-                label: I18n.cfg-export-btn;
-                bg-color: Palette.card; text-color: Palette.text;
-                clicked => { root.do-export(); }
+            Stepper {
+                label: I18n.cfg-days-before;
+                value: Details.reminder-days;
+                step(delta) => { Details.set-reminder-days(Details.reminder-days + delta); }
+            }
+            Stepper {
+                label: I18n.cfg-time;
+                value: Details.reminder-hour + "h";
+                step(delta) => { Details.set-reminder-hour(Details.reminder-hour + delta); }
+            }
+            HorizontalLayout {
+                alignment: start;
+                ActionBtn { label: I18n.cfg-test; width: 80px; clicked => { Details.test-reminder(); } }
             }
         }
 
-        // ── Import profil JSON ───────────────
+        // ── Tabs ─────────────────────────────
         Card {
-            title: I18n.cfg-import;
-            Text {
-                text: I18n.cfg-import-desc;
-                font-size: 12px + Palette.font-offset;
-                color: Palette.text3; wrap: word-wrap;
-            }
-            ActionBtn {
-                label: I18n.cfg-import-btn;
-                bg-color: Palette.teal; text-color: #1a1a1a;
-                clicked => { root.do-import(); }
+            title: "🗂️  " + I18n.cfg-tabs.to-uppercase();
+            caps: true;
+            Toggle { on-color: Palette.gold; label: I18n.tab-debts; value <=> root.show-debts; changed(v) => { root.set-tab-visible("debts", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-savings; value <=> root.show-savings; changed(v) => { root.set-tab-visible("savings", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible("projection", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-rebates; value <=> root.show-rebates; changed(v) => { root.set-tab-visible("rebates", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible("charts", v); } }
+        }
+
+        // ── Import / Export ──────────────────
+        Card {
+            title: "💾  " + I18n.cfg-manual-io.to-uppercase();
+            caps: true;
+            HorizontalLayout {
+                spacing: 8px; alignment: start;
+                ActionBtn {
+                    label: "📤 " + I18n.cfg-export-short;
+                    width: 120px;
+                    clicked => { root.do-export(); }
+                }
+                ActionBtn {
+                    label: "📂 " + I18n.cfg-browse;
+                    width: 140px;
+                    bg-color: Palette.gold; text-color: #1a1a1a;
+                    clicked => { root.do-import(); }
+                }
             }
         }
 

@@ -6,11 +6,11 @@ use std::sync::{Arc, Mutex};
 
 use crate::config::save_config;
 use crate::fonts;
-use crate::i18n::tr;
+use crate::i18n::{self, tr};
 use crate::push::push_i18n;
 use crate::push::{
-    push_charts, push_debts, push_expenses, push_month, push_projection, push_savings,
-    push_settings,
+    push_charts, push_currencies, push_debts, push_expenses, push_month, push_projection,
+    push_savings, push_settings,
 };
 use crate::state::{AppState, lock};
 use crate::sync;
@@ -318,6 +318,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let cur: String = w.get_settings_currency_edit().into();
             st.storage.set_currency(&cur);
             w.set_currency(st.storage.cfg.currency.clone().into());
+            push_currencies(&w, &st);
             show_toast(&w, &tr(&st.storage.cfg.lang, "t_currency_saved"));
         });
     }
@@ -331,7 +332,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             st.storage.set_lang(&code);
-            fonts::prefer(&code);
+            fonts::prefer(i18n::resolve(&code));
             push_i18n(&w, &code);
             push_month(&w, &st);
             push_charts(&w, &st);

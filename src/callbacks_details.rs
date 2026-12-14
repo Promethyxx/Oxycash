@@ -7,6 +7,7 @@ use crate::config::save_config;
 use crate::crypt;
 use crate::i18n::tr;
 use crate::model::{MONTHS, parse_due, shift_due};
+use crate::notify;
 use crate::push::{push_details, push_month};
 use crate::state::{AppState, Shared, lock};
 use crate::sync;
@@ -40,7 +41,8 @@ fn opened(state: &AppState) {
             &format!("reminders: unreadable due date '{due}'{line}"),
         );
     }
-    announce(state);
+    notify::refresh(&state.storage);
+    notify::catch_up();
 }
 
 /// Check the password, then give access to the files, encrypting them if it is not done yet.
@@ -105,20 +107,6 @@ fn change_password(st: &mut AppState, current: &str, new: &str) -> Option<()> {
     encrypt_files(st, &key);
     Some(())
 }
-
-#[cfg(not(target_os = "android"))]
-fn announce(state: &AppState) {
-    let cfg = &state.storage.cfg;
-    let found = crate::reminders::due_soon(
-        &state.storage.data,
-        jiff::ZonedDateTime::now().date(),
-        cfg.reminder_days,
-    );
-    crate::reminders::notify(tr(&cfg.lang, "rem_title"), &found, &cfg.currency);
-}
-
-#[cfg(target_os = "android")]
-fn announce(_state: &AppState) {}
 
 fn section_key(si: i32) -> &'static str {
     match si {
@@ -234,8 +222,45 @@ pub fn register(window: &AppWindow, state: &Shared) {
             let mut st = lock(&state_ref);
             st.storage.cfg.reminder_days = days.clamp(0, MAX_REMINDER_DAYS) as u32;
             save_config(&st.storage.cfg);
+            notify::settings_changed(&st.storage);
             push_details(&w, &st);
         });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        details.on_set_reminder_hour(move |hour| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            st.storage.cfg.reminder_hour = hour.rem_euclid(24) as u32;
+            save_config(&st.storage.cfg);
+            notify::settings_changed(&st.storage);
+            push_details(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        details.on_set_notify_enabled(move |enabled| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            st.storage.cfg.notify_enabled = enabled;
+            save_config(&st.storage.cfg);
+            #[cfg(target_os = "android")]
+            if enabled {
+                notify::request_permission();
+            }
+            notify::settings_changed(&st.storage);
+            push_details(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        details.on_test_reminder(move || notify::test(&lock(&state_ref).storage));
     }
 
     let app_lock = AppLock::get(window);
