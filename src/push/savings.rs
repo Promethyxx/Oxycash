@@ -1,0 +1,61 @@
+// oxycash-rs - push/savings.rs
+use slint::{ModelRc, VecModel};
+
+use crate::money;
+use crate::state::AppState;
+use crate::{AppWindow, SavingsEntry, SavingsRowItem};
+
+pub fn push_savings(window: &AppWindow, state: &AppState) {
+    let projects = &state.storage.data.savings.savings;
+    let items: Vec<SavingsEntry> = projects
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let has_rows = !p.rows.is_empty();
+            let rows_total = money::sum(p.rows.iter().map(|r| r.saved));
+            let rows_target = money::sum(p.rows.iter().map(|r| r.target));
+            let total = if has_rows { rows_total } else { p.saved };
+            let target = if has_rows && rows_target > 0.01 {
+                rows_target
+            } else {
+                p.target
+            };
+            let pct = if target > 0.01 {
+                ((total / target) * 100.0).min(100.0) as i32
+            } else {
+                0
+            };
+
+            let row_items: Vec<SavingsRowItem> = p
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(ri, r)| {
+                    let rpct = if r.target > 0.01 {
+                        ((r.saved / r.target) * 100.0).min(100.0) as i32
+                    } else {
+                        0
+                    };
+                    SavingsRowItem {
+                        name: r.name.clone().into(),
+                        saved: r.saved as f32,
+                        target: r.target as f32,
+                        percent: rpct,
+                        idx: ri as i32,
+                    }
+                })
+                .collect();
+
+            SavingsEntry {
+                label: p.label.clone().into(),
+                saved: total as f32,
+                target: target as f32,
+                percent: pct,
+                idx: i as i32,
+                open: p.open,
+                rows: ModelRc::new(VecModel::from(row_items)),
+            }
+        })
+        .collect();
+    window.set_savings_list(ModelRc::new(VecModel::from(items)));
+}
