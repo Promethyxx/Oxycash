@@ -14,7 +14,7 @@
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-2024%20edition-orange.svg" alt="Rust"></a>
 </p>
 
-- **Platforms:** `Android` · `Linux x64` · `Windows x64`
+- **Platforms:** `Android` · `Linux x64` · `macOS ARM64` (untested) · `Windows x64`
 - **Languages:** English · French · Amharic · Bengali · Chinese (Simplified) · Dutch · German · Hausa · Hindi · Indonesian · Italian · Japanese · Korean · Marathi · Nigerian Pidgin · Polish · Portuguese (Brazil) · Russian · Spanish · Swahili · Tagalog · Tamil · Telugu · Thai · Turkish · Ukrainian · Vietnamese
 
 Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
@@ -56,6 +56,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - Add languages: Arabic, Egyptian Arabic, Iranian Persian, Urdu
 ## 🟡 NEXT
 - WinGet release
+- Test the macOS ARM64 build
 ### feat:
 - Oxyshop ↔ Oxycash link
 - Automatic deduction of prices announced by Oxyshop
