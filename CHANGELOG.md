@@ -1,14 +1,38 @@
+## [1.7.1] - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- *(crypt)* Sync file and directory before and after atomic replace
+
+### 📚 Documentation
+
+- Add macOS ARM64 to supported platforms
+- Fix README typos and heading levels
+
+### 🚜 Refactor
+
+- *(push)* Split push.rs into one module per view
+
+### 🧪 Testing
+
+- Cover merge, summary, debts and years edge cases
+
+### ⚙️ Miscellaneous Tasks
+
+- Set rust-version to 1.96
+- Add issue templates
 ## [1.7.0] - 2026-12-14
 
 ### 🚀 Features
 
-- Reorganize the settings and pick the language and currency from lists
-- Follow the system language automatically
-- Schedule the payment reminder at a chosen hour
-- Keep separate months and expenses for each year, from 2000 to 2030
-- Export or import a whole profile or a single year
+- Reorganize the settings, add automatic language and schedule the payment reminder
+- Add per-year budgets and let the export pick a profile and a year
+- List years from 2000 to 2030 and export or import a profile or a single year
 
-## [1.6.1] - 2026-12-13
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 1.7.0
+## [1.6.1] - 2026-12-14
 
 ### 🚀 Features
 
@@ -21,22 +45,35 @@
 - Add payment details, reminders, charts and optional master password
 - Set the starting amount and increase of each projection column
 - Merge changes from several people on a shared budget
+- Add a tab for discounts and refunds
+- Encrypt local data with the master password
+- Add macOS support
 
 ### 🐛 Bug Fixes
 
 - Wrong location
 - *(android)* Remove needless returns in path
+- Accept typed reminder dates and log unreadable ones
+- Explain sync and sign-in port error
 
 ### 📚 Documentation
 
 - Update the list of languages
 - Update README and changelog
+- Add local data encryption to the roadmap (README.md)
+
+### ⚡ Performance
+
+- Cache the merged translations
 
 ### ⚙️ Miscellaneous Tasks
 
 - *(release)* 1.3.0
 - (release) 1.4.0
 - (release) 1.5.0
+- Run the checks before a release and build the Flatpak on demand
+- Remove the README copied into i18n
+- Add on-demand macOS DMG workflow
 ## [1.2.0] - 2026-12-12
 
 ### 📚 Documentation
