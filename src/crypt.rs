@@ -122,8 +122,25 @@ fn open(key: Option<&Key>, content: String) -> io::Result<String> {
 pub fn replace(path: &Path, content: &str) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
-    std::fs::write(&temporary, content)?;
-    std::fs::rename(&temporary, path)
+    let temporary = PathBuf::from(temporary);
+    let written =
+        write_synced(&temporary, content).and_then(|()| std::fs::rename(&temporary, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    written?;
+    #[cfg(unix)]
+    if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        let _ = std::fs::File::open(dir).and_then(|dir| dir.sync_all());
+    }
+    Ok(())
+}
+
+fn write_synced(path: &Path, content: &str) -> io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(content.as_bytes())?;
+    file.sync_all()
 }
 
 pub fn read(path: &Path) -> io::Result<String> {
@@ -221,6 +238,19 @@ mod tests {
 
         convert(std::slice::from_ref(&dir), &key, false)?;
         assert_eq!(std::fs::read_to_string(&data)?, "rent 1200");
+        std::fs::remove_dir_all(&dir)
+    }
+
+    #[test]
+    fn replacing_a_file_leaves_no_temporary_behind() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let target = dir.join("oxycash_a.json");
+        replace(&target, "first")?;
+        replace(&target, "second")?;
+        assert_eq!(std::fs::read_to_string(&target)?, "second");
+        assert!(!dir.join("oxycash_a.json.tmp").exists());
+        assert!(replace(&dir.join("missing").join("oxycash_b.json"), "x").is_err());
         std::fs::remove_dir_all(&dir)
     }
 }
