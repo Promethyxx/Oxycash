@@ -188,6 +188,7 @@ pub fn set_debt_months(
     } else {
         data.debts[di].creditor.clone()
     };
+    let receivable = data.debts[di].receivable;
     let current = debt_month_amounts(data, &id);
     for mi in 0..12 {
         let target = round2(amounts[mi]).max(0.0);
@@ -224,7 +225,12 @@ pub fn set_debt_months(
         }
         let need = round2(target - kept);
         if need > 0.005 {
-            month.variables.push(Line {
+            let section = if receivable {
+                &mut month.income
+            } else {
+                &mut month.variables
+            };
+            section.push(Line {
                 name: name.clone(),
                 bank: need,
                 cash: 0.0,
@@ -232,10 +238,45 @@ pub fn set_debt_months(
                 debt_id: Some(id.clone()),
                 ..Line::default()
             });
-            month.variables.sort_by_key(|a| a.name.to_lowercase());
+            section.sort_by_key(|a| a.name.to_lowercase());
         }
     }
     true
+}
+
+/// Moves the unpaid lines of a debt to the section matching its direction.
+pub fn move_debt_lines(data: &mut AppData, id: &str, receivable: bool) {
+    if id.is_empty() {
+        return;
+    }
+    for m in data.months.values_mut() {
+        let mut moved: Vec<Line> = Vec::new();
+        let sources = if receivable {
+            [&mut m.withdrawals, &mut m.fixed, &mut m.variables]
+        } else {
+            [&mut m.income, &mut m.fixed, &mut m.withdrawals]
+        };
+        for lines in sources {
+            let mut i = 0;
+            while i < lines.len() {
+                if lines[i].debt_id.as_deref() == Some(id) && lines[i].payments.is_empty() {
+                    moved.push(lines.remove(i));
+                } else {
+                    i += 1;
+                }
+            }
+        }
+        if moved.is_empty() {
+            continue;
+        }
+        let target = if receivable {
+            &mut m.income
+        } else {
+            &mut m.variables
+        };
+        target.extend(moved);
+        target.sort_by_key(|a| a.name.to_lowercase());
+    }
 }
 
 pub fn recurrence_amounts(
@@ -301,6 +342,7 @@ pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
                 balance_ok: 0.0,
                 status: d.status.clone(),
                 date: d.date.clone(),
+                receivable: d.receivable,
             })
         })
         .collect()
@@ -392,6 +434,25 @@ mod tests {
             out.map(|a| (a[0], a[1], a[2], a[3])),
             Some((200.0, 200.0, 100.0, 0.0))
         );
+    }
+
+    #[test]
+    fn receivable_debts_are_written_as_income() {
+        let mut data = debt_data();
+        data.debts[0].receivable = true;
+        let mut amounts = [0.0; 12];
+        amounts[2] = 80.0;
+        assert!(set_debt_months(&mut data, 0, &amounts, "Debt"));
+        let m = &data.months[MONTHS[2]];
+        assert_eq!(m.income.len(), 1);
+        assert!(m.variables.is_empty());
+        assert_eq!(debt_month_amounts(&data, &data.debts[0].id), amounts);
+
+        let id = data.debts[0].id.clone();
+        move_debt_lines(&mut data, &id, false);
+        let m = &data.months[MONTHS[2]];
+        assert!(m.income.is_empty());
+        assert_eq!(m.variables.len(), 1);
     }
 
     #[test]

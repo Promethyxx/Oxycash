@@ -208,6 +208,9 @@ pub struct Debt {
     pub status: String,
     #[serde(default)]
     pub date: String,
+    /// Money owed to the user instead of by the user
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub receivable: bool,
 }
 
 // --- Savings

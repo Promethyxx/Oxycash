@@ -13,6 +13,7 @@ export struct DebtItem {
     balance-ok: float,
     status: string,
     date: string,
+    receivable: bool,
     idx: int,
     planned: string,
     paid: string,
@@ -92,6 +93,28 @@ component DebtCard inherits Rectangle {
     VerticalLayout {
         padding: 12px;
         spacing: 6px;
+
+        // Row 0: Direction
+        HorizontalLayout {
+            spacing: 6px;
+            height: 26px;
+            for lbl[i] in [I18n.deb-owe, I18n.deb-owed] : Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 5px;
+                border-width: 1px;
+                border-color: (debt.receivable ? 1 : 0) == i ? (i == 1 ? Palette.green : Palette.danger) : Palette.card-border;
+                background: (debt.receivable ? 1 : 0) == i ? (i == 1 ? Palette.green : Palette.danger).with-alpha(0.2) : transparent;
+                TouchArea { clicked => { root.update-field(debt.idx, "receivable", i == 1 ? "1" : "0"); } }
+                Text {
+                    text: lbl;
+                    font-size: 13px + Palette.font-offset;
+                    font-weight: 600;
+                    color: (debt.receivable ? 1 : 0) == i ? (i == 1 ? Palette.green : Palette.danger) : Palette.text2;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
 
         // Row 1: Creditor + delete
         HorizontalLayout {
@@ -187,7 +210,7 @@ component DebtCard inherits Rectangle {
                 TextInput {
                     text: debt.balance;
                     font-size: 14px + Palette.font-offset;
-                    color: Palette.danger;
+                    color: debt.receivable ? Palette.green : Palette.danger;
                     horizontal-alignment: right;
                     input-type: decimal;
                     vertical-alignment: center;
@@ -415,6 +438,9 @@ export component DebtsView inherits Flickable {
     in property <string>     currency:     "CHF";
     in property <string>     total-due:    "0";
     in property <string>     total-neg:    "0";
+    in property <string>     total-owed:   "0";
+    in property <string>     net:          "0";
+    in property <bool>       has-receivable: false;
     in property <int>        settled:      0;
     in property <[DebtItem]> debts:        [];
 
@@ -451,10 +477,12 @@ export component DebtsView inherits Flickable {
             background: Palette.card;
             border-width: 1px;
             border-color: Palette.card-border;
-            height: 64px;
+            height: has-receivable ? 120px : 64px;
 
-            HorizontalLayout {
-                padding: 14px;
+            VerticalLayout {
+              padding: 14px;
+              spacing: 8px;
+              HorizontalLayout {
                 spacing: 8px;
 
                 VerticalLayout {
@@ -475,6 +503,23 @@ export component DebtsView inherits Flickable {
                     Text { text: I18n.deb-settled;         font-size: 14px + Palette.font-offset;  font-weight: 600; color: Palette.text3; }
                     Text { text: settled;            font-size: 18px + Palette.font-offset; font-weight: 700; color: Palette.teal; }
                 }
+              }
+              if has-receivable : HorizontalLayout {
+                spacing: 8px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: I18n.deb-owed;            font-size: 14px + Palette.font-offset;  font-weight: 600; color: Palette.text3; }
+                    Text { text: total-owed + " " + currency; font-size: 18px + Palette.font-offset; font-weight: 700; color: Palette.green; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: I18n.deb-net;             font-size: 14px + Palette.font-offset;  font-weight: 600; color: Palette.text3; }
+                    Text { text: net + " " + currency;     font-size: 18px + Palette.font-offset; font-weight: 700; color: Palette.teal; }
+                }
+              }
             }
         }
 

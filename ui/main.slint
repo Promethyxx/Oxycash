@@ -267,6 +267,9 @@ export component AppWindow inherits Window {
     // Debts properties
     in property <string>     debts-total-due:  "0";
     in property <string>     debts-total-neg:  "0";
+    in property <string>     debts-total-owed: "0";
+    in property <string>     debts-net:        "0";
+    in property <bool>       debts-has-receivable: false;
     in property <int>        debts-settled:    0;
     in property <[DebtItem]> debts-list:       [];
 
@@ -542,6 +545,9 @@ export component AppWindow inherits Window {
                 currency:   currency;
                 total-due:  debts-total-due;
                 total-neg:  debts-total-neg;
+                total-owed: debts-total-owed;
+                net:        debts-net;
+                has-receivable: debts-has-receivable;
                 settled:    debts-settled;
                 debts:      debts-list;
                 add-debt           => { root.add-debt(); }

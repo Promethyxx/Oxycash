@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::AppWindow;
 use crate::compute::{
-    debts_for_export, recurrence_amounts, rename_debt, set_debt_months, sync_expenses_from_months,
+    debts_for_export, move_debt_lines, recurrence_amounts, rename_debt, set_debt_months,
+    sync_expenses_from_months,
 };
 use crate::i18n::tr;
 use crate::model::{
@@ -26,6 +27,7 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
         return false;
     }
     let mut rename: Option<(String, String)> = None;
+    let mut kind_changed: Option<(String, bool)> = None;
     {
         let d = &mut st.storage.data.debts[i];
         match f {
@@ -47,8 +49,23 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
             }
             "status" => d.status = v,
             "date" => d.date = v,
+            "receivable" => {
+                let receivable = v == "1";
+                if d.receivable != receivable {
+                    d.receivable = receivable;
+                    kind_changed = Some((d.id.clone(), receivable));
+                }
+            }
             _ => {}
         }
+    }
+    if let Some((id, receivable)) = kind_changed {
+        move_debt_lines(&mut st.storage.data, &id, receivable);
+        for si in 0..4 {
+            st.collapse_lines(si);
+        }
+        st.ensure_expanded();
+        sync_expenses_from_months(st);
     }
     if let Some((id, name)) = rename {
         rename_debt(&mut st.storage.data, &id, &name);

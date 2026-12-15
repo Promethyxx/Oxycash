@@ -10,8 +10,10 @@ use crate::{AppWindow, DebtItem};
 pub fn push_debts(window: &AppWindow, state: &AppState) {
     let debts = &state.storage.data.debts;
 
-    let total_due = money::sum(debts.iter().map(|d| d.balance));
-    let total_neg = money::sum(debts.iter().map(|d| d.balance_ok));
+    let total_due = money::sum(debts.iter().filter(|d| !d.receivable).map(|d| d.balance));
+    let total_neg = money::sum(debts.iter().filter(|d| !d.receivable).map(|d| d.balance_ok));
+    let total_owed = money::sum(debts.iter().filter(|d| d.receivable).map(|d| d.balance));
+    let has_receivable = debts.iter().any(|d| d.receivable);
     let settled: i32 = debts
         .iter()
         .filter(|d| d.balance_ok >= d.balance && d.balance > 0.0)
@@ -19,6 +21,9 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
 
     window.set_debts_total_due(fmt(total_due).into());
     window.set_debts_total_neg(fmt(total_neg).into());
+    window.set_debts_total_owed(fmt(total_owed).into());
+    window.set_debts_net(fmt(round2(total_owed - total_due)).into());
+    window.set_debts_has_receivable(has_receivable);
     window.set_debts_settled(settled);
 
     let items: Vec<DebtItem> = debts
@@ -58,6 +63,7 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
                 balance_ok: d.balance_ok as f32,
                 status: d.status.clone().into(),
                 date: d.date.clone().into(),
+                receivable: d.receivable,
                 idx: i as i32,
                 planned: fmt(ds.planned).into(),
                 paid: fmt(ds.paid).into(),

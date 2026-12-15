@@ -85,6 +85,9 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_deb_negotiated, "deb_negotiated");
     set!(set_deb_settled, "deb_settled");
     set!(set_deb_add, "deb_add");
+    set!(set_deb_owe, "deb_owe");
+    set!(set_deb_owed, "deb_owed");
+    set!(set_deb_net, "deb_net");
     set!(set_deb_rep, "deb_rep");
     set!(set_deb_pursuit, "deb_pursuit");
     set!(set_deb_due, "deb_due");
