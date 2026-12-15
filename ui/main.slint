@@ -52,6 +52,75 @@ component TabButton inherits Rectangle {
     }
 }
 
+component MonthDropdown inherits HorizontalLayout {
+    in property <[string]> labels;
+    in property <int> index;
+    callback selected;
+    callback picked(int);
+
+    spacing: 2px;
+    height: 32px;
+
+    Rectangle {
+        width: max(42px, month-text.preferred-width + 24px);
+        border-radius: 8px;
+        background: Palette.gold;
+        TouchArea { clicked => { root.selected(); } }
+        month-text := Text {
+            x: 12px;
+            text: labels[index];
+            font-size: 13px + Palette.font-offset;
+            font-weight: 600;
+            color: #1a1a1a;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        width: 32px;
+        border-radius: 8px;
+        background: Palette.gold;
+        TouchArea { clicked => { popup.show(); } }
+        Text {
+            text: "+";
+            font-size: 15px + Palette.font-offset;
+            font-weight: 700;
+            color: #1a1a1a;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        popup := PopupWindow {
+            x: 0px;
+            y: parent.height + 4px;
+            width: 160px;
+            Rectangle {
+                background: Palette.bg;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Palette.card-border;
+                VerticalLayout {
+                    padding: 4px;
+                    for label[i] in labels : Rectangle {
+                        height: 32px;
+                        border-radius: 6px;
+                        background: i == index ? Palette.gold : (ta.has-hover ? Palette.card-border : transparent);
+                        ta := TouchArea { clicked => { root.picked(i); } }
+                        Text {
+                            x: 12px;
+                            text: label;
+                            font-size: 13px + Palette.font-offset;
+                            font-weight: 600;
+                            color: i == index ? #1a1a1a : Palette.text2;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 component SyncBadge inherits Rectangle {
     in property <string> name;
     in property <string> status;
@@ -107,7 +176,27 @@ export component AppWindow inherits Window {
     min-width: 320px;
     min-height: 480px;
 
+    pure function month-index(t: Tab) -> int {
+        t == Tab.JAN ? 0 : t == Tab.FEB ? 1 : t == Tab.MAR ? 2 : t == Tab.APR ? 3
+        : t == Tab.MAI ? 4 : t == Tab.JUN ? 5 : t == Tab.JUL ? 6 : t == Tab.AUG ? 7
+        : t == Tab.SEP ? 8 : t == Tab.OCT ? 9 : t == Tab.NOV ? 10 : t == Tab.DEC ? 11 : -1
+    }
+
+    pure function month-tab(i: int) -> Tab {
+        i == 0 ? Tab.JAN : i == 1 ? Tab.FEB : i == 2 ? Tab.MAR : i == 3 ? Tab.APR
+        : i == 4 ? Tab.MAI : i == 5 ? Tab.JUN : i == 6 ? Tab.JUL : i == 7 ? Tab.AUG
+        : i == 8 ? Tab.SEP : i == 9 ? Tab.OCT : i == 10 ? Tab.NOV : Tab.DEC
+    }
+
     in-out property <Tab>   current-tab:     Tab.JAN;
+    in-out property <int>   selected-month:  0;
+
+    changed current-tab => {
+        if (root.month-index(root.current-tab) >= 0) {
+            root.selected-month = root.month-index(root.current-tab);
+        }
+    }
+
     in property <string>    app-version:     "";
     in property <string>    profile-name:    "Default";
     in property <string>    sync-status:     "local";
@@ -388,18 +477,12 @@ export component AppWindow inherits Window {
                         spacing: 4px;
                         alignment: start;
 
-                        TabButton { label: I18n.jan; active: current-tab == Tab.JAN; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.JAN); } }
-                        TabButton { label: I18n.feb; active: current-tab == Tab.FEB; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.FEB); } }
-                        TabButton { label: I18n.mar; active: current-tab == Tab.MAR; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.MAR); } }
-                        TabButton { label: I18n.apr; active: current-tab == Tab.APR; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.APR); } }
-                        TabButton { label: I18n.mai; active: current-tab == Tab.MAI; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.MAI); } }
-                        TabButton { label: I18n.jun; active: current-tab == Tab.JUN; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.JUN); } }
-                        TabButton { label: I18n.jul; active: current-tab == Tab.JUL; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.JUL); } }
-                        TabButton { label: I18n.aug; active: current-tab == Tab.AUG; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.AUG); } }
-                        TabButton { label: I18n.sep; active: current-tab == Tab.SEP; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.SEP); } }
-                        TabButton { label: I18n.oct; active: current-tab == Tab.OCT; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.OCT); } }
-                        TabButton { label: I18n.nov; active: current-tab == Tab.NOV; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.NOV); } }
-                        TabButton { label: I18n.dec; active: current-tab == Tab.DEC; special: false; active-color: Palette.gold; clicked => { root.tab-changed(Tab.DEC); } }
+                        MonthDropdown {
+                            labels: [I18n.jan, I18n.feb, I18n.mar, I18n.apr, I18n.mai, I18n.jun, I18n.jul, I18n.aug, I18n.sep, I18n.oct, I18n.nov, I18n.dec];
+                            index: root.selected-month;
+                            selected => { root.tab-changed(root.month-tab(root.selected-month)); }
+                            picked(i) => { root.tab-changed(root.month-tab(i)); }
+                        }
 
                         if show-debts : TabButton { label: I18n.tab-debts;     active: current-tab == Tab.Debts;     special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Debts); } }
                         if show-savings : TabButton { label: I18n.tab-savings;   active: current-tab == Tab.Savings;   special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Savings); } }
