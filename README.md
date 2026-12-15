@@ -44,25 +44,25 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 1. Download the latest release from [Releases](https://github.com/Promethyxx/Oxycash/releases)
 2. Run the executable - no installation needed
 3. Set up your profile, it will be stored in a JSON
-4. You can import or export JSON profilea
+4. You can import or export JSON profiles
 5. You can use it locally or through Webdav
-6. Enjoy !
+6. Enjoy!
 
 ---
-# Roadmap
+## Roadmap
 
-## 🟢 IN PROGRESS
-### chore:
+### 🟢 IN PROGRESS
+#### chore:
 - Add languages: Arabic, Egyptian Arabic, Iranian Persian, Urdu
-## 🟡 NEXT
+### 🟡 NEXT
 - WinGet release
 - Test the macOS ARM64 build
-### feat:
+#### feat:
 - Oxyshop ↔ Oxycash link
 - Automatic deduction of prices announced by Oxyshop
 - Shares tracking
 - Import from CSV and XLSX
-## 🔵 LATER
-### ci:
+### 🔵 LATER
+#### ci:
 - Automate WinGet updates through CI
 ---
