@@ -202,4 +202,112 @@ mod tests {
         let names: Vec<_> = january.variables.iter().map(|l| l.name.as_str()).collect();
         assert_eq!(names, ["phone"]);
     }
+
+    fn paid_line(name: &str, debt: Option<&str>, amount: f64) -> Line {
+        Line {
+            bank: amount,
+            debt_id: debt.map(String::from),
+            payments: vec![Payment {
+                date: "2026-01-10".into(),
+                amount,
+                quick: false,
+            }],
+            ..Line::new(name)
+        }
+    }
+
+    #[test]
+    fn a_suffix_that_is_not_a_year_stays_in_the_name() {
+        assert_eq!(split_doc("home-abc"), ("home-abc", BASE_YEAR));
+        assert_eq!(split_doc("home-2031"), ("home", 2031));
+    }
+
+    #[test]
+    fn payments_are_added_up_for_each_debt() {
+        let mut data = AppData::new_empty();
+        let jan = data.months.entry("JAN".into()).or_default();
+        jan.fixed.push(paid_line("a", Some("d1"), 30.0));
+        jan.variables.push(paid_line("b", Some("d2"), 5.0));
+        jan.variables.push(paid_line("c", None, 99.0));
+        let feb = data.months.entry("FEB".into()).or_default();
+        feb.income.push(paid_line("d", Some("d1"), 20.0));
+        let paid = debt_payments(&data);
+        assert_eq!(paid.len(), 2);
+        assert_eq!(paid.get("d1"), Some(&50.0));
+        assert_eq!(paid.get("d2"), Some(&5.0));
+    }
+
+    #[test]
+    fn a_year_replaces_the_months_and_keeps_the_shared_lists() {
+        let mut shared = AppData::new_empty();
+        shared.debts.push(crate::model::Debt {
+            creditor: "Bank".into(),
+            ..Default::default()
+        });
+        let mut year = AppData::new_empty();
+        year.months
+            .entry("JAN".into())
+            .or_default()
+            .fixed
+            .push(Line::new("other"));
+        assert!(shared.year_part().debts.is_empty());
+        let merged = shared.with_year(&year);
+        assert_eq!(merged.debts.len(), 1);
+        let names: Vec<_> = merged.months["JAN"]
+            .fixed
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect();
+        assert_eq!(names, ["other"]);
+    }
+
+    #[test]
+    fn only_the_empty_shared_lists_are_filled() {
+        let debt = |name: &str| crate::model::Debt {
+            creditor: name.into(),
+            ..Default::default()
+        };
+        let mut source = AppData::default();
+        source.debts.push(debt("source"));
+        source.categories.push("food".into());
+        let mut target = AppData::default();
+        target.debts.push(debt("mine"));
+        target.fill_missing_shared(&source);
+        assert_eq!(target.debts.len(), 1);
+        assert_eq!(target.debts[0].creditor, "mine");
+        assert_eq!(target.categories, ["food"]);
+    }
+
+    #[test]
+    fn a_new_year_leaves_out_debt_and_rebate_lines() {
+        let mut data = AppData::new_empty();
+        let jan = data.months.entry("JAN".into()).or_default();
+        jan.fixed.push(Line::new("rent"));
+        jan.fixed.push(paid_line("loan", Some("d1"), 10.0));
+        jan.fixed.push(Line {
+            rebate_id: "r1".into(),
+            ..Line::new("refund")
+        });
+        let next = data.next_year(2);
+        let names: Vec<_> = next.months["JAN"]
+            .fixed
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect();
+        assert_eq!(names, ["rent"]);
+    }
+
+    #[test]
+    fn a_profile_bundle_survives_a_round_trip() -> Result<(), serde_json::Error> {
+        let bundle = ProfileBundle {
+            name: "Home".into(),
+            shared: AppData::new_empty(),
+            years: BTreeMap::from([(2027, AppData::new_empty()), (2028, AppData::new_empty())]),
+        };
+        let back: ProfileBundle = serde_json::from_str(&serde_json::to_string(&bundle)?)?;
+        assert_eq!(back.name, "Home");
+        assert_eq!(back.years.keys().copied().collect::<Vec<_>>(), [2027, 2028]);
+        assert_eq!(back.shared.months.len(), 12);
+        Ok(())
+    }
 }

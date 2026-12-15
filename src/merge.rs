@@ -253,4 +253,123 @@ mod tests {
             json!([pay(2), pay(3), pay(4)])
         );
     }
+
+    fn split_line(bank: u32, cash: u32) -> Value {
+        json!({ "id": "1", "name": "rent", "banque": bank, "cash": cash })
+    }
+
+    #[test]
+    fn bank_and_cash_edited_on_different_sides_are_both_kept() {
+        let base = json!([split_line(100, 0)]);
+        let local = json!([split_line(150, 0)]);
+        let remote = json!([split_line(100, 50)]);
+        assert_eq!(merge(&base, &local, &remote), json!([split_line(150, 50)]));
+    }
+
+    #[test]
+    fn bank_edited_on_both_sides_keeps_the_local_value() {
+        let base = json!([split_line(100, 0)]);
+        let local = json!([split_line(150, 0)]);
+        let remote = json!([split_line(120, 30)]);
+        assert_eq!(merge(&base, &local, &remote), json!([split_line(150, 30)]));
+    }
+
+    #[test]
+    fn an_unchanged_side_returns_the_other() {
+        let base = json!({ "a": 1 });
+        let changed = json!({ "a": 2 });
+        assert_eq!(merge(&base, &base, &changed), changed);
+        assert_eq!(merge(&base, &changed, &base), changed);
+        assert_eq!(merge(&base, &changed, &changed), changed);
+    }
+
+    #[test]
+    fn the_projection_is_taken_as_one_block() {
+        let table = |v: [u32; 2]| json!({ "viabilite": { "v": v } });
+        let (base, local, remote) = (table([1, 2]), table([5, 2]), table([1, 9]));
+        assert_eq!(merge(&base, &local, &remote), table([5, 2]));
+        let touched = json!({ "viabilite": { "v": [1, 2] }, "x": 2 });
+        let base = json!({ "viabilite": { "v": [1, 2] }, "x": 1 });
+        assert_eq!(
+            merge(
+                &base,
+                &touched,
+                &json!({ "viabilite": { "v": [9, 9] }, "x": 1 })
+            ),
+            json!({ "viabilite": { "v": [9, 9] }, "x": 2 })
+        );
+    }
+
+    #[test]
+    fn number_lists_merge_by_position_unless_their_length_differs() {
+        assert_eq!(
+            merge(&json!([1, 2]), &json!([5, 2]), &json!([1, 9])),
+            json!([5, 9])
+        );
+        assert_eq!(
+            merge(&json!([1, 2]), &json!([1, 2, 3]), &json!([1, 5])),
+            json!([1, 2, 3])
+        );
+    }
+
+    #[test]
+    fn a_key_removed_on_one_side_returns_only_if_the_other_edited_it() {
+        let base = json!({ "a": 1, "b": 2 });
+        let local = json!({ "a": 1 });
+        assert_eq!(
+            merge(&base, &local, &json!({ "a": 2, "b": 2 })),
+            json!({ "a": 2 })
+        );
+        assert_eq!(
+            merge(&base, &local, &json!({ "a": 1, "b": 3 })),
+            json!({ "a": 1, "b": 3 })
+        );
+    }
+
+    #[test]
+    fn a_line_added_on_both_sides_is_not_duplicated() {
+        let base = json!([line("0", "z", 0)]);
+        let local = json!([line("0", "z", 0), line("1", "a", 1)]);
+        let remote = json!([line("0", "z", 0), line("1", "a", 1), line("2", "b", 2)]);
+        assert_eq!(
+            merge(&base, &local, &remote),
+            json!([line("0", "z", 0), line("1", "a", 1), line("2", "b", 2)])
+        );
+
+        let base = json!([line("", "x", 0)]);
+        let local = json!([line("", "x", 0), line("", "n", 1)]);
+        let remote = json!([line("", "x", 0), line("", "n", 1), line("", "m", 2)]);
+        assert_eq!(
+            merge(&base, &local, &remote),
+            json!([line("", "x", 0), line("", "n", 1), line("", "m", 2)])
+        );
+    }
+
+    #[test]
+    fn a_sorted_list_stays_sorted_after_the_merge() {
+        let base = json!([line("1", "a", 1)]);
+        let local = json!([line("1", "a", 1), line("3", "c", 3)]);
+        let remote = json!([line("1", "a", 1), line("2", "b", 2)]);
+        assert_eq!(
+            merge(&base, &local, &remote),
+            json!([line("1", "a", 1), line("2", "b", 2), line("3", "c", 3)])
+        );
+    }
+
+    #[test]
+    fn a_payment_removed_on_each_side_is_removed() {
+        let pay = |n| json!({ "date": "2026-01-01", "amount": n });
+        let base = json!([pay(1), pay(2), pay(3)]);
+        let local = json!([pay(1), pay(3)]);
+        let remote = json!([pay(1), pay(2)]);
+        assert_eq!(merge(&base, &local, &remote), json!([pay(1)]));
+    }
+
+    #[test]
+    fn values_of_different_types_keep_the_local_one() {
+        let base = json!({ "a": 1 });
+        let local = json!({ "a": "x" });
+        let remote = json!({ "a": [1] });
+        assert_eq!(merge(&base, &local, &remote), json!({ "a": "x" }));
+    }
 }

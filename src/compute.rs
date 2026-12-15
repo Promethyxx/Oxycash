@@ -418,4 +418,158 @@ mod tests {
         let count = data.months.values().filter(|m| !m.fixed.is_empty()).count();
         assert_eq!(count, 4);
     }
+
+    fn debt_line(name: &str, bank: f64, paid: f64) -> Line {
+        let mut l = line(bank, 0.0, paid);
+        l.name = name.into();
+        l.debt_id = Some("d1".into());
+        l
+    }
+
+    fn data_with_debt(balance: f64, balance_ok: f64) -> AppData {
+        let mut data = AppData::new_empty();
+        data.debts.push(Debt {
+            id: "d1".into(),
+            creditor: "Bank".into(),
+            balance,
+            balance_ok,
+            ..Debt::default()
+        });
+        data
+    }
+
+    fn month_mut<'a>(data: &'a mut AppData, key: &str) -> &'a mut Month {
+        data.months.entry(key.to_string()).or_default()
+    }
+
+    #[test]
+    fn an_empty_month_has_no_totals() {
+        let s = compute_summary(&Month::default());
+        assert_eq!(
+            [
+                s.income,
+                s.paid,
+                s.topay,
+                s.forecast,
+                s.balance,
+                s.withdrawals,
+                s.expenses
+            ],
+            [0.0; 7]
+        );
+    }
+
+    #[test]
+    fn withdrawals_move_money_from_bank_to_cash() {
+        let m = Month {
+            income: vec![line(1000.0, 0.0, 1000.0)],
+            withdrawals: vec![line(200.0, 0.0, 150.0)],
+            variables: vec![line(0.0, 100.0, 60.0)],
+            ..Default::default()
+        };
+        let s = compute_summary(&m);
+        assert_eq!((s.income, s.income_b, s.income_c), (1000.0, 1000.0, 0.0));
+        assert_eq!((s.paid, s.paid_b, s.paid_c), (210.0, 150.0, 60.0));
+        assert_eq!((s.topay, s.topay_b, s.topay_c), (40.0, 0.0, 40.0));
+        assert_eq!(
+            (s.forecast, s.forecast_b, s.forecast_c),
+            (900.0, 800.0, 100.0)
+        );
+        assert_eq!((s.balance, s.balance_b, s.balance_c), (940.0, 850.0, 90.0));
+        assert_eq!((s.withdrawals, s.expenses), (200.0, 100.0));
+    }
+
+    #[test]
+    fn debt_stats_add_payments_made_in_other_years() {
+        let mut data = data_with_debt(500.0, 0.0);
+        month_mut(&mut data, "JAN")
+            .variables
+            .push(debt_line("Bank", 100.0, 40.0));
+        data.paid_elsewhere.insert("d1".into(), 25.0);
+        let s = debt_stats(&data, "d1");
+        assert_eq!((s.planned, s.paid), (100.0, 65.0));
+        let none = debt_stats(&data, "");
+        assert_eq!((none.planned, none.paid), (0.0, 0.0));
+    }
+
+    #[test]
+    fn recurrence_follows_the_frequency_and_the_start_month() {
+        let out = recurrence_amounts(&data_with_debt(500.0, 0.0), 0, 200.0, 2, 1);
+        assert_eq!(
+            out,
+            Some([
+                0.0, 200.0, 0.0, 200.0, 0.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+            ])
+        );
+    }
+
+    #[test]
+    fn recurrence_targets_the_agreed_balance_when_there_is_one() {
+        let out = recurrence_amounts(&data_with_debt(500.0, 300.0), 0, 200.0, 1, 0);
+        assert_eq!(out.map(|a| (a[0], a[1], a[2])), Some((200.0, 100.0, 0.0)));
+    }
+
+    #[test]
+    fn recurrence_rejects_invalid_input() {
+        let data = data_with_debt(500.0, 0.0);
+        assert_eq!(recurrence_amounts(&data, 1, 100.0, 1, 0), None);
+        assert_eq!(recurrence_amounts(&data, 0, 100.0, 0, 0), None);
+        assert_eq!(recurrence_amounts(&data, 0, 100.0, 1, 12), None);
+        assert_eq!(recurrence_amounts(&data, 0, -1.0, 1, 0), None);
+        assert_eq!(recurrence_amounts(&data, 0, f64::NAN, 1, 0), None);
+    }
+
+    #[test]
+    fn lowering_a_debt_month_keeps_the_lines_already_paid() {
+        let mut data = data_with_debt(500.0, 0.0);
+        month_mut(&mut data, "JAN")
+            .variables
+            .push(debt_line("Bank", 100.0, 100.0));
+        let mut amounts = [0.0; 12];
+        assert!(set_debt_months(&mut data, 0, &amounts, "Debt"));
+        assert_eq!(debt_month_amounts(&data, "d1")[0], 100.0);
+        amounts[0] = 300.0;
+        assert!(set_debt_months(&mut data, 0, &amounts, "Debt"));
+        assert_eq!(debt_month_amounts(&data, "d1")[0], 300.0);
+        assert_eq!(month_mut(&mut data, "JAN").variables.len(), 2);
+        assert!(!set_debt_months(&mut data, 3, &amounts, "Debt"));
+    }
+
+    #[test]
+    fn fully_paid_debts_are_left_out_of_the_export() {
+        let mut data = data_with_debt(300.0, 0.0);
+        data.debts.push(Debt {
+            id: "d2".into(),
+            creditor: "Shop".into(),
+            balance: 100.0,
+            ..Debt::default()
+        });
+        data.paid_elsewhere.insert("d1".into(), 50.0);
+        data.paid_elsewhere.insert("d2".into(), 100.0);
+        let out = debts_for_export(&data);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].creditor, "Bank");
+        assert_eq!(out[0].balance, 250.0);
+        assert!(out[0].id.is_empty());
+        assert_eq!(out[0].balance_ok, 0.0);
+    }
+
+    #[test]
+    fn renaming_a_debt_renames_and_sorts_its_lines() {
+        let mut data = data_with_debt(500.0, 0.0);
+        let month = month_mut(&mut data, "JAN");
+        month.variables.push(Line::new("Beta"));
+        month.variables.push(debt_line("Zeta", 10.0, 0.0));
+        rename_debt(&mut data, "d1", "Alpha");
+        let names: Vec<_> = month_mut(&mut data, "JAN")
+            .variables
+            .iter()
+            .map(|l| l.name.clone())
+            .collect();
+        assert_eq!(names, ["Alpha", "Beta"]);
+        assert_eq!(data.debts[0].creditor, "Alpha");
+        rename_debt(&mut data, "d1", "  ");
+        rename_debt(&mut data, "", "Other");
+        assert_eq!(data.debts[0].creditor, "Alpha");
+    }
 }
