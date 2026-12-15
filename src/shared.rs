@@ -93,6 +93,15 @@ pub fn write_base(cfg: &Config, slug: &str, target: u64, json: &str) {
     }
 }
 
+pub fn move_base(cfg: &Config, from: &str, to: &str) {
+    let (from, to) = (base_file(cfg, from), base_file(cfg, to));
+    if from.exists()
+        && let Err(e) = std::fs::rename(&from, &to)
+    {
+        log_dav(cfg, &format!("sync: move reference copy failed: {e}"));
+    }
+}
+
 pub fn forget_base(cfg: &Config, slug: &str) {
     let _ = std::fs::remove_file(base_file(cfg, slug));
 }

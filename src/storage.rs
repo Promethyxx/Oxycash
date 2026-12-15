@@ -80,6 +80,39 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
     Some(sync)
 }
 
+/// The live profile that a removed one was renamed into, if any.
+fn rename_target(cfg: &Config, slug: &str) -> Option<String> {
+    let mut current = slug;
+    for _ in 0..=cfg.removed.len() {
+        let next = cfg
+            .removed
+            .iter()
+            .find(|e| e.slug == current)?
+            .renamed_to
+            .as_deref()?;
+        if cfg.profiles.iter().any(|p| p.slug == next) {
+            return Some(next.to_string());
+        }
+        current = next;
+    }
+    None
+}
+
+/// Move a local document, and its reference copy, to the renamed profile.
+fn follow_rename(cfg: &Config, doc: &str, new_slug: &str) -> bool {
+    let new_doc = years::doc(new_slug, years::split_doc(doc).1);
+    let (from, to) = (local_data_file(cfg, doc), local_data_file(cfg, &new_doc));
+    if to.exists() {
+        return false;
+    }
+    if let Err(e) = std::fs::rename(&from, &to) {
+        log_dav(cfg, &format!("profiles: move {from:?} failed: {e}"));
+        return false;
+    }
+    shared::move_base(cfg, doc, &new_doc);
+    true
+}
+
 fn forget_password(cfg: &Config, account: &str) {
     if let Err(e) = secrets::delete(account) {
         log_dav(cfg, &format!("vault: delete {account} failed: {e}"));
@@ -292,9 +325,15 @@ impl Storage {
             .iter()
             .filter(|p| self.cfg.profiles.iter().all(|n| n.slug != p.slug))
         {
+            let renamed_to = rename_target(&self.cfg, &gone.slug);
             for doc in years::docs(&self.cfg, &gone.slug) {
                 let file = local_data_file(&self.cfg, &doc);
                 if !file.exists() {
+                    continue;
+                }
+                if let Some(new_slug) = &renamed_to
+                    && follow_rename(&self.cfg, &doc, new_slug)
+                {
                     continue;
                 }
                 let dir = backup_dir(&self.cfg);
@@ -998,5 +1037,63 @@ mod year_tests {
         assert_eq!(imported.debts.len(), 1);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::*;
+
+    #[test]
+    fn local_edits_follow_a_remote_rename() {
+        let dir = std::env::temp_dir().join(format!("oxycash-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let profile = |slug: &str, name: &str| Profile {
+            slug: slug.into(),
+            name: name.into(),
+            updated: 0,
+        };
+        let storage_cfg = Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            profiles: vec![profile("old", "Old")],
+            active: "old".into(),
+            ..Config::default()
+        };
+        let mut storage = Storage {
+            cfg: storage_cfg,
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+        };
+        storage.store(
+            "old",
+            AppData {
+                categories: vec!["offline edit".into()],
+                ..AppData::new_empty()
+            },
+        );
+
+        let remote = [
+            ProfileEntry::tombstone("old", 10, Some("new".into())),
+            ProfileEntry {
+                slug: "new".into(),
+                name: "New".into(),
+                updated: 10,
+                deleted: false,
+                renamed_to: None,
+            },
+        ];
+        let sync = ProfileSync::new(&storage.cfg.entries(), &remote, false);
+        assert_eq!(storage.apply_profiles(&sync), ProfileChange::Active);
+        assert_eq!(storage.cfg.active, "new");
+
+        let kept = storage
+            .read_doc("new")
+            .map(|data| data.categories)
+            .unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(kept, ["offline edit"]);
     }
 }
