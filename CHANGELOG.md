@@ -1,8 +1,16 @@
+## [1.8.0] - 2026-12-15
+
+### 🚀 Features
+
+- *(ui)* Replace month tabs with a month button and dropdown
+- *(debts)* Add receivable debts booked as income
+- *(debts)* Move optional fields into a notes card with custom fields
 ## [1.7.1] - 2026-12-15
 
 ### 🐛 Bug Fixes
 
 - *(crypt)* Sync file and directory before and after atomic replace
+- *(storage)* Keep local edits of a profile renamed on another device
 
 ### 📚 Documentation
 
@@ -21,6 +29,7 @@
 
 - Set rust-version to 1.96
 - Add issue templates
+- Bump version to 1.7.1
 ## [1.7.0] - 2026-12-14
 
 ### 🚀 Features
