@@ -1,10 +1,15 @@
-## [1.8.0] - 2026-12-15
+## [1.9.0] - 2026-12-15
 
 ### 🚀 Features
 
 - *(ui)* Replace month tabs with a month button and dropdown
 - *(debts)* Add receivable debts booked as income
 - *(debts)* Move optional fields into a notes card with custom fields
+- *(categories)* Add a categories tab and a category pie chart
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 1.8.0
 ## [1.7.1] - 2026-12-15
 
 ### 🐛 Bug Fixes
