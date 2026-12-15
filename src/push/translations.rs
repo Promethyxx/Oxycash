@@ -88,7 +88,9 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_deb_owe, "deb_owe");
     set!(set_deb_owed, "deb_owed");
     set!(set_deb_net, "deb_net");
-    set!(set_deb_rep, "deb_rep");
+    set!(set_deb_name, "deb_name");
+    set!(set_deb_notes, "deb_notes");
+    set!(set_deb_new_field, "deb_new_field");
     set!(set_deb_pursuit, "deb_pursuit");
     set!(set_deb_due, "deb_due");
     set!(set_deb_neg, "deb_neg");

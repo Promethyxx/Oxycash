@@ -10,7 +10,7 @@ use crate::compute::{
 };
 use crate::i18n::tr;
 use crate::model::{
-    Debt, ProjectionColumn, SavingsProject, SavingsRow, debts_from_json, debts_to_json,
+    Debt, DebtNote, ProjectionColumn, SavingsProject, SavingsRow, debts_from_json, debts_to_json,
     new_debt_id, savings_from_json, savings_to_json,
 };
 use crate::money::round2;
@@ -49,6 +49,36 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
             }
             "status" => d.status = v,
             "date" => d.date = v,
+            "note-add" => d.notes.push(DebtNote::default()),
+            f if f.starts_with("extra:") => {
+                let key = &f["extra:".len()..];
+                d.extras.retain(|k| k != key);
+                if v == "1" {
+                    d.extras.push(key.to_string());
+                } else {
+                    match key {
+                        "pursuit" => d.pursuit.clear(),
+                        "balance-ok" => d.balance_ok = 0.0,
+                        "status" => d.status.clear(),
+                        _ => {}
+                    }
+                }
+            }
+            f if f.starts_with("note-") => {
+                if let Some((kind, n)) = f["note-".len()..].split_once(':')
+                    && let Ok(n) = n.parse::<usize>()
+                    && n < d.notes.len()
+                {
+                    match kind {
+                        "label" => d.notes[n].label = v,
+                        "value" => d.notes[n].value = v,
+                        "del" => {
+                            d.notes.remove(n);
+                        }
+                        _ => {}
+                    }
+                }
+            }
             "receivable" => {
                 let receivable = v == "1";
                 if d.receivable != receivable {

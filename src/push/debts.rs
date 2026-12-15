@@ -5,7 +5,7 @@ use crate::compute::{debt_month_amounts, debt_stats};
 use crate::model::fmt;
 use crate::money::{self, round2};
 use crate::state::AppState;
-use crate::{AppWindow, DebtItem};
+use crate::{AppWindow, DebtItem, NoteItem};
 
 pub fn push_debts(window: &AppWindow, state: &AppState) {
     let debts = &state.storage.data.debts;
@@ -64,6 +64,18 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
                 status: d.status.clone().into(),
                 date: d.date.clone().into(),
                 receivable: d.receivable,
+                show_pursuit: d.extras.iter().any(|k| k == "pursuit") || !d.pursuit.is_empty(),
+                show_neg: d.extras.iter().any(|k| k == "balance-ok") || d.balance_ok > 0.0,
+                show_status: d.extras.iter().any(|k| k == "status") || !d.status.is_empty(),
+                notes: ModelRc::new(VecModel::from(
+                    d.notes
+                        .iter()
+                        .map(|n| NoteItem {
+                            label: n.label.clone().into(),
+                            value: n.value.clone().into(),
+                        })
+                        .collect::<Vec<_>>(),
+                )),
                 idx: i as i32,
                 planned: fmt(ds.planned).into(),
                 paid: fmt(ds.paid).into(),

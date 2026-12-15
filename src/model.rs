@@ -211,6 +211,19 @@ pub struct Debt {
     /// Money owed to the user instead of by the user
     #[serde(default, skip_serializing_if = "is_false")]
     pub receivable: bool,
+    /// Optional built-in fields turned on for this debt
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extras: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<DebtNote>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DebtNote {
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub value: String,
 }
 
 // --- Savings

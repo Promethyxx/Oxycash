@@ -5,6 +5,11 @@ import { Palette } from "palette.slint";
 import { I18n } from "i18n.slint";
 import { I18n } from "i18n.slint";
 
+export struct NoteItem {
+    label: string,
+    value: string,
+}
+
 export struct DebtItem {
     rep: string,
     creditor: string,
@@ -14,6 +19,10 @@ export struct DebtItem {
     status: string,
     date: string,
     receivable: bool,
+    show-pursuit: bool,
+    show-neg: bool,
+    show-status: bool,
+    notes: [NoteItem],
     idx: int,
     planned: string,
     paid: string,
@@ -81,6 +90,7 @@ component DebtCard inherits Rectangle {
     in-out property <string> rec-amount: "";
     in-out property <int>    rec-fi: 0;
     in-out property <int>    rec-start: 0;
+    in-out property <bool>   fields-open: false;
     in-out property <string> a0: debt.amounts[0]; in-out property <string> a1: debt.amounts[1]; in-out property <string> a2: debt.amounts[2]; in-out property <string> a3: debt.amounts[3];
     in-out property <string> a4: debt.amounts[4]; in-out property <string> a5: debt.amounts[5]; in-out property <string> a6: debt.amounts[6]; in-out property <string> a7: debt.amounts[7];
     in-out property <string> a8: debt.amounts[8]; in-out property <string> a9: debt.amounts[9]; in-out property <string> a10: debt.amounts[10]; in-out property <string> a11: debt.amounts[11];
@@ -154,11 +164,10 @@ component DebtCard inherits Rectangle {
             }
         }
 
-        // Row 2: Rep + Pursuit
+        // Row 2: Name
         HorizontalLayout {
             spacing: 6px;
-
-            Text { text: I18n.deb-rep; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 28px; }
+            Text { text: I18n.deb-name; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
             Rectangle {
                 horizontal-stretch: 1;
                 height: 28px;
@@ -175,31 +184,12 @@ component DebtCard inherits Rectangle {
                     changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "rep", self.text); } }
                 }
             }
-
-            Text { text: I18n.deb-pursuit; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 18px; }
-            Rectangle {
-                horizontal-stretch: 1;
-                height: 28px;
-                border-radius: 5px;
-                border-width: 1px;
-                border-color: Palette.card-border;
-                background: #00000020;
-                TextInput {
-                    text: debt.pursuit;
-                    font-size: 14px + Palette.font-offset;
-                    color: Palette.text2;
-                    vertical-alignment: center;
-                    accepted => { root.update-field(debt.idx, "pursuit", self.text); }
-                    changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "pursuit", self.text); } }
-                }
-            }
         }
 
-        // Row 3: Balance due + Balance negotiated
+        // Row 3: Balance due + Date
         HorizontalLayout {
             spacing: 6px;
-
-            Text { text: I18n.deb-due; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 28px; }
+            Text { text: I18n.deb-due; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
             Rectangle {
                 horizontal-stretch: 1;
                 height: 28px;
@@ -211,58 +201,14 @@ component DebtCard inherits Rectangle {
                     text: debt.balance;
                     font-size: 14px + Palette.font-offset;
                     color: debt.receivable ? Palette.green : Palette.danger;
+                    vertical-alignment: center;
                     horizontal-alignment: right;
                     input-type: decimal;
-                    vertical-alignment: center;
                     accepted => { root.update-field(debt.idx, "balance", self.text); }
                     changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "balance", self.text); } }
                 }
             }
-
-            Text { text: I18n.deb-neg; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 26px; }
-            Rectangle {
-                horizontal-stretch: 1;
-                height: 28px;
-                border-radius: 5px;
-                border-width: 1px;
-                border-color: Palette.card-border;
-                background: #00000020;
-                TextInput {
-                    text: debt.balance-ok;
-                    font-size: 14px + Palette.font-offset;
-                    color: Palette.green;
-                    horizontal-alignment: right;
-                    input-type: decimal;
-                    vertical-alignment: center;
-                    accepted => { root.update-field(debt.idx, "balance-ok", self.text); }
-                    changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "balance-ok", self.text); } }
-                }
-            }
-        }
-
-        // Row 4: Status + Date
-        HorizontalLayout {
-            spacing: 6px;
-
-            Text { text: I18n.deb-status; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
-            Rectangle {
-                horizontal-stretch: 1;
-                height: 28px;
-                border-radius: 5px;
-                border-width: 1px;
-                border-color: Palette.card-border;
-                background: #00000020;
-                TextInput {
-                    text: debt.status;
-                    font-size: 14px + Palette.font-offset;
-                    color: Palette.text2;
-                    vertical-alignment: center;
-                    accepted => { root.update-field(debt.idx, "status", self.text); }
-                    changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "status", self.text); } }
-                }
-            }
-
-            Text { text: I18n.deb-date; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 30px; }
+            Text { text: I18n.deb-date; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
             Rectangle {
                 horizontal-stretch: 1;
                 height: 28px;
@@ -426,6 +372,158 @@ component DebtCard inherits Rectangle {
                             }
                         }
                         Text { text: I18n.rec-apply; font-size: 14px + Palette.font-offset; font-weight: 700; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+
+        // Notes
+        Rectangle {
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.card-border;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: I18n.deb-notes; font-size: 15px + Palette.font-offset; font-weight: 700; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; }
+                    Rectangle {
+                        width: 28px; height: 28px; border-radius: 6px;
+                        border-width: 1px;
+                        border-color: root.fields-open ? Palette.blue : Palette.card-border;
+                        background: root.fields-open ? Palette.blue.with-alpha(0.2) : transparent;
+                        TouchArea { clicked => { root.fields-open = !root.fields-open; } }
+                        Text { text: "+"; font-size: 16px + Palette.font-offset; font-weight: 700; color: root.fields-open ? Palette.blue : Palette.text2; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+
+                if root.fields-open : HorizontalLayout {
+                    spacing: 4px;
+                    for chip[i] in [I18n.deb-pursuit, I18n.deb-neg, I18n.deb-status] : Rectangle {
+                        property <bool> on: i == 0 ? debt.show-pursuit : (i == 1 ? debt.show-neg : debt.show-status);
+                        horizontal-stretch: 1;
+                        height: 28px;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: on ? Palette.teal : Palette.card-border;
+                        background: on ? Palette.teal.with-alpha(0.2) : transparent;
+                        TouchArea { clicked => { root.update-field(debt.idx, "extra:" + (i == 0 ? "pursuit" : (i == 1 ? "balance-ok" : "status")), on ? "0" : "1"); } }
+                        Text { text: chip; font-size: 13px + Palette.font-offset; font-weight: 600; color: on ? Palette.teal : Palette.text2; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 2;
+                        height: 28px;
+                        border-radius: 5px;
+                        background: Palette.blue;
+                        TouchArea { clicked => { root.update-field(debt.idx, "note-add", ""); } }
+                        Text { text: "+ " + I18n.deb-new-field; font-size: 13px + Palette.font-offset; font-weight: 700; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+
+                if debt.show-pursuit : HorizontalLayout {
+                    spacing: 6px;
+                Text { text: I18n.deb-pursuit; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    border-radius: 5px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    background: #00000020;
+                    TextInput {
+                        text: debt.pursuit;
+                        font-size: 14px + Palette.font-offset;
+                        color: Palette.text2;
+                        vertical-alignment: center;
+                        accepted => { root.update-field(debt.idx, "pursuit", self.text); }
+                        changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "pursuit", self.text); } }
+                    }
+                }
+                }
+                if debt.show-neg : HorizontalLayout {
+                    spacing: 6px;
+                Text { text: I18n.deb-neg; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    border-radius: 5px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    background: #00000020;
+                    TextInput {
+                        text: debt.balance-ok;
+                        font-size: 14px + Palette.font-offset;
+                        color: Palette.green;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                        input-type: decimal;
+                        accepted => { root.update-field(debt.idx, "balance-ok", self.text); }
+                        changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "balance-ok", self.text); } }
+                    }
+                }
+                }
+                if debt.show-status : HorizontalLayout {
+                    spacing: 6px;
+                Text { text: I18n.deb-status; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 28px;
+                    border-radius: 5px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    background: #00000020;
+                    TextInput {
+                        text: debt.status;
+                        font-size: 14px + Palette.font-offset;
+                        color: Palette.text2;
+                        vertical-alignment: center;
+                        accepted => { root.update-field(debt.idx, "status", self.text); }
+                        changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "status", self.text); } }
+                    }
+                }
+                }
+                for note[n] in debt.notes : HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 28px;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: Palette.card-border;
+                        background: #00000020;
+                        TextInput {
+                            text: note.label;
+                            font-size: 14px + Palette.font-offset;
+                            font-weight: 600;
+                            color: Palette.text3;
+                            vertical-alignment: center;
+                            accepted => { root.update-field(debt.idx, "note-label:" + n, self.text); }
+                            changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "note-label:" + n, self.text); } }
+                        }
+                        if note.label == "" : Text { text: I18n.deb-new-field; x: 6px; font-size: 13px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 2;
+                        height: 28px;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: Palette.card-border;
+                        background: #00000020;
+                        TextInput {
+                            text: note.value;
+                            font-size: 14px + Palette.font-offset;
+                            color: Palette.text2;
+                            vertical-alignment: center;
+                            accepted => { root.update-field(debt.idx, "note-value:" + n, self.text); }
+                            changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "note-value:" + n, self.text); } }
+                        }
+                    }
+                    Rectangle {
+                        width: 28px; height: 28px; border-radius: 6px;
+                        TouchArea { clicked => { root.update-field(debt.idx, "note-del:" + n, ""); } }
+                        Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
             }
