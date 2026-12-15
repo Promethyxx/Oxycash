@@ -3,6 +3,8 @@
 export struct ReminderItem { name: string, due: string, amount: string, overdue: bool }
 export struct MonthBar { label: string, income: float, expense: float }
 export struct CategoryBar { label: string, amount: string, share: float }
+export struct PieSlice { label: string, amount: string, percent: string, color: color, path: string }
+export struct CategoryRow { name: string, label: string, amount: string, percent: string, count: int, color: color, removable: bool }
 
 export global Details {
     in property <[string]> categories;
@@ -22,6 +24,8 @@ export global Details {
 export global Graphs {
     in property <[MonthBar]> months;
     in property <[CategoryBar]> categories;
+    in property <[PieSlice]> slices;
+    in property <[CategoryRow]> category-rows;
 }
 
 export global AppLock {

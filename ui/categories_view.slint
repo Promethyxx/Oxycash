@@ -1,0 +1,73 @@
+// oxycash-rs - ui/categories_view.slint
+
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+import { Details, Graphs } from "globals.slint";
+
+export component CategoriesView inherits Flickable {
+    content-width: self.width;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        Text {
+            text: I18n.tab-categories;
+            font-size: 20px + Palette.font-offset;
+            font-weight: 700;
+            color: Palette.text;
+        }
+
+        for row in Graphs.category-rows : Rectangle {
+            border-radius: 10px;
+            background: Palette.card;
+            border-width: 1px;
+            border-color: Palette.card-border;
+            height: 48px;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 8px;
+                spacing: 10px;
+
+                Rectangle { width: 12px; height: 12px; y: (parent.height - self.height) / 2; border-radius: 6px; background: row.color; }
+                Text { text: row.label; font-size: 15px + Palette.font-offset; font-weight: 600; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
+                Text { text: row.count; font-size: 13px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                Text { text: row.amount; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.text; vertical-alignment: center; }
+                Text { text: row.percent; font-size: 13px + Palette.font-offset; color: Palette.text2; vertical-alignment: center; min-width: 48px; horizontal-alignment: right; }
+                Rectangle {
+                    width: 28px;
+                    if row.removable : TouchArea { clicked => { Details.delete-category(row.name); } }
+                    if row.removable : Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            height: 38px;
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Palette.card-border;
+                category-input := TextInput {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    font-size: 14px + Palette.font-offset;
+                    color: Palette.text;
+                    vertical-alignment: center;
+                    accepted => { Details.add-category(self.text); self.text = ""; }
+                }
+            }
+            Rectangle {
+                width: 90px;
+                border-radius: 6px;
+                background: Palette.teal;
+                TouchArea { clicked => { Details.add-category(category-input.text); category-input.text = ""; } }
+                Text { text: I18n.cfg-add-profile; font-size: 14px + Palette.font-offset; font-weight: 700; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+}

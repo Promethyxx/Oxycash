@@ -9,7 +9,7 @@ use crate::model::{AppData, MONTHS, fmt, fmt_sign};
 use crate::money::{amount, cents, round2};
 use crate::state::AppState;
 use crate::ui_helpers::{color_for, hex_color};
-use crate::{AppWindow, CategoryBar, Graphs, MonthBar};
+use crate::{AppWindow, CategoryBar, Graphs, MonthBar, PieSlice};
 
 pub fn push_charts(window: &AppWindow, state: &AppState) {
     let data = &state.storage.data;
@@ -134,24 +134,163 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
         })
         .collect();
     graphs.set_categories(ModelRc::new(VecModel::from(categories)));
+
+    let stats: Vec<CategoryStat> = category_stats(data)
+        .into_iter()
+        .filter(|s| s.total > 0.0)
+        .collect();
+    let grand: f64 = stats.iter().map(|s| s.total).sum();
+    let mut by_total: Vec<&CategoryStat> = stats.iter().collect();
+    by_total.sort_by(|a, b| b.total.total_cmp(&a.total));
+    let mut start = 0.0_f64;
+    let slices: Vec<PieSlice> = by_total
+        .into_iter()
+        .map(|s| {
+            let share = s.total / grand;
+            let path = pie_path(start, share);
+            start += share;
+            PieSlice {
+                label: category_label(lang, &s.name).into(),
+                amount: format!("{} {}", fmt(s.total), currency).into(),
+                percent: format!("{:.1}%", share * 100.0).into(),
+                color: category_color(data, &s.name),
+                path: path.into(),
+            }
+        })
+        .collect();
+    graphs.set_slices(ModelRc::new(VecModel::from(slices)));
 }
 
-/// Fixed and variable expenses of the year per category, the largest first.
-fn category_totals(data: &AppData) -> Vec<(String, f64)> {
-    let mut cents_by_name: BTreeMap<&str, i64> = BTreeMap::new();
+pub(super) struct CategoryStat {
+    pub name: String,
+    pub total: f64,
+    pub count: usize,
+}
+
+pub(super) fn category_label(lang: &str, name: &str) -> String {
+    if name.is_empty() {
+        i18n::tr(lang, "det_none")
+    } else {
+        name.to_string()
+    }
+}
+
+/// Fixed and variable expenses of the year per category: every known category, then the uncategorized ones.
+pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
+    let mut by_name: BTreeMap<&str, (i64, usize)> = BTreeMap::new();
     for line in data
         .months
         .values()
         .flat_map(|m| m.fixed.iter().chain(&m.variables))
     {
         let spent = line.budget_total().max(line.paid());
-        *cents_by_name.entry(line.category.as_str()).or_default() += cents(spent);
+        if cents(spent) == 0 {
+            continue;
+        }
+        let entry = by_name.entry(line.category.as_str()).or_default();
+        entry.0 += cents(spent);
+        entry.1 += 1;
     }
-    let mut totals: Vec<(String, f64)> = cents_by_name
+    let mut stats: Vec<CategoryStat> = data
+        .categories
+        .iter()
+        .map(|name| {
+            let (total, count) = by_name.remove(name.as_str()).unwrap_or_default();
+            CategoryStat {
+                name: name.clone(),
+                total: amount(total),
+                count,
+            }
+        })
+        .collect();
+    stats.extend(by_name.into_iter().map(|(name, (total, count))| CategoryStat {
+        name: name.to_string(),
+        total: amount(total),
+        count,
+    }));
+    stats
+}
+
+const CATEGORY_COLORS: [(u8, u8, u8); 10] = [
+    (0xE8, 0xA8, 0x7C),
+    (0x85, 0xCD, 0xCA),
+    (0x7B, 0xC4, 0x7F),
+    (0x6F, 0xA8, 0xDC),
+    (0xB7, 0x94, 0xD6),
+    (0xF2, 0xD3, 0x88),
+    (0xE0, 0x55, 0x55),
+    (0xC7, 0xB1, 0x98),
+    (0xC2, 0x6D, 0x9B),
+    (0x8F, 0xB8, 0xA8),
+];
+
+pub(super) fn category_color(data: &AppData, name: &str) -> slint::Color {
+    let (r, g, b) = data
+        .categories
+        .iter()
+        .position(|c| c == name)
+        .map_or((0x8A, 0x86, 0x80), |i| CATEGORY_COLORS[i % CATEGORY_COLORS.len()]);
+    slint::Color::from_rgb_u8(r, g, b)
+}
+
+/// SVG path of a pie slice in a 100x100 box, `start` and `share` being fractions of a turn.
+fn pie_path(start: f64, share: f64) -> String {
+    if share >= 0.9999 {
+        return "M 50 0 A 50 50 0 1 1 50 100 A 50 50 0 1 1 50 0 Z".to_string();
+    }
+    let point = |turn: f64| {
+        let angle = turn * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+        (50.0 + 50.0 * angle.cos(), 50.0 + 50.0 * angle.sin())
+    };
+    let (x1, y1) = point(start);
+    let (x2, y2) = point(start + share);
+    let large = u8::from(share > 0.5);
+    format!("M 50 50 L {x1:.3} {y1:.3} A 50 50 0 {large} 1 {x2:.3} {y2:.3} Z")
+}
+
+/// Expenses of the year per category, the largest first.
+fn category_totals(data: &AppData) -> Vec<(String, f64)> {
+    let mut totals: Vec<(String, f64)> = category_stats(data)
         .into_iter()
-        .filter(|(_, total)| *total > 0)
-        .map(|(name, total)| (name.to_string(), amount(total)))
+        .filter(|s| s.total > 0.0)
+        .map(|s| (s.name, s.total))
         .collect();
     totals.sort_by(|a, b| b.1.total_cmp(&a.1));
     totals
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Line, Month};
+
+    #[test]
+    fn stats_list_every_category_and_the_uncategorized_spending() {
+        let mut data = AppData::new_empty();
+        data.categories = vec!["food".into(), "home".into()];
+        let line = |category: &str, bank: f64| Line {
+            bank,
+            category: category.into(),
+            ..Line::new("bill")
+        };
+        data.months.insert(
+            "JAN".into(),
+            Month {
+                variables: vec![line("food", 30.0), line("food", 20.0), line("", 10.0)],
+                ..Default::default()
+            },
+        );
+        let stats = category_stats(&data);
+        let rows: Vec<_> = stats
+            .iter()
+            .map(|s| (s.name.as_str(), s.total, s.count))
+            .collect();
+        assert_eq!(rows, [("food", 50.0, 2), ("home", 0.0, 0), ("", 10.0, 1)]);
+    }
+
+    #[test]
+    fn a_single_slice_is_a_full_circle() {
+        assert!(pie_path(0.0, 1.0).contains("A 50 50 0 1 1 50 100"));
+        assert!(pie_path(0.0, 0.25).starts_with("M 50 50 L 50.000 0.000 A 50 50 0 0 1"));
+    }
 }

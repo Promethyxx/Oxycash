@@ -193,6 +193,8 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_lock_unlock, "lock_unlock");
     set!(set_proj_amount, "proj_amount");
     set!(set_tab_rebates, "tab_rebates");
+    set!(set_tab_categories, "tab_categories");
+    set!(set_chart_share, "chart_share");
     set!(set_reb_discount, "reb_discount");
     set!(set_reb_refund, "reb_refund");
     set!(set_reb_line, "reb_line");

@@ -8,7 +8,7 @@ use crate::crypt;
 use crate::i18n::tr;
 use crate::model::{MONTHS, parse_due, shift_due};
 use crate::notify;
-use crate::push::{push_details, push_month};
+use crate::push::{push_categories, push_details, push_month};
 use crate::state::{AppState, Shared, lock};
 use crate::sync;
 use crate::ui_helpers::show_toast;
@@ -184,6 +184,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
             categories.sort_by_key(|c| c.to_lowercase());
             st.storage.save();
             push_details(&w, &st);
+            push_categories(&w, &st);
         });
     }
     {
@@ -210,6 +211,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
             }
             st.storage.save();
             push_month(&w, &st);
+            push_categories(&w, &st);
         });
     }
     {

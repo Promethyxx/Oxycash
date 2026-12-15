@@ -1,5 +1,6 @@
 // oxycash-rs - push.rs
 // push_* functions: transfer AppState data into Slint window properties.
+mod categories;
 mod charts;
 mod debts;
 mod expenses;
@@ -10,6 +11,7 @@ mod savings;
 mod settings;
 mod translations;
 
+pub use categories::push_categories;
 pub use charts::push_charts;
 pub use debts::push_debts;
 pub use expenses::push_expenses;

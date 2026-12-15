@@ -188,6 +188,49 @@ export component ChartsView inherits Rectangle {
             }
         }
 
+        // Category pie
+        if Graphs.slices.length > 0 : Rectangle {
+            border-radius: 10px;
+            background: Palette.card;
+            border-width: 1px;
+            border-color: Palette.card-border;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 10px;
+                Text { text: I18n.chart-share; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text3; }
+                HorizontalLayout {
+                    spacing: 16px;
+                    alignment: center;
+                    Rectangle {
+                        width: 150px;
+                        height: 150px;
+                        for slice in Graphs.slices : Path {
+                            width: parent.width;
+                            height: parent.height;
+                            viewbox-width: 100;
+                            viewbox-height: 100;
+                            commands: slice.path;
+                            fill: slice.color;
+                            stroke: Palette.card;
+                            stroke-width: 0.8px;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        for slice in Graphs.slices : HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle { width: 10px; height: 10px; y: (parent.height - self.height) / 2; border-radius: 2px; background: slice.color; }
+                            Text { text: slice.label; font-size: 13px + Palette.font-offset; color: Palette.text; horizontal-stretch: 1; overflow: elide; min-width: 30px; }
+                            Text { text: slice.percent; font-size: 13px + Palette.font-offset; font-weight: 700; color: Palette.text2; }
+                        }
+                    }
+                }
+            }
+        }
+
         // Category graph
         if Graphs.categories.length > 0 : Rectangle {
             border-radius: 10px;

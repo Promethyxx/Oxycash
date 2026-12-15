@@ -138,6 +138,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_show_expenses(cfg.show_expenses);
     window.set_show_projection(cfg.show_projection);
     window.set_show_rebates(cfg.show_rebates);
+    window.set_show_categories(cfg.show_categories);
     window.set_show_charts(cfg.show_charts);
     push_details(window, state);
 }

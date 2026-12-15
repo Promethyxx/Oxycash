@@ -4,13 +4,14 @@ import { Palette }      from "palette.slint";
 import { I18n }         from "i18n.slint";
 export { Palette }
 export { I18n }
-import { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, RebateRow } from "globals.slint";
-export { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, RebateRow }
+import { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, PieSlice, CategoryRow, RebateRow } from "globals.slint";
+export { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, PieSlice, CategoryRow, RebateRow }
 import { RebatesView } from "rebates_view.slint";
 import { LockView } from "lock_view.slint";
 import { MonthView, LineItem, PaymentItem, RegisterEntry } from "month_view.slint";
 import { SettingsView, ProfileItem, Choice } from "settings.slint";
 import { ChartsView }   from "charts_view.slint";
+import { CategoriesView } from "categories_view.slint";
 import { DebtsView, DebtItem }    from "debts_view.slint";
 import { SavingsView, SavingsEntry, SavingsRowItem }  from "savings_view.slint";
 import { ExpensesView, ExpenseSection, ExpenseLine } from "expenses_view.slint";
@@ -19,7 +20,7 @@ import { ProjectionView, ProjColumn, ProjBracket, ProjBracketCell } from "projec
 export enum Tab {
     JAN, FEB, MAR, APR, MAI, JUN,
     JUL, AUG, SEP, OCT, NOV, DEC,
-    Debts, Savings, Expenses, Projection, Rebates, Charts, Config
+    Debts, Savings, Expenses, Projection, Rebates, Categories, Charts, Config
 }
 
 component TabButton inherits Rectangle {
@@ -313,6 +314,7 @@ export component AppWindow inherits Window {
     in-out property <bool>      show-expenses: true;
     in-out property <bool>      show-projection: true;
     in-out property <bool>      show-rebates: true;
+    in-out property <bool>      show-categories: true;
     in-out property <bool>      show-charts: true;
 
     callback tab-changed(Tab);
@@ -492,6 +494,7 @@ export component AppWindow inherits Window {
                         if show-expenses : TabButton { label: I18n.tab-expenses;  active: current-tab == Tab.Expenses;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Expenses); } }
                         if show-projection : TabButton { label: I18n.tab-projection; active: current-tab == Tab.Projection; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Projection); } }
                         if show-rebates : TabButton { label: I18n.tab-rebates;   active: current-tab == Tab.Rebates; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Rebates); } }
+                        if show-categories : TabButton { label: I18n.tab-categories; active: current-tab == Tab.Categories; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Categories); } }
                         if show-charts : TabButton { label: I18n.tab-charts;    active: current-tab == Tab.Charts;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Charts); } }
                         TabButton { label: I18n.tab-config;    active: current-tab == Tab.Config;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Config); } }
                     }
@@ -596,6 +599,7 @@ export component AppWindow inherits Window {
                 toggle-column-income(i) => { root.toggle-proj-column-income(i); }
             }
             if current-tab == Tab.Rebates   : RebatesView { currency: currency; }
+            if current-tab == Tab.Categories : CategoriesView { }
             if current-tab == Tab.Charts    : ChartsView {
                 currency:              currency;
                 total-income:          charts-total-income;
@@ -680,6 +684,7 @@ export component AppWindow inherits Window {
                 show-expenses <=> root.show-expenses;
                 show-projection <=> root.show-projection;
                 show-rebates <=> root.show-rebates;
+                show-categories <=> root.show-categories;
                 show-charts <=> root.show-charts;
                 set-tab-visible(n, v) => { root.set-tab-visible(n, v); }
             }

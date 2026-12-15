@@ -86,6 +86,8 @@ pub struct Config {
     #[serde(default = "default_true")]
     pub show_rebates: bool,
     #[serde(default = "default_true")]
+    pub show_categories: bool,
+    #[serde(default = "default_true")]
     pub show_charts: bool,
     // How long before its due date a payment is announced
     #[serde(default = "default_reminder_days")]
@@ -176,6 +178,7 @@ impl Default for Config {
             show_expenses: true,
             show_projection: true,
             show_rebates: true,
+            show_categories: true,
             show_charts: true,
             reminder_days: default_reminder_days(),
             notify_enabled: true,
