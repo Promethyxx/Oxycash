@@ -203,11 +203,15 @@ pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
             }
         })
         .collect();
-    stats.extend(by_name.into_iter().map(|(name, (total, count))| CategoryStat {
-        name: name.to_string(),
-        total: amount(total),
-        count,
-    }));
+    stats.extend(
+        by_name
+            .into_iter()
+            .map(|(name, (total, count))| CategoryStat {
+                name: name.to_string(),
+                total: amount(total),
+                count,
+            }),
+    );
     stats
 }
 
@@ -229,7 +233,9 @@ pub(super) fn category_color(data: &AppData, name: &str) -> slint::Color {
         .categories
         .iter()
         .position(|c| c == name)
-        .map_or((0x8A, 0x86, 0x80), |i| CATEGORY_COLORS[i % CATEGORY_COLORS.len()]);
+        .map_or((0x8A, 0x86, 0x80), |i| {
+            CATEGORY_COLORS[i % CATEGORY_COLORS.len()]
+        });
     slint::Color::from_rgb_u8(r, g, b)
 }
 
