@@ -3,47 +3,47 @@
 use std::collections::HashMap;
 
 use crate::model::{AppData, Debt, ExpenseEntry, Line, MNAMES, MONTHS, Month, new_debt_id};
-use crate::money::{self, amount, cents, round2, split};
+use crate::money::{Money, split};
 use crate::state::AppState;
 
 // ── Monthly summary ───────────────────────────────────────────────────────────
 
 pub struct MonthSummary {
-    pub income: f64,
-    pub income_b: f64,
-    pub income_c: f64,
-    pub paid: f64,
-    pub paid_b: f64,
-    pub paid_c: f64,
-    pub topay: f64,
-    pub topay_b: f64,
-    pub topay_c: f64,
-    pub forecast: f64,
-    pub forecast_b: f64,
-    pub forecast_c: f64,
-    pub balance: f64,
-    pub balance_b: f64,
-    pub balance_c: f64,
-    pub withdrawals: f64,
-    pub expenses: f64,
+    pub income: Money,
+    pub income_b: Money,
+    pub income_c: Money,
+    pub paid: Money,
+    pub paid_b: Money,
+    pub paid_c: Money,
+    pub topay: Money,
+    pub topay_b: Money,
+    pub topay_c: Money,
+    pub forecast: Money,
+    pub forecast_b: Money,
+    pub forecast_c: Money,
+    pub balance: Money,
+    pub balance_b: Money,
+    pub balance_c: Money,
+    pub withdrawals: Money,
+    pub expenses: Money,
 }
 
 /// Monthly totals. A line budgeted on both bank and cash splits its payments proportionally.
 pub fn compute_summary(m: &Month) -> MonthSummary {
-    let bank = |lines: &[Line]| lines.iter().map(|l| cents(l.budget().0)).sum::<i64>();
-    let cash = |lines: &[Line]| lines.iter().map(|l| cents(l.budget().1)).sum::<i64>();
+    let bank = |lines: &[Line]| lines.iter().map(|l| l.budget().0).sum::<Money>();
+    let cash = |lines: &[Line]| lines.iter().map(|l| l.budget().1).sum::<Money>();
     let paid = |lines: &[Line]| {
-        lines.iter().fold((0, 0), |(b, c), l| {
+        lines.iter().fold((Money::ZERO, Money::ZERO), |(b, c), l| {
             let (bank, cash) = l.budget();
             let (pb, pc) = split(l.paid(), bank, cash);
-            (b + cents(pb), c + cents(pc))
+            (b + pb, c + pc)
         })
     };
 
     let (rev_b, rev_c) = (bank(&m.income), cash(&m.income));
     let (got_b, got_c) = paid(&m.income);
     let to_withdraw = bank(&m.withdrawals);
-    let withdrawn = m.withdrawals.iter().map(|l| cents(l.paid())).sum::<i64>();
+    let withdrawn = m.withdrawals.iter().map(Line::paid).sum::<Money>();
 
     let dep_b = bank(&m.fixed) + bank(&m.variables);
     let dep_c = cash(&m.fixed) + cash(&m.variables);
@@ -60,23 +60,23 @@ pub fn compute_summary(m: &Month) -> MonthSummary {
     let balance_c = withdrawn + got_c - spent_c;
 
     MonthSummary {
-        income: amount(rev_b + rev_c),
-        income_b: amount(rev_b),
-        income_c: amount(rev_c),
-        paid: amount(paid_b + spent_c),
-        paid_b: amount(paid_b),
-        paid_c: amount(spent_c),
-        topay: amount(topay_b + topay_c),
-        topay_b: amount(topay_b),
-        topay_c: amount(topay_c),
-        forecast: amount(forecast_b + forecast_c),
-        forecast_b: amount(forecast_b),
-        forecast_c: amount(forecast_c),
-        balance: amount(balance_b + balance_c),
-        balance_b: amount(balance_b),
-        balance_c: amount(balance_c),
-        withdrawals: amount(to_withdraw),
-        expenses: amount(dep_b + dep_c),
+        income: rev_b + rev_c,
+        income_b: rev_b,
+        income_c: rev_c,
+        paid: paid_b + spent_c,
+        paid_b,
+        paid_c: spent_c,
+        topay: topay_b + topay_c,
+        topay_b,
+        topay_c,
+        forecast: forecast_b + forecast_c,
+        forecast_b,
+        forecast_c,
+        balance: balance_b + balance_c,
+        balance_b,
+        balance_c,
+        withdrawals: to_withdraw,
+        expenses: dep_b + dep_c,
     }
 }
 
@@ -85,9 +85,9 @@ pub fn compute_summary(m: &Month) -> MonthSummary {
 /// Rebuild the frais (expenses) table entirely from monthly budget lines.
 /// Called after any line mutation so the expenses tab stays in sync.
 pub fn sync_expenses_from_months(state: &mut AppState) {
-    let mut fixed: HashMap<String, [f64; 12]> = HashMap::new();
-    let mut occasional: HashMap<String, [f64; 12]> = HashMap::new();
-    let mut withdrawals: HashMap<String, [f64; 12]> = HashMap::new();
+    let mut fixed: HashMap<String, [Money; 12]> = HashMap::new();
+    let mut occasional: HashMap<String, [Money; 12]> = HashMap::new();
+    let mut withdrawals: HashMap<String, [Money; 12]> = HashMap::new();
 
     for (mi, &mk) in MONTHS.iter().enumerate() {
         let m = match state.storage.data.months.get(mk) {
@@ -95,20 +95,24 @@ pub fn sync_expenses_from_months(state: &mut AppState) {
             None => continue,
         };
         for line in &m.fixed {
-            let slot = &mut fixed.entry(line.name.clone()).or_insert([0.0; 12])[mi];
-            *slot = round2(*slot + line.budget_total());
+            let slot = &mut fixed.entry(line.name.clone()).or_insert([Money::ZERO; 12])[mi];
+            *slot += line.budget_total();
         }
         for line in &m.variables {
-            let slot = &mut occasional.entry(line.name.clone()).or_insert([0.0; 12])[mi];
-            *slot = round2(*slot + line.budget_total());
+            let slot = &mut occasional
+                .entry(line.name.clone())
+                .or_insert([Money::ZERO; 12])[mi];
+            *slot += line.budget_total();
         }
         for line in &m.withdrawals {
-            let slot = &mut withdrawals.entry(line.name.clone()).or_insert([0.0; 12])[mi];
-            *slot = round2(*slot + line.budget().0);
+            let slot = &mut withdrawals
+                .entry(line.name.clone())
+                .or_insert([Money::ZERO; 12])[mi];
+            *slot += line.budget().0;
         }
     }
 
-    let to_vec = |map: HashMap<String, [f64; 12]>| -> Vec<ExpenseEntry> {
+    let to_vec = |map: HashMap<String, [Money; 12]>| -> Vec<ExpenseEntry> {
         let mut v: Vec<ExpenseEntry> = map
             .into_iter()
             .map(|(name, monthly)| ExpenseEntry { name, monthly })
@@ -125,14 +129,14 @@ pub fn sync_expenses_from_months(state: &mut AppState) {
 // ── Debts ─────────────────────────────────────────────────────────────────────
 
 pub struct DebtStats {
-    pub planned: f64,
-    pub paid: f64,
+    pub planned: Money,
+    pub paid: Money,
 }
 
 pub fn debt_stats(data: &AppData, id: &str) -> DebtStats {
     let mut s = DebtStats {
-        planned: 0.0,
-        paid: data.paid_elsewhere.get(id).copied().unwrap_or(0.0),
+        planned: Money::ZERO,
+        paid: data.paid_elsewhere.get(id).copied().unwrap_or_default(),
     };
     if id.is_empty() {
         return s;
@@ -143,16 +147,16 @@ pub fn debt_stats(data: &AppData, id: &str) -> DebtStats {
                 if l.debt_id.as_deref() != Some(id) {
                     continue;
                 }
-                s.planned = round2(s.planned + l.bank + l.cash);
-                s.paid = round2(s.paid + l.paid());
+                s.planned += l.bank + l.cash;
+                s.paid += l.paid();
             }
         }
     }
     s
 }
 
-pub fn debt_month_amounts(data: &AppData, id: &str) -> [f64; 12] {
-    let mut out = [0.0; 12];
+pub fn debt_month_amounts(data: &AppData, id: &str) -> [Money; 12] {
+    let mut out = [Money::ZERO; 12];
     if id.is_empty() {
         return out;
     }
@@ -161,7 +165,7 @@ pub fn debt_month_amounts(data: &AppData, id: &str) -> [f64; 12] {
             for lines in [&m.income, &m.withdrawals, &m.fixed, &m.variables] {
                 for l in lines.iter() {
                     if l.debt_id.as_deref() == Some(id) {
-                        out[mi] = round2(out[mi] + l.bank + l.cash);
+                        out[mi] += l.bank + l.cash;
                     }
                 }
             }
@@ -173,7 +177,7 @@ pub fn debt_month_amounts(data: &AppData, id: &str) -> [f64; 12] {
 pub fn set_debt_months(
     data: &mut AppData,
     di: usize,
-    amounts: &[f64; 12],
+    amounts: &[Money; 12],
     fallback_name: &str,
 ) -> bool {
     if di >= data.debts.len() {
@@ -191,8 +195,8 @@ pub fn set_debt_months(
     let receivable = data.debts[di].receivable;
     let current = debt_month_amounts(data, &id);
     for mi in 0..12 {
-        let target = round2(amounts[mi]).max(0.0);
-        if (target - round2(current[mi])).abs() < 0.005 {
+        let target = amounts[mi].max(Money::ZERO);
+        if target == current[mi] {
             continue;
         }
         let month = data
@@ -210,7 +214,7 @@ pub fn set_debt_months(
         ] {
             lines.retain(|l| l.debt_id.as_deref() != Some(id.as_str()) || !l.payments.is_empty());
         }
-        let mut kept = 0.0;
+        let mut kept = Money::ZERO;
         for lines in [
             &month.income,
             &month.withdrawals,
@@ -219,12 +223,12 @@ pub fn set_debt_months(
         ] {
             for l in lines.iter() {
                 if l.debt_id.as_deref() == Some(id.as_str()) {
-                    kept = round2(kept + l.bank + l.cash);
+                    kept += l.bank + l.cash;
                 }
             }
         }
-        let need = round2(target - kept);
-        if need > 0.005 {
+        let need = target - kept;
+        if need > Money::ZERO {
             let section = if receivable {
                 &mut month.income
             } else {
@@ -233,7 +237,6 @@ pub fn set_debt_months(
             section.push(Line {
                 name: name.clone(),
                 bank: need,
-                cash: 0.0,
                 payments: vec![],
                 debt_id: Some(id.clone()),
                 ..Line::default()
@@ -282,38 +285,38 @@ pub fn move_debt_lines(data: &mut AppData, id: &str, receivable: bool) {
 pub fn recurrence_amounts(
     data: &AppData,
     di: usize,
-    amount: f64,
+    amount: Money,
     freq: usize,
     start: usize,
-) -> Option<[f64; 12]> {
-    if di >= data.debts.len() || freq == 0 || start >= 12 || amount.is_nan() || amount < 0.0 {
+) -> Option<[Money; 12]> {
+    if di >= data.debts.len() || freq == 0 || start >= 12 || amount < Money::ZERO {
         return None;
     }
     let d = &data.debts[di];
     let mut out = debt_month_amounts(data, &d.id);
-    let target = if d.balance_ok > 0.0 {
+    let target = if d.balance_ok > Money::ZERO {
         d.balance_ok
     } else {
         d.balance
     };
-    let before = money::sum(out[..start].iter().copied());
-    let mut remaining = if target > 0.0 {
-        let elsewhere = data.paid_elsewhere.get(&d.id).copied().unwrap_or(0.0);
-        round2(target - before - elsewhere)
+    let before: Money = out[..start].iter().copied().sum();
+    let mut remaining = if target > Money::ZERO {
+        let elsewhere = data.paid_elsewhere.get(&d.id).copied().unwrap_or_default();
+        target - before - elsewhere
     } else {
-        f64::MAX
+        Money::MAX
     };
     for v in out[start..].iter_mut() {
-        *v = 0.0;
+        *v = Money::ZERO;
     }
-    if amount < 0.005 {
+    if amount.is_zero() {
         return Some(out);
     }
     let mut mi = start;
-    while mi < 12 && remaining > 0.005 {
-        let v = round2(amount.min(remaining));
+    while mi < 12 && remaining > Money::ZERO {
+        let v = amount.min(remaining);
         out[mi] = v;
-        remaining = round2(remaining - v);
+        remaining -= v;
         mi += freq;
     }
     Some(out)
@@ -324,13 +327,13 @@ pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
         .iter()
         .filter_map(|d| {
             let paid = debt_stats(data, &d.id).paid;
-            let target = if d.balance_ok > 0.0 {
+            let target = if d.balance_ok > Money::ZERO {
                 d.balance_ok
             } else {
                 d.balance
             };
-            let left = round2(target - paid);
-            if left <= 0.005 {
+            let left = target - paid;
+            if left <= Money::ZERO {
                 return None;
             }
             Some(Debt {
@@ -339,7 +342,7 @@ pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
                 creditor: d.creditor.clone(),
                 pursuit: d.pursuit.clone(),
                 balance: left,
-                balance_ok: 0.0,
+                balance_ok: Money::ZERO,
                 status: d.status.clone(),
                 date: d.date.clone(),
                 receivable: d.receivable,
@@ -385,13 +388,17 @@ mod tests {
     use super::*;
     use crate::model::{Payment, Recurring, apply_recurring};
 
+    fn numbers<const N: usize>(values: [Money; N]) -> [f64; N] {
+        values.map(Money::to_f64)
+    }
+
     fn line(bank: f64, cash: f64, paid: f64) -> Line {
         let mut l = Line::new("Rent");
-        l.bank = bank;
-        l.cash = cash;
+        l.bank = bank.into();
+        l.cash = cash.into();
         l.payments = vec![Payment {
             date: "2026-01-01".into(),
-            amount: paid,
+            amount: paid.into(),
             quick: false,
         }];
         l
@@ -404,8 +411,8 @@ mod tests {
             ..Default::default()
         };
         let s = compute_summary(&m);
-        assert_eq!((s.paid, s.paid_b, s.paid_c), (150.0, 100.0, 50.0));
-        assert_eq!((s.topay, s.balance), (0.0, -150.0));
+        assert_eq!(numbers([s.paid, s.paid_b, s.paid_c]), [150.0, 100.0, 50.0]);
+        assert_eq!(numbers([s.topay, s.balance]), [0.0, -150.0]);
     }
 
     #[test]
@@ -415,15 +422,18 @@ mod tests {
             ..Default::default()
         };
         let s = compute_summary(&m);
-        assert_eq!((s.paid, s.paid_b, s.topay), (40.0, 40.0, 0.0));
-        assert_eq!((s.expenses, s.balance, s.forecast), (40.0, -40.0, -40.0));
+        assert_eq!(numbers([s.paid, s.paid_b, s.topay]), [40.0, 40.0, 0.0]);
+        assert_eq!(
+            numbers([s.expenses, s.balance, s.forecast]),
+            [40.0, -40.0, -40.0]
+        );
     }
 
     fn debt_data() -> AppData {
         let mut data = AppData::new_empty();
         data.debts.push(Debt {
             creditor: "Bank".into(),
-            balance: 500.0,
+            balance: 500.0.into(),
             ..Debt::default()
         });
         data
@@ -431,10 +441,10 @@ mod tests {
 
     #[test]
     fn recurrence_stops_at_the_balance() {
-        let out = recurrence_amounts(&debt_data(), 0, 200.0, 1, 0);
+        let out = recurrence_amounts(&debt_data(), 0, 200.0.into(), 1, 0);
         assert_eq!(
             out.map(|a| (a[0], a[1], a[2], a[3])),
-            Some((200.0, 200.0, 100.0, 0.0))
+            Some((200.0.into(), 200.0.into(), 100.0.into(), Money::ZERO))
         );
     }
 
@@ -442,8 +452,8 @@ mod tests {
     fn receivable_debts_are_written_as_income() {
         let mut data = debt_data();
         data.debts[0].receivable = true;
-        let mut amounts = [0.0; 12];
-        amounts[2] = 80.0;
+        let mut amounts = [Money::ZERO; 12];
+        amounts[2] = 80.0.into();
         assert!(set_debt_months(&mut data, 0, &amounts, "Debt"));
         let m = &data.months[MONTHS[2]];
         assert_eq!(m.income.len(), 1);
@@ -460,8 +470,8 @@ mod tests {
     #[test]
     fn debt_months_are_written_to_the_budget() {
         let mut data = debt_data();
-        let mut amounts = [0.0; 12];
-        amounts[2] = 186.0;
+        let mut amounts = [Money::ZERO; 12];
+        amounts[2] = 186.0.into();
         assert!(set_debt_months(&mut data, 0, &amounts, "Debt"));
         assert_eq!(debt_month_amounts(&data, &data.debts[0].id), amounts);
     }
@@ -494,8 +504,8 @@ mod tests {
         data.debts.push(Debt {
             id: "d1".into(),
             creditor: "Bank".into(),
-            balance,
-            balance_ok,
+            balance: balance.into(),
+            balance_ok: balance_ok.into(),
             ..Debt::default()
         });
         data
@@ -518,7 +528,7 @@ mod tests {
                 s.withdrawals,
                 s.expenses
             ],
-            [0.0; 7]
+            [Money::ZERO; 7]
         );
     }
 
@@ -531,15 +541,21 @@ mod tests {
             ..Default::default()
         };
         let s = compute_summary(&m);
-        assert_eq!((s.income, s.income_b, s.income_c), (1000.0, 1000.0, 0.0));
-        assert_eq!((s.paid, s.paid_b, s.paid_c), (210.0, 150.0, 60.0));
-        assert_eq!((s.topay, s.topay_b, s.topay_c), (40.0, 0.0, 40.0));
         assert_eq!(
-            (s.forecast, s.forecast_b, s.forecast_c),
-            (900.0, 800.0, 100.0)
+            numbers([s.income, s.income_b, s.income_c]),
+            [1000.0, 1000.0, 0.0]
         );
-        assert_eq!((s.balance, s.balance_b, s.balance_c), (940.0, 850.0, 90.0));
-        assert_eq!((s.withdrawals, s.expenses), (200.0, 100.0));
+        assert_eq!(numbers([s.paid, s.paid_b, s.paid_c]), [210.0, 150.0, 60.0]);
+        assert_eq!(numbers([s.topay, s.topay_b, s.topay_c]), [40.0, 0.0, 40.0]);
+        assert_eq!(
+            numbers([s.forecast, s.forecast_b, s.forecast_c]),
+            [900.0, 800.0, 100.0]
+        );
+        assert_eq!(
+            numbers([s.balance, s.balance_b, s.balance_c]),
+            [940.0, 850.0, 90.0]
+        );
+        assert_eq!(numbers([s.withdrawals, s.expenses]), [200.0, 100.0]);
     }
 
     #[test]
@@ -548,18 +564,18 @@ mod tests {
         month_mut(&mut data, "JAN")
             .variables
             .push(debt_line("Bank", 100.0, 40.0));
-        data.paid_elsewhere.insert("d1".into(), 25.0);
+        data.paid_elsewhere.insert("d1".into(), 25.0.into());
         let s = debt_stats(&data, "d1");
-        assert_eq!((s.planned, s.paid), (100.0, 65.0));
+        assert_eq!(numbers([s.planned, s.paid]), [100.0, 65.0]);
         let none = debt_stats(&data, "");
-        assert_eq!((none.planned, none.paid), (0.0, 0.0));
+        assert_eq!(numbers([none.planned, none.paid]), [0.0, 0.0]);
     }
 
     #[test]
     fn recurrence_follows_the_frequency_and_the_start_month() {
-        let out = recurrence_amounts(&data_with_debt(500.0, 0.0), 0, 200.0, 2, 1);
+        let out = recurrence_amounts(&data_with_debt(500.0, 0.0), 0, 200.0.into(), 2, 1);
         assert_eq!(
-            out,
+            out.map(numbers),
             Some([
                 0.0, 200.0, 0.0, 200.0, 0.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
             ])
@@ -568,18 +584,20 @@ mod tests {
 
     #[test]
     fn recurrence_targets_the_agreed_balance_when_there_is_one() {
-        let out = recurrence_amounts(&data_with_debt(500.0, 300.0), 0, 200.0, 1, 0);
-        assert_eq!(out.map(|a| (a[0], a[1], a[2])), Some((200.0, 100.0, 0.0)));
+        let out = recurrence_amounts(&data_with_debt(500.0, 300.0), 0, 200.0.into(), 1, 0);
+        assert_eq!(
+            out.map(|a| (a[0], a[1], a[2])),
+            Some((200.0.into(), 100.0.into(), Money::ZERO))
+        );
     }
 
     #[test]
     fn recurrence_rejects_invalid_input() {
         let data = data_with_debt(500.0, 0.0);
-        assert_eq!(recurrence_amounts(&data, 1, 100.0, 1, 0), None);
-        assert_eq!(recurrence_amounts(&data, 0, 100.0, 0, 0), None);
-        assert_eq!(recurrence_amounts(&data, 0, 100.0, 1, 12), None);
-        assert_eq!(recurrence_amounts(&data, 0, -1.0, 1, 0), None);
-        assert_eq!(recurrence_amounts(&data, 0, f64::NAN, 1, 0), None);
+        assert_eq!(recurrence_amounts(&data, 1, 100.0.into(), 1, 0), None);
+        assert_eq!(recurrence_amounts(&data, 0, 100.0.into(), 0, 0), None);
+        assert_eq!(recurrence_amounts(&data, 0, 100.0.into(), 1, 12), None);
+        assert_eq!(recurrence_amounts(&data, 0, (-1.0).into(), 1, 0), None);
     }
 
     #[test]
@@ -588,12 +606,12 @@ mod tests {
         month_mut(&mut data, "JAN")
             .variables
             .push(debt_line("Bank", 100.0, 100.0));
-        let mut amounts = [0.0; 12];
+        let mut amounts = [Money::ZERO; 12];
         assert!(set_debt_months(&mut data, 0, &amounts, "Debt"));
-        assert_eq!(debt_month_amounts(&data, "d1")[0], 100.0);
-        amounts[0] = 300.0;
+        assert_eq!(debt_month_amounts(&data, "d1")[0], 100.0.into());
+        amounts[0] = 300.0.into();
         assert!(set_debt_months(&mut data, 0, &amounts, "Debt"));
-        assert_eq!(debt_month_amounts(&data, "d1")[0], 300.0);
+        assert_eq!(debt_month_amounts(&data, "d1")[0], 300.0.into());
         assert_eq!(month_mut(&mut data, "JAN").variables.len(), 2);
         assert!(!set_debt_months(&mut data, 3, &amounts, "Debt"));
     }
@@ -604,17 +622,17 @@ mod tests {
         data.debts.push(Debt {
             id: "d2".into(),
             creditor: "Shop".into(),
-            balance: 100.0,
+            balance: 100.0.into(),
             ..Debt::default()
         });
-        data.paid_elsewhere.insert("d1".into(), 50.0);
-        data.paid_elsewhere.insert("d2".into(), 100.0);
+        data.paid_elsewhere.insert("d1".into(), 50.0.into());
+        data.paid_elsewhere.insert("d2".into(), 100.0.into());
         let out = debts_for_export(&data);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].creditor, "Bank");
-        assert_eq!(out[0].balance, 250.0);
+        assert_eq!(out[0].balance, 250.0.into());
         assert!(out[0].id.is_empty());
-        assert_eq!(out[0].balance_ok, 0.0);
+        assert_eq!(out[0].balance_ok, Money::ZERO);
     }
 
     #[test]

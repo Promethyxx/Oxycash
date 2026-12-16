@@ -3,13 +3,14 @@
 use crate::config::Config;
 use crate::i18n::tr;
 use crate::model::{AppData, Line, MONTHS, parse_due};
+use crate::money::Money;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 pub struct Reminder {
     pub name: String,
     pub due: String,
-    pub amount: f64,
+    pub amount: Money,
     pub overdue: bool,
 }
 
@@ -50,10 +51,10 @@ pub fn due_soon(data: &AppData, today: jiff::civil::Date, lead_days: u32) -> Vec
             (date <= limit).then(|| Reminder {
                 name: line.name.clone(),
                 due,
-                amount: if line.budget_total() > 0.0 {
+                amount: if line.budget_total() > Money::ZERO {
                     line.remaining()
                 } else {
-                    0.0
+                    Money::ZERO
                 },
                 overdue: date < today,
             })
@@ -76,7 +77,7 @@ const CATCH_UP_SECS: i64 = 60;
 pub struct Entry {
     pub name: String,
     pub due: String,
-    pub amount: f64,
+    pub amount: Money,
 }
 
 /// Everything a notification needs, readable without opening the data files.
@@ -109,7 +110,7 @@ impl Snapshot {
             .map(|r| Entry {
                 name: if hidden { String::new() } else { r.name },
                 due: r.due,
-                amount: if hidden { 0.0 } else { r.amount },
+                amount: if hidden { Money::ZERO } else { r.amount },
             })
             .collect();
         entries.sort_by(|a, b| a.due.cmp(&b.due));
@@ -212,12 +213,12 @@ mod tests {
 
     fn line(name: &str, due: &str, paid: f64) -> Line {
         let mut line = Line::new(name);
-        line.bank = 100.0;
+        line.bank = 100.0.into();
         line.due = due.into();
         if paid > 0.0 {
             line.payments.push(Payment {
                 date: due.into(),
-                amount: paid,
+                amount: paid.into(),
                 quick: false,
             });
         }
@@ -239,7 +240,10 @@ mod tests {
             .iter()
             .map(|r| (r.name.as_str(), r.amount, r.overdue))
             .collect();
-        assert_eq!(summary, [("late", 100.0, true), ("soon", 60.0, false)]);
+        assert_eq!(
+            summary,
+            [("late", 100.0.into(), true), ("soon", 60.0.into(), false)]
+        );
     }
 
     #[test]

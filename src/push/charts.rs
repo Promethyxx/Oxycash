@@ -6,7 +6,7 @@ use slint::{Global, ModelRc, SharedString, VecModel};
 use crate::compute::compute_summary;
 use crate::i18n;
 use crate::model::{AppData, MONTHS, fmt, fmt_sign};
-use crate::money::{amount, cents, round2};
+use crate::money::Money;
 use crate::state::AppState;
 use crate::ui_helpers::{color_for, hex_color};
 use crate::{AppWindow, CategoryBar, Graphs, MonthBar, PieSlice};
@@ -16,37 +16,37 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
     let currency = &state.storage.cfg.currency;
     let lang = &state.storage.cfg.lang;
 
-    let mut tot_rev = 0;
-    let mut tot_paid = 0;
-    let mut tot_to_pay = 0;
-    let mut tot_ret = 0;
-    let mut tot_prev = 0;
-    let mut tot_balance = 0;
+    let mut tot_rev = Money::ZERO;
+    let mut tot_paid = Money::ZERO;
+    let mut tot_to_pay = Money::ZERO;
+    let mut tot_ret = Money::ZERO;
+    let mut tot_prev = Money::ZERO;
+    let mut tot_balance = Money::ZERO;
 
     struct RowData {
-        rev: f64,
-        dep: f64,
-        prev: f64,
+        rev: Money,
+        dep: Money,
+        prev: Money,
     }
     let mut rows: Vec<RowData> = Vec::with_capacity(12);
 
     for &mk in &MONTHS {
         let Some(m) = data.months.get(mk) else {
             rows.push(RowData {
-                rev: 0.0,
-                dep: 0.0,
-                prev: 0.0,
+                rev: Money::ZERO,
+                dep: Money::ZERO,
+                prev: Money::ZERO,
             });
             continue;
         };
         let s = compute_summary(m);
 
-        tot_rev += cents(s.income);
-        tot_ret += cents(s.withdrawals);
-        tot_paid += cents(s.paid);
-        tot_to_pay += cents(s.topay);
-        tot_prev += cents(s.forecast);
-        tot_balance += cents(s.balance);
+        tot_rev += s.income;
+        tot_ret += s.withdrawals;
+        tot_paid += s.paid;
+        tot_to_pay += s.topay;
+        tot_prev += s.forecast;
+        tot_balance += s.balance;
 
         rows.push(RowData {
             rev: s.income,
@@ -54,13 +54,6 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
             prev: s.forecast,
         });
     }
-
-    let tot_rev = amount(tot_rev);
-    let tot_paid = amount(tot_paid);
-    let tot_to_pay = amount(tot_to_pay);
-    let tot_ret = amount(tot_ret);
-    let tot_prev = amount(tot_prev);
-    let tot_balance = amount(tot_balance);
 
     // Summary cards
     window.set_charts_total_income(format!("{} {}", fmt_sign(tot_rev), currency).into());
@@ -72,7 +65,7 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
 
     window.set_charts_income_color(color_for(tot_rev));
     window.set_charts_paid_color(hex_color("#85CDCA"));
-    window.set_charts_to_pay_color(color_for(-tot_to_pay));
+    window.set_charts_to_pay_color(color_for(Money::ZERO - tot_to_pay));
     window.set_charts_withdrawals_color(hex_color("#F2D388"));
     window.set_charts_forecast_color(color_for(tot_prev));
     window.set_charts_balance_color(color_for(tot_balance));
@@ -84,9 +77,9 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
     let mut r_forecasts: Vec<SharedString> = Vec::with_capacity(12);
     let mut r_fcols: Vec<slint::Color> = Vec::with_capacity(12);
 
-    let mut cumul = 0.0_f64;
+    let mut cumul = Money::ZERO;
     for (i, rd) in rows.iter().enumerate() {
-        cumul = round2(cumul + rd.prev);
+        cumul += rd.prev;
         r_months.push(i18n::tr(lang, &format!("mon_{}", MONTHS[i].to_lowercase())).into());
         r_incomes.push(fmt(rd.rev).into());
         r_expenses.push(fmt(rd.dep).into());
@@ -107,20 +100,21 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
     let peak = rows
         .iter()
         .flat_map(|r| [r.rev, r.dep])
-        .fold(1.0_f64, f64::max);
+        .map(Money::to_f64)
+        .fold(1.0, f64::max);
     let months: Vec<MonthBar> = rows
         .iter()
         .zip(MONTHS)
         .map(|(row, key)| MonthBar {
             label: i18n::tr(lang, &format!("mon_{}", key.to_lowercase())).into(),
-            income: (row.rev.max(0.0) / peak) as f32,
-            expense: (row.dep.max(0.0) / peak) as f32,
+            income: (row.rev.to_f64().max(0.0) / peak) as f32,
+            expense: (row.dep.to_f64().max(0.0) / peak) as f32,
         })
         .collect();
     graphs.set_months(ModelRc::new(VecModel::from(months)));
 
     let totals = category_totals(data);
-    let largest = totals.first().map_or(1.0, |(_, total)| *total);
+    let largest = totals.first().map_or(1.0, |(_, total)| total.to_f64());
     let categories: Vec<CategoryBar> = totals
         .into_iter()
         .map(|(name, total)| CategoryBar {
@@ -130,23 +124,23 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
                 name.into()
             },
             amount: format!("{} {}", fmt(total), currency).into(),
-            share: (total / largest) as f32,
+            share: (total.to_f64() / largest) as f32,
         })
         .collect();
     graphs.set_categories(ModelRc::new(VecModel::from(categories)));
 
     let stats: Vec<CategoryStat> = category_stats(data)
         .into_iter()
-        .filter(|s| s.total > 0.0)
+        .filter(|s| s.total > Money::ZERO)
         .collect();
-    let grand: f64 = stats.iter().map(|s| s.total).sum();
+    let grand: Money = stats.iter().map(|s| s.total).sum();
     let mut by_total: Vec<&CategoryStat> = stats.iter().collect();
-    by_total.sort_by(|a, b| b.total.total_cmp(&a.total));
+    by_total.sort_by_key(|a| std::cmp::Reverse(a.total));
     let mut start = 0.0_f64;
     let slices: Vec<PieSlice> = by_total
         .into_iter()
         .map(|s| {
-            let share = s.total / grand;
+            let share = s.total.to_f64() / grand.to_f64();
             let path = pie_path(start, share);
             start += share;
             PieSlice {
@@ -163,7 +157,7 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
 
 pub(super) struct CategoryStat {
     pub name: String,
-    pub total: f64,
+    pub total: Money,
     pub count: usize,
 }
 
@@ -177,18 +171,18 @@ pub(super) fn category_label(lang: &str, name: &str) -> String {
 
 /// Fixed and variable expenses of the year per category: every known category, then the uncategorized ones.
 pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
-    let mut by_name: BTreeMap<&str, (i64, usize)> = BTreeMap::new();
+    let mut by_name: BTreeMap<&str, (Money, usize)> = BTreeMap::new();
     for line in data
         .months
         .values()
         .flat_map(|m| m.fixed.iter().chain(&m.variables))
     {
         let spent = line.budget_total().max(line.paid());
-        if cents(spent) == 0 {
+        if spent.is_zero() {
             continue;
         }
         let entry = by_name.entry(line.category.as_str()).or_default();
-        entry.0 += cents(spent);
+        entry.0 += spent;
         entry.1 += 1;
     }
     let mut stats: Vec<CategoryStat> = data
@@ -198,7 +192,7 @@ pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
             let (total, count) = by_name.remove(name.as_str()).unwrap_or_default();
             CategoryStat {
                 name: name.clone(),
-                total: amount(total),
+                total,
                 count,
             }
         })
@@ -208,7 +202,7 @@ pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
             .into_iter()
             .map(|(name, (total, count))| CategoryStat {
                 name: name.to_string(),
-                total: amount(total),
+                total,
                 count,
             }),
     );
@@ -255,13 +249,13 @@ fn pie_path(start: f64, share: f64) -> String {
 }
 
 /// Expenses of the year per category, the largest first.
-fn category_totals(data: &AppData) -> Vec<(String, f64)> {
-    let mut totals: Vec<(String, f64)> = category_stats(data)
+fn category_totals(data: &AppData) -> Vec<(String, Money)> {
+    let mut totals: Vec<(String, Money)> = category_stats(data)
         .into_iter()
-        .filter(|s| s.total > 0.0)
+        .filter(|s| s.total > Money::ZERO)
         .map(|s| (s.name, s.total))
         .collect();
-    totals.sort_by(|a, b| b.1.total_cmp(&a.1));
+    totals.sort_by_key(|a| std::cmp::Reverse(a.1));
     totals
 }
 
@@ -275,7 +269,7 @@ mod tests {
         let mut data = AppData::new_empty();
         data.categories = vec!["food".into(), "home".into()];
         let line = |category: &str, bank: f64| Line {
-            bank,
+            bank: bank.into(),
             category: category.into(),
             ..Line::new("bill")
         };
@@ -289,7 +283,7 @@ mod tests {
         let stats = category_stats(&data);
         let rows: Vec<_> = stats
             .iter()
-            .map(|s| (s.name.as_str(), s.total, s.count))
+            .map(|s| (s.name.as_str(), s.total.to_f64(), s.count))
             .collect();
         assert_eq!(rows, [("food", 50.0, 2), ("home", 0.0, 0), ("", 10.0, 1)]);
     }

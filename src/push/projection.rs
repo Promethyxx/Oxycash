@@ -3,7 +3,7 @@ use slint::{ModelRc, VecModel};
 
 use crate::i18n;
 use crate::model::fmt;
-use crate::money;
+use crate::money::Money;
 use crate::state::AppState;
 use crate::{AppWindow, ProjBracket, ProjBracketCell, ProjColumn};
 
@@ -33,7 +33,7 @@ pub fn push_projection(window: &AppWindow, state: &AppState) {
             is_income: c.is_income,
             delta_type: c.delta_type.clone().into(),
             value: fmt(c.value).into(),
-            step: fmt(c.delta_val).into(),
+            step: fmt(c.delta_val.into()).into(),
             idx: i as i32,
         })
         .collect();
@@ -51,19 +51,19 @@ pub fn push_projection(window: &AppWindow, state: &AppState) {
                     value: fmt(v).into(),
                 })
                 .collect();
-            let balance: f64 = vc
+            let balance: Money = vc
                 .columns
                 .iter()
                 .enumerate()
                 .map(|(ci, c)| {
-                    let v = p.values.get(ci).copied().unwrap_or(0.0);
-                    if c.is_income { v } else { -v }
+                    let v = p.values.get(ci).copied().unwrap_or_default();
+                    if c.is_income { v } else { Money::ZERO - v }
                 })
                 .sum();
             ProjBracket {
                 cells: ModelRc::new(VecModel::from(cells)),
                 balance: fmt(balance).into(),
-                negative: money::cents(balance) < 0,
+                negative: balance < Money::ZERO,
                 idx: pi as i32,
             }
         })

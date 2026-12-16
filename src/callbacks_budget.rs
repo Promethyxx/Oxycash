@@ -8,8 +8,7 @@ use crate::compute::{rename_debt, sync_expenses_from_months};
 use crate::i18n::tr;
 use crate::model::today;
 use crate::model::{Line, MONTHS, Payment, Recurring, shift_due};
-use crate::money;
-use crate::money::round2;
+use crate::money::{self, Money};
 use crate::push::{
     push_categories, push_charts, push_debts, push_expenses, push_month, push_projection,
     push_rebates, push_register, push_savings, push_settings,
@@ -104,10 +103,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if let Some(v) = money::parse(&val) {
                 // Confirming the discounted amount shown must not discount it again
                 if let Some(line) = st.line_mut(si, li)
-                    && money::cents(v) != money::cents(line.bank)
+                    && v != line.bank
                 {
                     line.bank = v;
-                    line.off_bank = 0.0;
+                    line.off_bank = Money::ZERO;
                 }
                 sync_expenses_from_months(&mut st);
                 st.storage.save();
@@ -127,10 +126,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mut st = lock(&state_ref);
             if let Some(v) = money::parse(&val) {
                 if let Some(line) = st.line_mut(si, li)
-                    && money::cents(v) != money::cents(line.cash)
+                    && v != line.cash
                 {
                     line.cash = v;
-                    line.off_cash = 0.0;
+                    line.off_cash = Money::ZERO;
                 }
                 sync_expenses_from_months(&mut st);
                 st.storage.save();
@@ -339,8 +338,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 if line.payments.iter().any(|p| p.quick) {
                     line.payments.retain(|p| !p.quick);
                 } else {
-                    let rest = round2(line.remaining());
-                    if rest <= 0.004 {
+                    let rest = line.remaining();
+                    if rest <= Money::ZERO {
                         return;
                     }
                     line.payments.push(Payment {
@@ -475,8 +474,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         if let Some(existing) = sec.iter_mut().find(|l| l.name == name) {
                             existing.bank = bank;
                             existing.cash = cash;
-                            existing.off_bank = 0.0;
-                            existing.off_cash = 0.0;
+                            existing.off_bank = Money::ZERO;
+                            existing.off_cash = Money::ZERO;
                             if existing.due.is_empty() {
                                 existing.due = target_due;
                             }
@@ -502,8 +501,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                                 due: target_due,
                                 doc_number: String::new(),
                                 category: category.clone(),
-                                off_bank: 0.0,
-                                off_cash: 0.0,
+                                off_bank: Money::ZERO,
+                                off_cash: Money::ZERO,
                                 rebate_id: String::new(),
                             });
                             sec.sort_by_key(|a| a.name.to_lowercase());

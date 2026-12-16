@@ -495,7 +495,7 @@ impl Storage {
         let mut total = std::collections::HashMap::new();
         for year in self.other_years() {
             for (id, paid) in years::debt_payments(&year) {
-                *total.entry(id).or_insert(0.0) += paid;
+                *total.entry(id).or_default() += paid;
             }
         }
         self.data.paid_elsewhere = total;
@@ -933,6 +933,7 @@ impl Storage {
 mod year_tests {
     use super::*;
     use crate::model::{Debt, Line, Payment};
+    use crate::money::Money;
 
     #[test]
     fn each_year_keeps_its_months_and_shares_the_rest() {
@@ -949,7 +950,7 @@ mod year_tests {
             load_seq: 0,
             sync_error: None,
         };
-        let fixed = |data: &AppData| -> Vec<(String, f64)> {
+        let fixed = |data: &AppData| -> Vec<(String, Money)> {
             data.months
                 .get("JAN")
                 .map(|m| m.fixed.iter().map(|l| (l.name.clone(), l.paid())).collect())
@@ -959,21 +960,21 @@ mod year_tests {
         storage.load();
         let month = storage.data.months.entry("JAN".into()).or_default();
         month.fixed.push(Line {
-            bank: 100.0,
+            bank: 100.0.into(),
             debt_id: None,
             payments: vec![Payment {
                 date: "2026-01-02".into(),
-                amount: 100.0,
+                amount: 100.0.into(),
                 quick: false,
             }],
             ..Line::new("rent")
         });
         month.variables.push(Line {
-            bank: 40.0,
+            bank: 40.0.into(),
             debt_id: Some("d1".into()),
             payments: vec![Payment {
                 date: "2026-01-03".into(),
-                amount: 40.0,
+                amount: 40.0.into(),
                 quick: false,
             }],
             ..Line::new("loan")
@@ -986,9 +987,9 @@ mod year_tests {
 
         storage.cfg.year = 2027;
         storage.load();
-        assert_eq!(fixed(&storage.data), [("rent".to_string(), 0.0)]);
+        assert_eq!(fixed(&storage.data), [("rent".to_string(), Money::ZERO)]);
         assert_eq!(storage.data.debts.len(), 1);
-        assert_eq!(storage.data.paid_elsewhere.get("d1"), Some(&40.0));
+        assert_eq!(storage.data.paid_elsewhere.get("d1"), Some(&40.0.into()));
 
         storage.data.categories.push("home".into());
         let month = storage.data.months.entry("JAN".into()).or_default();
@@ -997,7 +998,7 @@ mod year_tests {
 
         storage.cfg.year = BASE_YEAR;
         storage.load();
-        assert_eq!(fixed(&storage.data), [("rent".to_string(), 100.0)]);
+        assert_eq!(fixed(&storage.data), [("rent".to_string(), 100.0.into())]);
         assert_eq!(storage.data.categories, ["home"]);
 
         let exported = storage

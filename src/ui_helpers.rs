@@ -3,6 +3,7 @@
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
 use crate::model::{Line, fmt};
+use crate::money::Money;
 use crate::storage::SyncStatus;
 use crate::theme::{DARK, LIGHT};
 use crate::{AppWindow, LineItem, Palette, PaymentItem, Tab};
@@ -20,11 +21,11 @@ pub fn make_line_items(lines: &[Line]) -> ModelRc<LineItem> {
             let rec_freq = l.recurring.as_ref().map(|r| r.freq as i32).unwrap_or(0);
             LineItem {
                 name: l.name.clone().into(),
-                bank: l.bank as f32,
-                cash: l.cash as f32,
+                bank: l.bank.to_f32(),
+                cash: l.cash.to_f32(),
                 paid: fmt(paid).into(),
                 remaining: fmt(remaining).into(),
-                remaining_val: remaining as f32,
+                remaining_val: remaining.to_f32(),
                 idx: i as i32,
                 has_recurring: has_rec,
                 recurring_freq: rec_freq,
@@ -49,7 +50,7 @@ pub fn make_payment_items(lines: &[Line]) -> ModelRc<ModelRc<PaymentItem>> {
                 .enumerate()
                 .map(|(i, p)| PaymentItem {
                     date: p.date.clone().into(),
-                    amount: p.amount as f32,
+                    amount: p.amount.to_f32(),
                     idx: i as i32,
                 })
                 .collect();
@@ -71,10 +72,10 @@ pub fn hex_color(hex: &str) -> slint::Color {
     slint::Color::from_argb_encoded(0xFF000000 | n)
 }
 
-pub fn color_for(n: f64) -> slint::Color {
-    if n > 0.01 {
+pub fn color_for(n: Money) -> slint::Color {
+    if n > Money::from(0.01) {
         hex_color("#7BC47F")
-    } else if n < -0.01 {
+    } else if n < Money::from(-0.01) {
         hex_color("#E05555")
     } else {
         hex_color("#E8E4DE")

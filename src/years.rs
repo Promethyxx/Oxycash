@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{Config, local_data_file};
 use crate::model::{AppData, MONTHS, shift_due};
-use crate::money::round2;
+use crate::money::Money;
 
 /// The year of the data written before years existed, kept in the profile file.
 pub const BASE_YEAR: i16 = 2026;
@@ -57,7 +57,7 @@ pub struct ProfileBundle {
 }
 
 /// What has been paid on each debt.
-pub fn debt_payments(data: &AppData) -> HashMap<String, f64> {
+pub fn debt_payments(data: &AppData) -> HashMap<String, Money> {
     let mut paid = HashMap::new();
     for month in data.months.values() {
         for lines in [
@@ -68,8 +68,7 @@ pub fn debt_payments(data: &AppData) -> HashMap<String, f64> {
         ] {
             for line in lines {
                 if let Some(id) = &line.debt_id {
-                    let total: &mut f64 = paid.entry(id.clone()).or_default();
-                    *total = round2(*total + line.paid());
+                    *paid.entry(id.clone()).or_default() += line.paid();
                 }
             }
         }
@@ -112,11 +111,11 @@ impl AppData {
         let untouched = projection
             .brackets
             .iter()
-            .all(|b| b.values.iter().all(|v| *v == 0.0))
+            .all(|b| b.values.iter().all(Money::is_zero))
             && projection
                 .columns
                 .iter()
-                .all(|c| c.value == 0.0 && c.delta_val == 0.0);
+                .all(|c| c.value.is_zero() && c.delta_val == 0.0);
         if untouched {
             self.projection.clone_from(&other.projection);
         }
@@ -144,7 +143,7 @@ impl AppData {
                 for line in lines {
                     let mut line = line.clone();
                     (line.bank, line.cash) = line.gross();
-                    (line.off_bank, line.off_cash) = (0.0, 0.0);
+                    (line.off_bank, line.off_cash) = (Money::ZERO, Money::ZERO);
                     line.id.clear();
                     line.doc_number.clear();
                     line.payments.clear();
@@ -174,11 +173,11 @@ mod tests {
     fn a_new_year_keeps_recurring_lines_and_fixed_costs_unpaid() {
         let mut data = AppData::new_empty();
         let paid = Line {
-            bank: 100.0,
+            bank: 100.0.into(),
             due: "2026-01-15".into(),
             payments: vec![Payment {
                 date: "2026-01-10".into(),
-                amount: 100.0,
+                amount: 100.0.into(),
                 quick: false,
             }],
             ..Line::new("rent")
@@ -205,11 +204,11 @@ mod tests {
 
     fn paid_line(name: &str, debt: Option<&str>, amount: f64) -> Line {
         Line {
-            bank: amount,
+            bank: amount.into(),
             debt_id: debt.map(String::from),
             payments: vec![Payment {
                 date: "2026-01-10".into(),
-                amount,
+                amount: amount.into(),
                 quick: false,
             }],
             ..Line::new(name)
@@ -233,8 +232,8 @@ mod tests {
         feb.income.push(paid_line("d", Some("d1"), 20.0));
         let paid = debt_payments(&data);
         assert_eq!(paid.len(), 2);
-        assert_eq!(paid.get("d1"), Some(&50.0));
-        assert_eq!(paid.get("d2"), Some(&5.0));
+        assert_eq!(paid.get("d1"), Some(&50.0.into()));
+        assert_eq!(paid.get("d2"), Some(&5.0.into()));
     }
 
     #[test]

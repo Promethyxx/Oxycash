@@ -4,7 +4,7 @@ use slint::{Global, ModelRc, SharedString, VecModel};
 use crate::compute::compute_summary;
 use crate::i18n;
 use crate::model::{Line, MONTHS, fmt, fmt_sign};
-use crate::money;
+use crate::money::Money;
 use crate::reminders;
 use crate::state::AppState;
 use crate::ui_helpers::{color_for, make_bool_model, make_line_items, make_payment_items};
@@ -23,9 +23,9 @@ fn push_widget(state: &AppState) -> Result<(), String> {
     let s = compute_summary(m);
     let tr = i18n::get_translations(&state.storage.cfg.lang);
     let t = |k: &str| tr.get(k).copied().unwrap_or("").to_string();
-    let total_color = if s.balance > 0.01 {
+    let total_color = if s.balance > Money::from(0.01) {
         0xFF7BC47F
-    } else if s.balance < -0.01 {
+    } else if s.balance < Money::from(-0.01) {
         0xFFE05555
     } else {
         0xFFE8E4DE
@@ -70,13 +70,13 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
     window.set_sum_balance_col(color_for(s.balance));
 
     // Per-section totals
-    let income_total = money::sum(m.income.iter().map(Line::budget_total));
-    let ret_total = money::sum(m.withdrawals.iter().map(|l| l.budget().0));
-    let fix_budget = money::sum(m.fixed.iter().map(Line::budget_total));
-    let var_budget = money::sum(m.variables.iter().map(Line::budget_total));
-    let fix_paid = money::sum(m.fixed.iter().map(Line::paid));
-    let var_paid = money::sum(m.variables.iter().map(Line::paid));
-    let ret_paid = money::sum(m.withdrawals.iter().map(Line::paid));
+    let income_total = m.income.iter().map(Line::budget_total).sum::<Money>();
+    let ret_total = m.withdrawals.iter().map(|l| l.budget().0).sum::<Money>();
+    let fix_budget = m.fixed.iter().map(Line::budget_total).sum::<Money>();
+    let var_budget = m.variables.iter().map(Line::budget_total).sum::<Money>();
+    let fix_paid = m.fixed.iter().map(Line::paid).sum::<Money>();
+    let var_paid = m.variables.iter().map(Line::paid).sum::<Money>();
+    let ret_paid = m.withdrawals.iter().map(Line::paid).sum::<Money>();
 
     window.set_sum_sec_income(fmt(income_total).into());
     window.set_sum_sec_withdrawals(fmt(ret_total).into());
@@ -87,14 +87,14 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
     // Bar chart data
     let chart_max = [ret_total, fix_budget, var_budget]
         .iter()
-        .cloned()
-        .fold(1.0_f64, f64::max);
-    window.set_chart_ret_budget(ret_total as f32);
-    window.set_chart_ret_paid(ret_paid as f32);
-    window.set_chart_fix_budget(fix_budget as f32);
-    window.set_chart_fix_paid(fix_paid as f32);
-    window.set_chart_var_budget(var_budget as f32);
-    window.set_chart_var_paid(var_paid as f32);
+        .map(|v| v.to_f64())
+        .fold(1.0, f64::max);
+    window.set_chart_ret_budget(ret_total.to_f32());
+    window.set_chart_ret_paid(ret_paid.to_f32());
+    window.set_chart_fix_budget(fix_budget.to_f32());
+    window.set_chart_fix_paid(fix_paid.to_f32());
+    window.set_chart_var_budget(var_budget.to_f32());
+    window.set_chart_var_paid(var_paid.to_f32());
     window.set_chart_max(chart_max as f32);
 
     // Translated month name
@@ -185,7 +185,7 @@ pub fn push_register(window: &AppWindow, state: &AppState) {
         .map(|key| i18n::tr(lang, key));
     let sections: [&Vec<Line>; 4] = [&m.income, &m.withdrawals, &m.fixed, &m.variables];
 
-    let mut entries: Vec<(String, String, String, f64)> = vec![];
+    let mut entries: Vec<(String, String, String, Money)> = vec![];
     for (si, lines) in sections.iter().enumerate() {
         for line in lines.iter() {
             for p in &line.payments {
@@ -211,7 +211,7 @@ pub fn push_register(window: &AppWindow, state: &AppState) {
             date: d.clone().into(),
             label: l.clone().into(),
             section: s.clone().into(),
-            amount: *a as f32,
+            amount: a.to_f32(),
         })
         .collect();
 

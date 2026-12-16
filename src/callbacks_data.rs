@@ -13,7 +13,7 @@ use crate::model::{
     Debt, DebtNote, ProjectionColumn, SavingsProject, SavingsRow, debts_from_json, debts_to_json,
     new_debt_id, savings_from_json, savings_to_json,
 };
-use crate::money::{self, round2};
+use crate::money::{self, Money};
 use crate::push::{push_debts, push_month, push_projection, push_savings};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::show_toast;
@@ -58,7 +58,7 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
                 } else {
                     match key {
                         "pursuit" => d.pursuit.clear(),
-                        "balance-ok" => d.balance_ok = 0.0,
+                        "balance-ok" => d.balance_ok = Money::ZERO,
                         "status" => d.status.clear(),
                         _ => {}
                     }
@@ -243,10 +243,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if i >= st.storage.data.debts.len() {
                 return;
             }
-            let mut values = [0.0f64; 12];
+            let mut values = [Money::ZERO; 12];
             for (m, part) in amounts.as_str().split(';').enumerate().take(12) {
                 if let Some(v) = money::parse(part) {
-                    values[m] = v.max(0.0);
+                    values[m] = v.max(Money::ZERO);
                 }
             }
             let name = creditor.trim().to_string();
@@ -297,7 +297,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let Some(values) = recurrence_amounts(
                 &st.storage.data,
                 i,
-                round2(amt),
+                amt,
                 freq.max(1) as usize,
                 start.max(0) as usize,
             ) else {
@@ -632,10 +632,11 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         window.on_edit_proj_cell(move |line, column, val| {
             let mut st = lock(&state_ref);
-            st.storage
-                .data
-                .projection
-                .set_cell(line as usize, column as usize, typed_number(&val));
+            st.storage.data.projection.set_cell(
+                line as usize,
+                column as usize,
+                typed_number(&val).into(),
+            );
         });
     }
 
@@ -646,7 +647,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let projection = &mut st.storage.data.projection;
             let i = idx as usize;
             match field.as_str() {
-                "value" => projection.set_start(i, typed_number(&val)),
+                "value" => projection.set_start(i, typed_number(&val).into()),
                 "step" => {
                     if let Some(column) = projection.columns.get_mut(i) {
                         column.delta_val = typed_number(&val);
@@ -733,13 +734,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let name = tr(&st.storage.cfg.lang, "def_item");
             st.storage.data.projection.columns.push(ProjectionColumn {
                 name,
-                value: 0.0,
+                value: Money::ZERO,
                 is_income: false,
                 delta_type: "fixed".into(),
                 delta_val: 0.0,
             });
             for p in &mut st.storage.data.projection.brackets {
-                p.values.push(0.0);
+                p.values.push(Money::ZERO);
             }
             st.storage.save();
             push_projection(&w, &st);

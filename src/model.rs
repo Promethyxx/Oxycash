@@ -1,6 +1,6 @@
 // oxycash-rs - model.rs
 // Direct mapping of core/model.py
-use crate::money;
+use crate::money::Money;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -33,7 +33,7 @@ fn is_false(b: &bool) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Payment {
     pub date: String, // YYYY-MM-DD
-    pub amount: f64,
+    pub amount: Money,
     #[serde(default, skip_serializing_if = "is_false")]
     pub quick: bool,
 }
@@ -50,9 +50,9 @@ pub struct Line {
     pub id: String,
     pub name: String,
     #[serde(default, rename = "banque")]
-    pub bank: f64,
+    pub bank: Money,
     #[serde(default)]
-    pub cash: f64,
+    pub cash: Money,
     #[serde(default)]
     pub payments: Vec<Payment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -68,17 +68,13 @@ pub struct Line {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub category: String,
     /// Discount already taken off `bank` and `cash`
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub off_bank: f64,
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub off_cash: f64,
+    #[serde(default, skip_serializing_if = "Money::is_zero")]
+    pub off_bank: Money,
+    #[serde(default, skip_serializing_if = "Money::is_zero")]
+    pub off_cash: Money,
     /// Set on the income line a refund creates
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rebate_id: String,
-}
-
-fn is_zero(v: &f64) -> bool {
-    *v == 0.0
 }
 
 /// A discount or refund on the bills carrying a name.
@@ -101,8 +97,6 @@ impl Line {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            bank: 0.0,
-            cash: 0.0,
             payments: vec![],
             ..Self::default()
         }
@@ -110,35 +104,35 @@ impl Line {
 
     /// Nothing left to pay
     pub fn settled(&self) -> bool {
-        if money::cents(self.bank) == 0 && money::cents(self.cash) == 0 {
-            !self.payments.is_empty() || self.off_bank > 0.0 || self.off_cash > 0.0
+        if self.bank.is_zero() && self.cash.is_zero() {
+            !self.payments.is_empty() || self.off_bank > Money::ZERO || self.off_cash > Money::ZERO
         } else {
-            money::cents(self.remaining()) <= 0
+            self.remaining() <= Money::ZERO
         }
     }
 
     /// Sum of recorded payments
-    pub fn paid(&self) -> f64 {
-        money::sum(self.payments.iter().map(|p| p.amount))
+    pub fn paid(&self) -> Money {
+        self.payments.iter().map(|p| p.amount).sum()
     }
 
     /// Budgeted (bank, cash). An unbudgeted line counts for what was paid, on the bank side.
-    pub fn budget(&self) -> (f64, f64) {
-        if money::cents(self.bank) == 0 && money::cents(self.cash) == 0 {
-            (self.paid(), 0.0)
+    pub fn budget(&self) -> (Money, Money) {
+        if self.bank.is_zero() && self.cash.is_zero() {
+            (self.paid(), Money::ZERO)
         } else {
             (self.bank, self.cash)
         }
     }
 
-    pub fn budget_total(&self) -> f64 {
+    pub fn budget_total(&self) -> Money {
         let (bank, cash) = self.budget();
-        money::amount(money::cents(bank) + money::cents(cash))
+        bank + cash
     }
 
     /// Remaining budget
-    pub fn remaining(&self) -> f64 {
-        money::amount(money::cents(self.bank) + money::cents(self.cash) - money::cents(self.paid()))
+    pub fn remaining(&self) -> Money {
+        self.bank + self.cash - self.paid()
     }
 }
 
@@ -200,9 +194,9 @@ pub struct Debt {
     pub pursuit: String,
     #[serde(default)]
     #[serde(rename = "solde")]
-    pub balance: f64,
+    pub balance: Money,
     #[serde(default, rename = "soldeOk")]
-    pub balance_ok: f64,
+    pub balance_ok: Money,
     #[serde(default)]
     #[serde(rename = "etat")]
     pub status: String,
@@ -234,9 +228,9 @@ pub struct SavingsPoll {
     #[serde(default = "default_nouveau")]
     pub name: String,
     #[serde(default)]
-    pub total: f64,
+    pub total: Money,
     #[serde(default)]
-    pub goal: f64,
+    pub goal: Money,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -247,7 +241,7 @@ pub struct WishlistItem {
     pub name: String,
     #[serde(default)]
     #[serde(rename = "prix")]
-    pub price: f64,
+    pub price: Money,
     #[serde(default)]
     pub url: String,
 }
@@ -269,10 +263,10 @@ pub struct SavingsRow {
     pub name: String,
     #[serde(default)]
     #[serde(rename = "montant")]
-    pub saved: f64,
+    pub saved: Money,
     #[serde(default)]
     #[serde(rename = "cible")]
-    pub target: f64,
+    pub target: Money,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -283,10 +277,10 @@ pub struct SavingsProject {
     pub label: String,
     #[serde(default)]
     #[serde(rename = "montant")]
-    pub saved: f64,
+    pub saved: Money,
     #[serde(default)]
     #[serde(rename = "cible")]
-    pub target: f64,
+    pub target: Money,
     #[serde(default)]
     pub rows: Vec<SavingsRow>,
     #[serde(default = "default_true")]
@@ -305,8 +299,8 @@ impl Default for SavingsProject {
         Self {
             id: String::new(),
             label: "Projet".into(),
-            saved: 0.0,
-            target: 0.0,
+            saved: Money::ZERO,
+            target: Money::ZERO,
             rows: vec![],
             open: true,
         }
@@ -334,14 +328,14 @@ pub struct ExpenseEntry {
     #[serde(default = "default_nouveau")]
     pub name: String,
     /// 12 valeurs, une par mois
-    pub monthly: [f64; 12],
+    pub monthly: [Money; 12],
 }
 
 impl Default for ExpenseEntry {
     fn default() -> Self {
         Self {
             name: "Nouveau".into(),
-            monthly: [0.0; 12],
+            monthly: [Money::ZERO; 12],
         }
     }
 }
@@ -364,7 +358,7 @@ pub struct ProjectionColumn {
     pub name: String,
     #[serde(default)]
     #[serde(rename = "valeur")]
-    pub value: f64,
+    pub value: Money,
     #[serde(default)]
     pub is_income: bool,
     #[serde(default = "default_fixed")]
@@ -380,7 +374,7 @@ fn default_fixed() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProjectionBracket {
     #[serde(rename = "valeurs")]
-    pub values: Vec<f64>,
+    pub values: Vec<Money>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -412,8 +406,9 @@ impl Default for ProjectionConfig {
 
 impl ProjectionColumn {
     /// Value of the line under `previous`.
-    pub fn next(&self, previous: f64) -> f64 {
-        money::round2(if self.delta_type == "pct" {
+    pub fn next(&self, previous: Money) -> Money {
+        let previous = previous.to_f64();
+        Money::from(if self.delta_type == "pct" {
             previous * (1.0 + self.delta_val / 100.0)
         } else {
             previous + self.delta_val
@@ -429,7 +424,7 @@ impl ProjectionConfig {
             .iter()
             .enumerate()
             .map(|(i, column)| match self.brackets.last() {
-                Some(last) => column.next(last.values.get(i).copied().unwrap_or(0.0)),
+                Some(last) => column.next(last.values.get(i).copied().unwrap_or_default()),
                 None => column.value,
             })
             .collect();
@@ -455,12 +450,12 @@ impl ProjectionConfig {
         }
     }
 
-    pub fn set_cell(&mut self, line: usize, column: usize, value: f64) {
+    pub fn set_cell(&mut self, line: usize, column: usize, value: Money) {
         let Some(bracket) = self.brackets.get_mut(line) else {
             return;
         };
         if bracket.values.len() <= column {
-            bracket.values.resize(column + 1, 0.0);
+            bracket.values.resize(column + 1, Money::ZERO);
         }
         bracket.values[column] = value;
         if line == 0
@@ -471,7 +466,7 @@ impl ProjectionConfig {
     }
 
     /// The starting amount of a column, also shown in the first line.
-    pub fn set_start(&mut self, column: usize, value: f64) {
+    pub fn set_start(&mut self, column: usize, value: Money) {
         if let Some(c) = self.columns.get_mut(column) {
             c.value = value;
             self.set_cell(0, column, value);
@@ -483,42 +478,42 @@ fn default_projection_columns() -> Vec<ProjectionColumn> {
     vec![
         ProjectionColumn {
             name: "Salaire".into(),
-            value: 0.0,
+            value: Money::ZERO,
             is_income: true,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
         ProjectionColumn {
             name: "Loyer".into(),
-            value: 0.0,
+            value: Money::ZERO,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
         ProjectionColumn {
             name: "Assurance".into(),
-            value: 0.0,
+            value: Money::ZERO,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
         ProjectionColumn {
             name: "Frais min.".into(),
-            value: 0.0,
+            value: Money::ZERO,
             is_income: false,
             delta_type: "fixed".into(),
             delta_val: 0.0,
         },
         ProjectionColumn {
             name: "Tax/mo".into(),
-            value: 0.0,
+            value: Money::ZERO,
             is_income: false,
             delta_type: "pct".into(),
             delta_val: 0.0,
         },
         ProjectionColumn {
             name: "Subside".into(),
-            value: 0.0,
+            value: Money::ZERO,
             is_income: true,
             delta_type: "fixed".into(),
             delta_val: 0.0,
@@ -549,7 +544,7 @@ pub struct AppData {
     pub rebates: Vec<Rebate>,
     /// Paid on each debt during the other years
     #[serde(skip)]
-    pub paid_elsewhere: HashMap<String, f64>,
+    pub paid_elsewhere: HashMap<String, Money>,
 }
 
 fn new_id() -> String {
@@ -655,8 +650,8 @@ pub fn apply_recurring(data: &mut AppData) {
                             name: line.name.clone(),
                             bank: line.gross().0,
                             cash: line.gross().1,
-                            off_bank: 0.0,
-                            off_cash: 0.0,
+                            off_bank: Money::ZERO,
+                            off_cash: Money::ZERO,
                             rebate_id: String::new(),
                             payments: vec![],
                             recurring: Some(Recurring {
@@ -734,10 +729,8 @@ pub fn new_debt_id(salt: usize) -> String {
 }
 
 // --- Formatting
-pub fn fmt(n: f64) -> String {
-    // Treat near-zero as 0 to avoid "-0"
-    let v = if n.abs() < 0.01 { 0.0 } else { n };
-    let s = format!("{:.2}", v);
+pub fn fmt(n: Money) -> String {
+    let s = format!("{:.2}", n.to_f64());
     if s.ends_with("00") {
         return s[..s.len() - 3].to_string();
     }
@@ -747,7 +740,7 @@ pub fn fmt(n: f64) -> String {
     s
 }
 
-pub fn fmt_sign(n: f64) -> String {
+pub fn fmt_sign(n: Money) -> String {
     // No "+" prefix for positive values
     fmt(n)
 }
@@ -854,22 +847,25 @@ mod tests {
             brackets: vec![],
             n_brackets: 3,
         };
-        table.set_start(0, 5000.0);
-        table.set_start(1, 100.0);
+        table.set_start(0, 5000.0.into());
+        table.set_start(1, 100.0.into());
         table.generate();
         let values = |t: &ProjectionConfig| -> Vec<Vec<f64>> {
-            t.brackets.iter().map(|b| b.values.clone()).collect()
+            t.brackets
+                .iter()
+                .map(|b| b.values.iter().map(|v| v.to_f64()).collect())
+                .collect()
         };
         assert_eq!(
             values(&table),
             [[5000.0, 100.0], [5500.0, 110.0], [6000.0, 121.0]]
         );
 
-        table.set_cell(0, 0, 4000.0);
+        table.set_cell(0, 0, 4000.0.into());
         table.brackets.push(table.next_line());
         table.generate();
-        assert_eq!(table.columns[0].value, 4000.0);
+        assert_eq!(table.columns[0].value.to_f64(), 4000.0);
         assert_eq!(table.brackets.len(), 4);
-        assert_eq!(table.brackets[3].values, [5500.0, 133.1]);
+        assert_eq!(values(&table)[3], [5500.0, 133.1]);
     }
 }

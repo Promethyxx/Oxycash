@@ -52,7 +52,7 @@ pub fn push_rebates(window: &AppWindow, state: &AppState) {
             let every = format!("rec_every_{}", FREQUENCIES[freq]);
             let month = MONTHS[start].to_lowercase();
             RebateRow {
-                title: format!("{}  {} {unit}", rule.name, fmt(rule.value)).into(),
+                title: format!("{}  {} {unit}", rule.name, fmt(rule.value.into())).into(),
                 detail: format!(
                     "{} · {} · {}",
                     tr(&cfg.lang, kind),
@@ -61,7 +61,7 @@ pub fn push_rebates(window: &AppWindow, state: &AppState) {
                 )
                 .into(),
                 name: rule.name.clone().into(),
-                value: fmt(rule.value).into(),
+                value: fmt(rule.value.into()).into(),
                 refund: rule.refund,
                 percent: rule.percent,
                 freq: freq as i32,
