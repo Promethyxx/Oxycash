@@ -491,8 +491,8 @@ export component AppWindow inherits Window {
 
                 Flickable {
                     height: 36px;
-                    content-width: 1500px;
-                    HorizontalLayout {
+                    content-width: tabs.preferred-width;
+                    tabs := HorizontalLayout {
                         spacing: 4px;
                         alignment: start;
 
