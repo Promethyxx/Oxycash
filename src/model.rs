@@ -718,14 +718,15 @@ pub fn parse_due(input: &str) -> Option<String> {
 }
 
 // --- Current month detection
-pub fn detect_budget_month() -> &'static str {
+pub fn detect_budget_month(month_start: u8) -> &'static str {
     let now = jiff::ZonedDateTime::now();
-    let mi = if now.day() < 25 {
-        (now.month() as i32 - 2).rem_euclid(12) as usize
-    } else {
-        (now.month() - 1) as usize
-    };
-    MONTHS[mi]
+    month_of(now.month(), now.day(), month_start)
+}
+
+/// The budget month of a date, when each one opens on the day `month_start`.
+fn month_of(month: i8, day: i8, month_start: u8) -> &'static str {
+    let before = i32::from(i64::from(day) < i64::from(month_start));
+    MONTHS[(i32::from(month) - 1 - before).rem_euclid(12) as usize]
 }
 
 pub fn new_debt_id(salt: usize) -> String {
@@ -809,6 +810,14 @@ pub fn savings_from_json(raw: &str) -> Option<Vec<SavingsProject>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_month_opens_on_the_chosen_day() {
+        assert_eq!(month_of(3, 24, 25), "FEB");
+        assert_eq!(month_of(3, 25, 25), "MAR");
+        assert_eq!(month_of(3, 1, 1), "MAR");
+        assert_eq!(month_of(1, 10, 25), "DEC");
+    }
 
     #[test]
     fn stored_format_is_unchanged() -> Result<(), serde_json::Error> {

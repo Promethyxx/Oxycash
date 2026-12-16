@@ -27,7 +27,7 @@ impl AppState {
     pub fn new() -> Self {
         let mut storage = Storage::new();
         storage.load();
-        let current_month = crate::model::detect_budget_month().to_string();
+        let current_month = crate::model::detect_budget_month(storage.cfg.month_start).to_string();
         Self {
             storage,
             current_month,

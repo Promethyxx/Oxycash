@@ -16,7 +16,7 @@ fn push_widget(state: &AppState) -> Result<(), String> {
     if crate::crypt::locked() {
         return Ok(());
     }
-    let key = crate::model::detect_budget_month();
+    let key = crate::model::detect_budget_month(state.storage.cfg.month_start);
     let Some(m) = state.storage.data.months.get(key) else {
         return Err(format!("month {key} not found"));
     };

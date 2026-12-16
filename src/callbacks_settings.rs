@@ -8,7 +8,7 @@ use crate::config::save_config;
 use crate::fonts;
 use crate::i18n::{self, tr};
 #[cfg(not(target_os = "android"))]
-use crate::model::AppData;
+use crate::model::{AppData, detect_budget_month};
 use crate::push::push_i18n;
 use crate::push::{
     push_charts, push_currencies, push_debts, push_expenses, push_month, push_projection,
@@ -310,6 +310,23 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     }
 
     // ── Currency / Lang / Theme / Font ────────────────────────────────────────
+
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        window.on_shift_month_start(move |delta| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            st.storage.shift_month_start(delta);
+            let day = st.storage.cfg.month_start;
+            st.current_month = detect_budget_month(day).to_string();
+            w.set_settings_month_start(day.into());
+            push_month(&w, &st);
+            push_charts(&w, &st);
+        });
+    }
 
     {
         let state_ref = state.clone();

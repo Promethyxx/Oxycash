@@ -47,6 +47,9 @@ pub struct Config {
     pub year: i16,
     #[serde(default = "default_currency")]
     pub currency: String,
+    /// Day of the calendar month on which a budget month opens
+    #[serde(default = "default_month_start")]
+    pub month_start: u8,
     #[serde(default)]
     pub data_dir: String,
     #[serde(default = "default_true")]
@@ -138,6 +141,10 @@ fn default_lang() -> String {
 fn default_year() -> i16 {
     crate::years::BASE_YEAR
 }
+fn default_month_start() -> u8 {
+    25
+}
+
 fn default_currency() -> String {
     "CHF".into()
 }
@@ -161,6 +168,7 @@ impl Default for Config {
             font_scale: 0,
             year: default_year(),
             currency: "CHF".into(),
+            month_start: default_month_start(),
             data_dir: String::new(),
             backup_local: true,
             backup_webdav: true,

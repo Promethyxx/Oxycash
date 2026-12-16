@@ -309,6 +309,7 @@ export component AppWindow inherits Window {
     in-out property <bool>      settings-dav2-enabled: false;
 
     in-out property <string>    settings-currency-edit: "CHF";
+    in property <int>           settings-month-start: 25;
     in-out property <bool>      show-debts: true;
     in-out property <bool>      show-savings: true;
     in-out property <bool>      show-expenses: true;
@@ -371,6 +372,7 @@ export component AppWindow inherits Window {
     callback test-dav2();
     callback clear-dav2();
     callback save-currency();
+    callback shift-month-start(int);
     callback do-export(string, string);
     callback set-year(string);
     callback do-import(string, string);
@@ -650,6 +652,7 @@ export component AppWindow inherits Window {
                 dav2-pass <=>  settings-dav2-pass;
                 dav2-enabled <=> settings-dav2-enabled;
                 currency-edit <=> settings-currency-edit;
+                month-start:      settings-month-start;
                 backup-local   <=> settings-backup-local;
                 backup-webdav  <=> settings-backup-webdav;
                 data-dir-edit  <=> settings-data-dir-edit;
@@ -663,6 +666,7 @@ export component AppWindow inherits Window {
                 test-dav2          => { root.test-dav2(); }
                 clear-dav2         => { root.clear-dav2(); }
                 save-currency      => { root.save-currency(); }
+                shift-month-start(d) => { root.shift-month-start(d); }
                 do-export(slug, year) => { root.do-export(slug, year); }
                 set-year(year)        => { root.set-year(year); }
                 years:                  settings-years;
