@@ -1,4 +1,4 @@
-## [1.9.0] - 2026-12-15
+## [1.10.0] - 2026-12-16
 
 ### 🚀 Features
 
@@ -6,10 +6,27 @@
 - *(debts)* Add receivable debts booked as income
 - *(debts)* Move optional fields into a notes card with custom fields
 - *(categories)* Add a categories tab and a category pie chart
+- *(settings)* Choose the day the budget month starts
+
+### 🐛 Bug Fixes
+
+- Reject non finite amounts and stop overwriting concurrent sync writes
+- *(android)* Import the month detection on every platform
+- Keep user data when the app is removed
+- *(windows)* Keep Store data in the documents folder
+
+### 🚜 Refactor
+
+- *(money)* Count amounts in cents
+
+### 🎨 Styling
+
+- Apply rustfmt to the category charts
 
 ### ⚙️ Miscellaneous Tasks
 
 - Bump version to 1.8.0
+- Bump version to 1.9.0
 ## [1.7.1] - 2026-12-15
 
 ### 🐛 Bug Fixes
