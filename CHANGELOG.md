@@ -1,4 +1,20 @@
-## [1.11.1] - 2026-12-16
+## [1.12.0] - 2026-12-16
+
+### 🚀 Features
+
+- *(month)* Show the category next to the line name on desktop
+- *(settings)* Type the month start day, up to 31
+
+### 🐛 Bug Fixes
+
+- *(month)* Draw the recurrence icon missing from the fonts
+- *(month)* Translate the recurrence popup title
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 1.11.0
+- Bump version to 1.11.1
+## [1.10.0] - 2026-12-16
 
 ### 🚀 Features
 
@@ -7,7 +23,6 @@
 - *(debts)* Move optional fields into a notes card with custom fields
 - *(categories)* Add a categories tab and a category pie chart
 - *(settings)* Choose the day the budget month starts
-- *(month)* Show the category next to the line name on desktop
 
 ### 🐛 Bug Fixes
 
@@ -15,8 +30,6 @@
 - *(android)* Import the month detection on every platform
 - Keep user data when the app is removed
 - *(windows)* Keep Store data in the documents folder
-- *(month)* Draw the recurrence icon missing from the fonts
-- *(month)* Translate the recurrence popup title
 
 ### 🚜 Refactor
 
@@ -31,7 +44,6 @@
 - Bump version to 1.8.0
 - Bump version to 1.9.0
 - Bump version to 1.10.0
-- Bump version to 1.11.0
 ## [1.7.1] - 2026-12-15
 
 ### 🐛 Bug Fixes
