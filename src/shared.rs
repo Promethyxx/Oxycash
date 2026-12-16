@@ -160,6 +160,7 @@ pub fn sync_data(
         })
     };
 
+    let mut rejected = None;
     for attempt in 0..3 {
         let found = match primary.read(client) {
             Ok(found) => found,
@@ -171,6 +172,7 @@ pub fn sync_data(
                 return Err(SyncError::from_read(&e));
             }
         };
+        let seen = found.as_ref().map(|(remote, _)| remote.clone());
         let (merged, expect) = match found {
             None if is_empty_data(local) && base.is_none() => return done(local.to_string()),
             None => (local.to_string(), Expect::Absent),
@@ -189,8 +191,12 @@ pub fn sync_data(
                 (merged, version.map_or(Expect::Any, Expect::Version))
             }
         };
-        // Some servers never accept their own version tag
-        let expect = if attempt == 2 { Expect::Any } else { expect };
+        // Some servers never accept their own version tag: overwrite only if nobody else wrote
+        let expect = if attempt == 2 && rejected.as_ref() == Some(&seen) {
+            Expect::Any
+        } else {
+            expect
+        };
         match primary.write(client, &merged, &expect, cfg) {
             Written::Done => {
                 primary.write_marker(client, ts, cfg);
@@ -203,7 +209,7 @@ pub fn sync_data(
                 }
                 return done(merged);
             }
-            Written::Conflict => continue,
+            Written::Conflict => rejected = Some(seen),
             Written::Failed => return Err(SyncError::Server),
         }
     }
@@ -213,6 +219,108 @@ pub fn sync_data(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::dropbox::tests::serve;
+
+    const OK: &str = "200 OK\r\nETag: \"v1\"";
+    const CHANGED: &str = "412 Precondition Failed";
+    const EMPTY: &str = r#"{"months":{}}"#;
+    const LOCAL: &str = r#"{"months":{},"categories":["local"]}"#;
+    const THEIRS: &str = r#"{"months":{},"categories":["theirs"]}"#;
+
+    type Exchange = (Result<Synced, SyncError>, Vec<String>, bool);
+
+    fn exchange(
+        name: &str,
+        answers: Vec<(&'static str, &'static str)>,
+    ) -> Result<Exchange, Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("oxycash-sync-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let (api, server) = serve(answers)?;
+        let cfg = Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            dav_url: api.content_url.trim_end_matches("/content").into(),
+            dav_user: "u".into(),
+            dav_pass: "p".into(),
+            backup_webdav: false,
+            ..Config::default()
+        };
+        let synced = sync_data(&Client::new(), &cfg, "default", LOCAL, false, 1);
+        let requests = server.join().map_err(|_| "server thread")??;
+        let referenced = base_file(&cfg, "default").exists();
+        std::fs::remove_dir_all(dir)?;
+        Ok((synced, requests, referenced))
+    }
+
+    fn overwrites(requests: &[String]) -> usize {
+        requests
+            .iter()
+            .filter(|r| r.starts_with("PUT") && !r.to_lowercase().contains("if-match"))
+            .count()
+    }
+
+    #[test]
+    fn a_failed_upload_keeps_no_reference() -> Result<(), Box<dyn std::error::Error>> {
+        let (synced, _, referenced) =
+            exchange("upload", vec![(OK, THEIRS), ("500 Server Error", "")])?;
+        assert_eq!(synced.err(), Some(SyncError::Server));
+        assert!(!referenced);
+        Ok(())
+    }
+
+    #[test]
+    fn a_truncated_server_copy_is_left_untouched() -> Result<(), Box<dyn std::error::Error>> {
+        let (synced, requests, referenced) = exchange("truncated", vec![(OK, r#"{"mont"#)])?;
+        assert_eq!(synced.err(), Some(SyncError::Unreadable));
+        assert_eq!(requests.len(), 1);
+        assert!(!referenced);
+        Ok(())
+    }
+
+    #[test]
+    fn a_device_writing_meanwhile_is_never_overwritten() -> Result<(), Box<dyn std::error::Error>> {
+        let (synced, requests, _) = exchange(
+            "busy",
+            vec![
+                (OK, EMPTY),
+                (CHANGED, ""),
+                (OK, EMPTY),
+                (CHANGED, ""),
+                (OK, THEIRS),
+                (CHANGED, ""),
+            ],
+        )?;
+        assert_eq!(synced.err(), Some(SyncError::Server));
+        assert_eq!(overwrites(&requests), 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_server_rejecting_its_own_tag_is_still_written() -> Result<(), Box<dyn std::error::Error>> {
+        let (synced, requests, _) = exchange(
+            "tag",
+            vec![
+                (OK, THEIRS),
+                (CHANGED, ""),
+                (OK, THEIRS),
+                (CHANGED, ""),
+                (OK, THEIRS),
+                ("201 Created", ""),
+                ("201 Created", ""),
+            ],
+        )?;
+        assert!(synced.is_ok());
+        // The budget, then its marker file
+        assert_eq!(overwrites(&requests), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn an_empty_local_copy_takes_the_server_one_on_opening() {
+        let empty = AppData::new_empty().to_json();
+        let restored = reconcile(Some(THEIRS), &empty, THEIRS, true);
+        assert_eq!(restored.as_deref(), Some(THEIRS));
+    }
 
     #[test]
     fn read_errors_are_told_apart() {

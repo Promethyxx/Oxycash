@@ -101,7 +101,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            if let Ok(v) = val.parse::<f64>() {
+            if let Some(v) = money::parse(&val) {
                 // Confirming the discounted amount shown must not discount it again
                 if let Some(line) = st.line_mut(si, li)
                     && money::cents(v) != money::cents(line.bank)
@@ -125,7 +125,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            if let Ok(v) = val.parse::<f64>() {
+            if let Some(v) = money::parse(&val) {
                 if let Some(line) = st.line_mut(si, li)
                     && money::cents(v) != money::cents(line.cash)
                 {
@@ -303,7 +303,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            if let Ok(amount) = amt.parse::<f64>() {
+            if let Some(amount) = money::parse(&amt) {
                 let d = if date.is_empty() {
                     today()
                 } else {

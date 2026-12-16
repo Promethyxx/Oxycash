@@ -1041,6 +1041,41 @@ mod year_tests {
 }
 
 #[cfg(test)]
+mod corruption_tests {
+    use super::*;
+
+    #[test]
+    fn a_corrupted_file_is_kept_aside() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-corrupt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("oxycash_default.json"), "{\"months\":")?;
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+        };
+        storage.load();
+
+        let mut kept = Vec::new();
+        for entry in std::fs::read_dir(&dir)? {
+            let path = entry?.path();
+            if path.to_string_lossy().contains(".json.corrupt-") {
+                kept.push(std::fs::read_to_string(path)?);
+            }
+        }
+        std::fs::remove_dir_all(&dir)?;
+        assert_eq!(kept, ["{\"months\":"]);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 mod rename_tests {
     use super::*;
 

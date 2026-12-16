@@ -13,7 +13,7 @@ use crate::model::{
     Debt, DebtNote, ProjectionColumn, SavingsProject, SavingsRow, debts_from_json, debts_to_json,
     new_debt_id, savings_from_json, savings_to_json,
 };
-use crate::money::round2;
+use crate::money::{self, round2};
 use crate::push::{push_debts, push_month, push_projection, push_savings};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::show_toast;
@@ -38,12 +38,12 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
             "rep" => d.rep = v,
             "pursuit" => d.pursuit = v,
             "balance" => {
-                if let Ok(n) = v.trim().replace(',', ".").parse::<f64>() {
+                if let Some(n) = money::parse(&v) {
                     d.balance = n;
                 }
             }
             "balance-ok" => {
-                if let Ok(n) = v.trim().replace(',', ".").parse::<f64>() {
+                if let Some(n) = money::parse(&v) {
                     d.balance_ok = n;
                 }
             }
@@ -245,10 +245,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             }
             let mut values = [0.0f64; 12];
             for (m, part) in amounts.as_str().split(';').enumerate().take(12) {
-                if let Ok(v) = part.trim().replace(',', ".").parse::<f64>()
-                    && v.is_finite()
-                {
-                    values[m] = round2(v.max(0.0));
+                if let Some(v) = money::parse(part) {
+                    values[m] = v.max(0.0);
                 }
             }
             let name = creditor.trim().to_string();
@@ -281,9 +279,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             let i = idx as usize;
-            let amt = match amount.as_str().trim().replace(',', ".").parse::<f64>() {
-                Ok(v) if v.is_finite() => v,
-                _ => {
+            let amt = match money::parse(&amount) {
+                Some(v) => v,
+                None => {
                     let msg = tr(&st.storage.cfg.lang, "t_enter_amount");
                     show_toast(&w, &msg);
                     return;
@@ -476,12 +474,12 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 match f.as_str() {
                     "label" => p.label = v,
                     "montant" => {
-                        if let Ok(n) = v.parse::<f64>() {
+                        if let Some(n) = money::parse(&v) {
                             p.saved = n;
                         }
                     }
                     "cible" => {
-                        if let Ok(n) = v.parse::<f64>() {
+                        if let Some(n) = money::parse(&v) {
                             p.target = n;
                         }
                     }
@@ -578,12 +576,12 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                             .sort_by_key(|a| a.name.to_lowercase());
                     }
                     "montant" => {
-                        if let Ok(n) = v.parse::<f64>() {
+                        if let Some(n) = money::parse(&v) {
                             row.saved = n;
                         }
                     }
                     "cible" => {
-                        if let Ok(n) = v.parse::<f64>() {
+                        if let Some(n) = money::parse(&v) {
                             row.target = n;
                         }
                     }
@@ -791,8 +789,5 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
 /// What a number field holds, accepting a decimal comma and thousands separators.
 fn typed_number(text: &str) -> f64 {
-    text.replace(['\'', ' '], "")
-        .replace(',', ".")
-        .parse()
-        .unwrap_or(0.0)
+    money::parse_number(text).unwrap_or(0.0)
 }

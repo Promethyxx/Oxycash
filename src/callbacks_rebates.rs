@@ -4,6 +4,7 @@ use slint::{ComponentHandle, Global};
 
 use crate::compute::sync_expenses_from_months;
 use crate::model::{MONTHS, Rebate};
+use crate::money;
 use crate::push::{FREQUENCIES, bills, push_month, push_rebates};
 use crate::state::{Shared, lock};
 use crate::{AppWindow, Rebates};
@@ -15,11 +16,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
         Rebates::get(window).on_save(move |row, refund, bill, value, percent, freq, start| {
             let Some(w) = weak.upgrade() else { return };
             let mut st = lock(&state);
-            let value = value
-                .replace(['\'', ' '], "")
-                .replace(',', ".")
-                .parse::<f64>()
-                .unwrap_or(0.0);
+            let value = money::parse_number(&value).unwrap_or(0.0);
             let existing = usize::try_from(row)
                 .ok()
                 .and_then(|i| st.storage.data.rebates.get(i).cloned());
