@@ -63,6 +63,15 @@ component BarCol inherits Rectangle {
     }
 }
 
+// ── Recurrence icon ──────────────────────────────────────────────
+// Drawn: the bundled fonts have no glyph for it
+component RepeatIcon inherits Path {
+    width: 14px; height: 14px;
+    viewbox-width: 14; viewbox-height: 14;
+    commands: "M 12 8 A 5 5 0 1 1 9.5 3.67 M 8.7 0.8 L 9.5 3.67 L 6.6 4.45";
+    stroke-width: 2px;
+}
+
 // ── Payment row ──────────────────────────────────────────────────
 component PayRow inherits Rectangle {
     in property <string> date; in property <string> amount-str;
@@ -254,9 +263,10 @@ component LineRow inherits Rectangle {
                     Rectangle { width: 28px; height: 28px; border-radius: 4px;
                         background: line.has-recurring ? Palette.blue.with-alpha(0.2) : transparent;
                         TouchArea { clicked => { root.open-recurring(sec-idx, line.idx, line.has-recurring ? line.recurring-freq : 3); } }
-                        Text { text: "↻"; font-size: 16px + Palette.font-offset; font-weight: 700;
-                            color: line.has-recurring ? Palette.blue : Palette.text3;
-                            horizontal-alignment: center; vertical-alignment: center; }
+                        RepeatIcon {
+                            x: 7px; y: 7px;
+                            stroke: line.has-recurring ? Palette.blue : Palette.text3;
+                        }
                     }
                     Rectangle { width: 28px; height: 28px; border-radius: 4px;
                         TouchArea { clicked => { root.delete-line(sec-idx, line.idx); } }
@@ -532,7 +542,10 @@ export component MonthView inherits Rectangle {
             border-width: 1px; border-color: Palette.card-border;
 
             VerticalLayout { padding: 12px; spacing: 2px;
-                Text { text: "↻ Recurrence  " + rec-popup-name; font-size: 16px + Palette.font-offset; font-weight: 700; color: Palette.text; }
+                HorizontalLayout { spacing: 8px; alignment: start;
+                    VerticalLayout { alignment: center; RepeatIcon { stroke: Palette.text; } }
+                    Text { text: "Recurrence  " + rec-popup-name; font-size: 16px + Palette.font-offset; font-weight: 700; color: Palette.text; }
+                }
                 Text { text: I18n.rec-frequency; font-size: 14px + Palette.font-offset; color: Palette.text2; }
 
                 // Option 1: Every month
