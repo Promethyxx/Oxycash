@@ -117,7 +117,7 @@ component TabDropdown inherits HorizontalLayout {
                         height: 32px;
                         border-radius: 6px;
                         background: i == index ? Palette.gold : (ta.has-hover ? Palette.card-border : transparent);
-                        ta := TouchArea { clicked => { popup.close(); root.picked(i); } }
+                        ta := TouchArea { clicked => { root.picked(i); popup.close(); } }
                         Text {
                             x: 12px;
                             text: label;
