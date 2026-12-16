@@ -544,7 +544,7 @@ export component MonthView inherits Rectangle {
             VerticalLayout { padding: 12px; spacing: 2px;
                 HorizontalLayout { spacing: 8px; alignment: start;
                     VerticalLayout { alignment: center; RepeatIcon { stroke: Palette.text; } }
-                    Text { text: "Recurrence  " + rec-popup-name; font-size: 16px + Palette.font-offset; font-weight: 700; color: Palette.text; }
+                    Text { text: I18n.rec-title + "  " + rec-popup-name; font-size: 16px + Palette.font-offset; font-weight: 700; color: Palette.text; }
                 }
                 Text { text: I18n.rec-frequency; font-size: 14px + Palette.font-offset; color: Palette.text2; }
 
