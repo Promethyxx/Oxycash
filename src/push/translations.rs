@@ -196,6 +196,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_tab_rebates, "tab_rebates");
     set!(set_tab_categories, "tab_categories");
     set!(set_chart_share, "chart_share");
+    set!(set_chart_income_share, "chart_income_share");
     set!(set_reb_discount, "reb_discount");
     set!(set_reb_refund, "reb_refund");
     set!(set_reb_line, "reb_line");

@@ -133,26 +133,65 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
         .into_iter()
         .filter(|s| s.total > Money::ZERO)
         .collect();
-    let grand: Money = stats.iter().map(|s| s.total).sum();
     let mut by_total: Vec<&CategoryStat> = stats.iter().collect();
     by_total.sort_by_key(|a| std::cmp::Reverse(a.total));
-    let mut start = 0.0_f64;
-    let slices: Vec<PieSlice> = by_total
+    let expense_parts = by_total
         .into_iter()
         .map(|s| {
-            let share = s.total.to_f64() / grand.to_f64();
+            let color = category_color(data, &s.name);
+            (category_label(lang, &s.name), s.total, color)
+        })
+        .collect();
+    graphs.set_slices(pie_slices(expense_parts, currency));
+
+    let income_parts = income_totals(data)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (name, total))| (category_label(lang, &name), total, palette_color(i)))
+        .collect();
+    graphs.set_income_slices(pie_slices(income_parts, currency));
+}
+
+/// The slices of a pie, drawn in the order given.
+fn pie_slices(parts: Vec<(String, Money, slint::Color)>, currency: &str) -> ModelRc<PieSlice> {
+    let grand: Money = parts.iter().map(|(_, total, _)| *total).sum();
+    let mut start = 0.0_f64;
+    let slices: Vec<PieSlice> = parts
+        .into_iter()
+        .map(|(label, total, color)| {
+            let share = total.to_f64() / grand.to_f64();
             let path = pie_path(start, share);
             start += share;
             PieSlice {
-                label: category_label(lang, &s.name).into(),
-                amount: format!("{} {}", fmt(s.total), currency).into(),
+                label: label.into(),
+                amount: format!("{} {}", fmt(total), currency).into(),
                 percent: format!("{:.1}%", share * 100.0).into(),
-                color: category_color(data, &s.name),
+                color,
                 path: path.into(),
             }
         })
         .collect();
-    graphs.set_slices(ModelRc::new(VecModel::from(slices)));
+    ModelRc::new(VecModel::from(slices))
+}
+
+/// Income of the year per category, or per line name when it has none, the largest first.
+fn income_totals(data: &AppData) -> Vec<(String, Money)> {
+    let mut by_name: BTreeMap<&str, Money> = BTreeMap::new();
+    for line in data.months.values().flat_map(|m| &m.income) {
+        let name = if line.category.is_empty() {
+            &line.name
+        } else {
+            &line.category
+        };
+        *by_name.entry(name.as_str()).or_default() += line.budget_total().max(line.paid());
+    }
+    let mut totals: Vec<(String, Money)> = by_name
+        .into_iter()
+        .filter(|(_, total)| *total > Money::ZERO)
+        .map(|(name, total)| (name.to_string(), total))
+        .collect();
+    totals.sort_by_key(|a| std::cmp::Reverse(a.1));
+    totals
 }
 
 pub(super) struct CategoryStat {
@@ -223,13 +262,14 @@ const CATEGORY_COLORS: [(u8, u8, u8); 10] = [
 ];
 
 pub(super) fn category_color(data: &AppData, name: &str) -> slint::Color {
-    let (r, g, b) = data
-        .categories
+    data.categories
         .iter()
         .position(|c| c == name)
-        .map_or((0x8A, 0x86, 0x80), |i| {
-            CATEGORY_COLORS[i % CATEGORY_COLORS.len()]
-        });
+        .map_or(slint::Color::from_rgb_u8(0x8A, 0x86, 0x80), palette_color)
+}
+
+fn palette_color(index: usize) -> slint::Color {
+    let (r, g, b) = CATEGORY_COLORS[index % CATEGORY_COLORS.len()];
     slint::Color::from_rgb_u8(r, g, b)
 }
 
@@ -286,6 +326,33 @@ mod tests {
             .map(|s| (s.name.as_str(), s.total.to_f64(), s.count))
             .collect();
         assert_eq!(rows, [("food", 50.0, 2), ("home", 0.0, 0), ("", 10.0, 1)]);
+    }
+
+    #[test]
+    fn income_is_grouped_by_category_then_by_name() {
+        let mut data = AppData::new_empty();
+        let line = |name: &str, category: &str, bank: f64| Line {
+            bank: bank.into(),
+            category: category.into(),
+            ..Line::new(name)
+        };
+        data.months.insert(
+            "JAN".into(),
+            Month {
+                income: vec![
+                    line("salary", "", 100.0),
+                    line("rent", "home", 20.0),
+                    line("parking", "home", 10.0),
+                    line("empty", "", 0.0),
+                ],
+                ..Default::default()
+            },
+        );
+        let rows: Vec<_> = income_totals(&data)
+            .into_iter()
+            .map(|(name, total)| (name, total.to_f64()))
+            .collect();
+        assert_eq!(rows, [("salary".into(), 100.0), ("home".into(), 30.0)]);
     }
 
     #[test]

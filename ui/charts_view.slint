@@ -3,7 +3,7 @@
 
 import { I18n } from "i18n.slint";
 import { Palette } from "palette.slint";
-import { Graphs } from "globals.slint";
+import { Graphs, PieSlice } from "globals.slint";
 import { I18n } from "i18n.slint";
 
 component SummaryCard inherits Rectangle {
@@ -33,6 +33,51 @@ component SummaryCard inherits Rectangle {
             font-size: 18px + Palette.font-offset;
             font-weight: 700;
             color: value-color;
+        }
+    }
+}
+
+component PieCard inherits Rectangle {
+    in property <string> title;
+    in property <[PieSlice]> slices;
+
+    border-radius: 10px;
+    background: Palette.card;
+    border-width: 1px;
+    border-color: Palette.card-border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+        Text { text: root.title; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text3; }
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: center;
+            Rectangle {
+                width: 150px;
+                height: 150px;
+                for slice in root.slices : Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: 100;
+                    viewbox-height: 100;
+                    commands: slice.path;
+                    fill: slice.color;
+                    stroke: Palette.card;
+                    stroke-width: 0.8px;
+                }
+            }
+            VerticalLayout {
+                spacing: 4px;
+                alignment: center;
+                horizontal-stretch: 1;
+                for slice in root.slices : HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle { width: 10px; height: 10px; y: (parent.height - self.height) / 2; border-radius: 2px; background: slice.color; }
+                    Text { text: slice.label; font-size: 13px + Palette.font-offset; color: Palette.text; horizontal-stretch: 1; overflow: elide; min-width: 30px; }
+                    Text { text: slice.percent; font-size: 13px + Palette.font-offset; font-weight: 700; color: Palette.text2; }
+                }
+            }
         }
     }
 }
@@ -188,48 +233,11 @@ export component ChartsView inherits Rectangle {
             }
         }
 
-        // Category pie
-        if Graphs.slices.length > 0 : Rectangle {
-            border-radius: 10px;
-            background: Palette.card;
-            border-width: 1px;
-            border-color: Palette.card-border;
+        // Income pie
+        if Graphs.income-slices.length > 0 : PieCard { title: I18n.chart-income-share; slices: Graphs.income-slices; }
 
-            VerticalLayout {
-                padding: 12px;
-                spacing: 10px;
-                Text { text: I18n.chart-share; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text3; }
-                HorizontalLayout {
-                    spacing: 16px;
-                    alignment: center;
-                    Rectangle {
-                        width: 150px;
-                        height: 150px;
-                        for slice in Graphs.slices : Path {
-                            width: parent.width;
-                            height: parent.height;
-                            viewbox-width: 100;
-                            viewbox-height: 100;
-                            commands: slice.path;
-                            fill: slice.color;
-                            stroke: Palette.card;
-                            stroke-width: 0.8px;
-                        }
-                    }
-                    VerticalLayout {
-                        spacing: 4px;
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        for slice in Graphs.slices : HorizontalLayout {
-                            spacing: 6px;
-                            Rectangle { width: 10px; height: 10px; y: (parent.height - self.height) / 2; border-radius: 2px; background: slice.color; }
-                            Text { text: slice.label; font-size: 13px + Palette.font-offset; color: Palette.text; horizontal-stretch: 1; overflow: elide; min-width: 30px; }
-                            Text { text: slice.percent; font-size: 13px + Palette.font-offset; font-weight: 700; color: Palette.text2; }
-                        }
-                    }
-                }
-            }
-        }
+        // Category pie
+        if Graphs.slices.length > 0 : PieCard { title: I18n.chart-share; slices: Graphs.slices; }
 
         // Category graph
         if Graphs.categories.length > 0 : Rectangle {
