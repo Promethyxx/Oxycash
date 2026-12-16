@@ -315,15 +315,16 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_shift_month_start(move |delta| {
+        window.on_save_month_start(move || {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
-            st.storage.shift_month_start(delta);
+            st.storage
+                .set_month_start(&w.get_settings_month_start_edit());
             let day = st.storage.cfg.month_start;
             st.current_month = detect_budget_month(day).to_string();
-            w.set_settings_month_start(day.into());
+            w.set_settings_month_start_edit(day.to_string().into());
             push_month(&w, &st);
             push_charts(&w, &st);
         });

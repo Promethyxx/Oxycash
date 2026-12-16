@@ -714,14 +714,15 @@ pub fn parse_due(input: &str) -> Option<String> {
 
 // --- Current month detection
 pub fn detect_budget_month(month_start: u8) -> &'static str {
-    let now = jiff::ZonedDateTime::now();
-    month_of(now.month(), now.day(), month_start)
+    month_of(jiff::ZonedDateTime::now().date(), month_start)
 }
 
-/// The budget month of a date, when each one opens on the day `month_start`.
-fn month_of(month: i8, day: i8, month_start: u8) -> &'static str {
-    let before = i32::from(i64::from(day) < i64::from(month_start));
-    MONTHS[(i32::from(month) - 1 - before).rem_euclid(12) as usize]
+/// The budget month of a date, when each one opens on the day `month_start`,
+/// or on its last day when it is shorter than that.
+fn month_of(date: jiff::civil::Date, month_start: u8) -> &'static str {
+    let opens = i32::from(month_start).min(i32::from(date.days_in_month()));
+    let before = i32::from(i32::from(date.day()) < opens);
+    MONTHS[(i32::from(date.month()) - 1 - before).rem_euclid(12) as usize]
 }
 
 pub fn new_debt_id(salt: usize) -> String {
@@ -806,10 +807,16 @@ mod tests {
 
     #[test]
     fn the_month_opens_on_the_chosen_day() {
-        assert_eq!(month_of(3, 24, 25), "FEB");
-        assert_eq!(month_of(3, 25, 25), "MAR");
-        assert_eq!(month_of(3, 1, 1), "MAR");
-        assert_eq!(month_of(1, 10, 25), "DEC");
+        let on = |month, day, start| month_of(jiff::civil::date(2026, month, day), start);
+        assert_eq!(on(3, 24, 25), "FEB");
+        assert_eq!(on(3, 25, 25), "MAR");
+        assert_eq!(on(3, 1, 1), "MAR");
+        assert_eq!(on(1, 10, 25), "DEC");
+        assert_eq!(on(2, 27, 31), "JAN");
+        assert_eq!(on(2, 28, 31), "FEB");
+        assert_eq!(on(4, 30, 31), "APR");
+        assert_eq!(on(5, 30, 31), "APR");
+        assert_eq!(month_of(jiff::civil::date(2028, 2, 28), 29), "JAN");
     }
 
     #[test]

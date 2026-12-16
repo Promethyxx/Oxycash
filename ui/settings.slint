@@ -312,7 +312,7 @@ export component SettingsView inherits Rectangle {
     // Currency
     in property <[Choice]> currencies: [];
     in-out property <string> currency-edit: "CHF";
-    in property <int> month-start: 25;
+    in-out property <string> month-start-edit: "25";
 
     in-out property <bool> show-debts: true;
     in-out property <bool> show-savings: true;
@@ -351,7 +351,7 @@ export component SettingsView inherits Rectangle {
     callback test-dav2();
     callback clear-dav2();
     callback save-currency();
-    callback shift-month-start(int);
+    callback save-month-start();
     callback do-export(string, string);
     callback set-year(string);
     callback do-import(string, string);
@@ -669,21 +669,24 @@ export component SettingsView inherits Rectangle {
         Card {
             title: I18n.cfg-month-start;
             HorizontalLayout {
-                spacing: 8px; height: 36px; alignment: start;
-                ActionBtn {
-                    label: "−";
-                    bg-color: Palette.card; text-color: Palette.text;
-                    clicked => { root.shift-month-start(-1); }
+                spacing: 8px; height: 36px;
+                Rectangle {
+                    width: 80px; border-radius: 6px;
+                    border-width: 1px; border-color: Palette.card-border;
+                    TextInput {
+                        text <=> root.month-start-edit;
+                        input-type: number;
+                        font-size: 15px + Palette.font-offset;
+                        color: Palette.text;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        accepted => { root.save-month-start(); }
+                    }
                 }
-                Text {
-                    width: 40px; text: root.month-start;
-                    font-size: 15px + Palette.font-offset; color: Palette.text;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
                 ActionBtn {
-                    label: "+";
-                    bg-color: Palette.card; text-color: Palette.text;
-                    clicked => { root.shift-month-start(1); }
+                    label: I18n.cfg-save;
+                    bg-color: Palette.gold; text-color: #1a1a1a;
+                    clicked => { root.save-month-start(); }
                 }
             }
         }

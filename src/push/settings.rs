@@ -128,7 +128,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_settings_currency_edit(cfg.currency.clone().into());
     window.set_profile_name(prof.name.clone().into());
     window.set_currency(cfg.currency.clone().into());
-    window.set_settings_month_start(cfg.month_start.into());
+    window.set_settings_month_start_edit(cfg.month_start.to_string().into());
     window.set_settings_backup_local(cfg.backup_local);
     window.set_settings_backup_webdav(cfg.backup_webdav);
     window.set_settings_data_dir_display(state.storage.data_dir_display().into());

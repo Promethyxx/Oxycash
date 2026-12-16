@@ -878,10 +878,12 @@ impl Storage {
         save_config(&self.cfg);
     }
 
-    pub fn shift_month_start(&mut self, delta: i32) {
-        let day = i32::from(self.cfg.month_start).saturating_add(delta);
-        self.cfg.month_start = day.clamp(1, 28) as u8;
-        save_config(&self.cfg);
+    /// Anything else than a day of a month is ignored.
+    pub fn set_month_start(&mut self, text: &str) {
+        if let Ok(day @ 1..=31) = text.trim().parse::<u8>() {
+            self.cfg.month_start = day;
+            save_config(&self.cfg);
+        }
     }
 
     pub fn set_lang(&mut self, lang: &str) {
