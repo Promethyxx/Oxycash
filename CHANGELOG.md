@@ -1,3 +1,9 @@
+## [1.13.0] - 2026-12-16
+
+### 🚀 Features
+
+- *(nav)* Pick the year next to the month, no longer in settings
+- *(charts)* Add the income share pie
 ## [1.12.0] - 2026-12-16
 
 ### 🚀 Features
@@ -14,6 +20,7 @@
 
 - Bump version to 1.11.0
 - Bump version to 1.11.1
+- Bump version to 1.12.0
 ## [1.10.0] - 2026-12-16
 
 ### 🚀 Features
