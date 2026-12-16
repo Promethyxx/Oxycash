@@ -16,7 +16,7 @@ Oxycash only connects to the network if you set up synchronization. Your data an
 
 ## Deleting your data
 
-Use **Clear** in the Cloud settings to remove a saved password or token, then remove the app's data folder. On Android, uninstall the app and leave the option to keep its data unticked. The Microsoft Store version removes its data folder when uninstalled; a data folder you chose elsewhere stays. Files synced to a service must be deleted on that service.
+Use **Clear** in the Cloud settings to remove a saved password or token, then remove the app's data folder. On Android, uninstall the app and leave the option to keep its data unticked. The Microsoft Store version keeps its data in `Documents\Oxycash`, which stays after uninstalling: delete that folder yourself. If your Documents folder is synchronized (OneDrive for example), a copy goes there. Files synced to a service must be deleted on that service.
 
 ## Contact
 

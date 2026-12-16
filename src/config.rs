@@ -287,8 +287,12 @@ pub fn set_android_data_dir(path: PathBuf) {
 
 // ── Paths ─────────────────────────────────────────────────────────────────────
 
+#[cfg(not(target_os = "android"))]
+const CONFIG_FILE: &str = "config.json";
+
 /// `oxycash_config` next to the executable when it is writable (portable use),
-/// otherwise the user's data directory (MSIX, Flatpak, Program Files).
+/// otherwise the user's data directory (Flatpak, Program Files).
+/// The Microsoft Store package uses the documents folder, which outlives the app.
 #[cfg(not(target_os = "android"))]
 pub fn app_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -297,14 +301,56 @@ pub fn app_dir() -> PathBuf {
             .ok()
             .filter(|exe| !in_app_bundle(exe))
             .and_then(|exe| exe.parent().map(|p| p.join("oxycash_config")));
-        match portable {
-            Some(dir) if is_writable(&dir) => dir,
-            _ => dirs::data_local_dir()
-                .unwrap_or_else(|| PathBuf::from("."))
-                .join("oxycash"),
+        if let Some(dir) = portable.filter(|dir| is_writable(dir)) {
+            return dir;
+        }
+        let local = dirs::data_local_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("oxycash");
+        match dirs::document_dir() {
+            Some(documents) if is_store_package() => {
+                move_to_documents(&local, documents.join("Oxycash"))
+            }
+            _ => local,
         }
     })
     .clone()
+}
+
+#[cfg(not(target_os = "android"))]
+fn is_store_package() -> bool {
+    cfg!(windows)
+        && std::env::current_exe()
+            .is_ok_and(|exe| exe.components().any(|c| c.as_os_str() == "WindowsApps"))
+}
+
+/// Copy once what earlier versions kept in `old`, and stay there if that cannot be done.
+#[cfg(not(target_os = "android"))]
+fn move_to_documents(old: &std::path::Path, new: PathBuf) -> PathBuf {
+    let moved = new.join(CONFIG_FILE).exists()
+        || (is_writable(&new)
+            && (!old.join(CONFIG_FILE).exists() || copy_folder(old, &new).is_ok()));
+    if moved { new } else { old.to_path_buf() }
+}
+
+/// The configuration goes last: its presence marks a complete copy.
+#[cfg(not(target_os = "android"))]
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_folder(&entry.path(), &target)?;
+        } else if entry.file_name() != CONFIG_FILE {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    let config = from.join(CONFIG_FILE);
+    if config.exists() {
+        std::fs::copy(config, to.join(CONFIG_FILE))?;
+    }
+    Ok(())
 }
 
 /// A macOS bundle is replaced by each update and removed with the app.
@@ -353,7 +399,7 @@ pub fn default_conf_file() -> PathBuf {
     }
     #[cfg(not(target_os = "android"))]
     {
-        app_dir().join("config.json")
+        app_dir().join(CONFIG_FILE)
     }
 }
 
@@ -513,6 +559,28 @@ mod tests {
         assert!(in_app_bundle(inside.as_ref()));
         assert!(!in_app_bundle("/opt/oxycash/Oxycash".as_ref()));
         assert!(!in_app_bundle("C:/Apps/Oxycash.exe".as_ref()));
+    }
+
+    #[test]
+    fn earlier_data_is_copied_once_to_the_new_folder() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!("oxycash_move_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (old, new) = (root.join("old"), root.join("new"));
+        std::fs::create_dir_all(old.join("backup"))?;
+        std::fs::write(old.join(CONFIG_FILE), "config")?;
+        std::fs::write(old.join("backup").join("a.json"), "a")?;
+
+        assert_eq!(move_to_documents(&old, new.clone()), new);
+        assert_eq!(std::fs::read_to_string(new.join(CONFIG_FILE))?, "config");
+        assert_eq!(
+            std::fs::read_to_string(new.join("backup").join("a.json"))?,
+            "a"
+        );
+
+        std::fs::write(old.join(CONFIG_FILE), "stale")?;
+        assert_eq!(move_to_documents(&old, new.clone()), new);
+        assert_eq!(std::fs::read_to_string(new.join(CONFIG_FILE))?, "config");
+        std::fs::remove_dir_all(root)
     }
 
     #[test]
