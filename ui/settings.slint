@@ -300,8 +300,7 @@ export component SettingsView inherits Rectangle {
     in property <[Choice]> languages: [];
     in property <string>     lang: "en";
 
-    // Year, and what the export and import work on
-    in property <[Choice]> years: [];
+    // What the export and import work on
     in property <string> year;
     in property <[Choice]> profile-choices: [];
     in property <string> active-slug;
@@ -353,7 +352,6 @@ export component SettingsView inherits Rectangle {
     callback save-currency();
     callback save-month-start();
     callback do-export(string, string);
-    callback set-year(string);
     callback do-import(string, string);
     callback do-reset();
     callback switch-profile(int);
@@ -482,12 +480,6 @@ export component SettingsView inherits Rectangle {
                         new-name-input.text = "";
                     }
                 }
-            }
-            Text { text: I18n.cfg-year; font-size: 12px + Palette.font-offset; color: Palette.text2; }
-            Dropdown {
-                choices: root.years;
-                current: root.year;
-                chosen(code) => { root.set-year(code); }
             }
         }
 

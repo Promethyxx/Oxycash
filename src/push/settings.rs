@@ -1,5 +1,5 @@
 // oxycash-rs - push/settings.rs
-use slint::{ModelRc, VecModel};
+use slint::{ModelRc, SharedString, VecModel};
 
 use super::month::push_details;
 use crate::i18n;
@@ -81,7 +81,10 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     let io_years: Vec<Choice> = std::iter::once(every_year)
         .chain(years.iter().cloned())
         .collect();
-    window.set_settings_years(ModelRc::new(VecModel::from(years)));
+    let year_labels: Vec<SharedString> = years.iter().map(|y| y.name.clone()).collect();
+    window.set_settings_years(ModelRc::new(VecModel::from(year_labels)));
+    let year_index = years::all().position(|year| year == cfg.year);
+    window.set_settings_year_index(year_index.map_or(-1, |i| i as i32));
     window.set_settings_io_years(ModelRc::new(VecModel::from(io_years)));
     window.set_settings_year(cfg.year.to_string().into());
 

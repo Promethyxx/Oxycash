@@ -53,9 +53,10 @@ component TabButton inherits Rectangle {
     }
 }
 
-component MonthDropdown inherits HorizontalLayout {
+component TabDropdown inherits HorizontalLayout {
     in property <[string]> labels;
     in property <int> index;
+    in property <length> popup-max: 400px;
     callback selected;
     callback picked(int);
 
@@ -95,18 +96,28 @@ component MonthDropdown inherits HorizontalLayout {
             x: 0px;
             y: parent.height + 4px;
             width: 160px;
+            height: min(labels.length * 32px + 8px, root.popup-max);
+            close-policy: close-on-click-outside;
             Rectangle {
                 background: Palette.bg;
                 border-radius: 8px;
                 border-width: 1px;
                 border-color: Palette.card-border;
-                VerticalLayout {
-                    padding: 4px;
+                list := Flickable {
+                    y: 4px;
+                    height: parent.height - 8px;
+                    content-height: labels.length * 32px;
+                    init => {
+                        self.content-y = -clamp(root.index * 32px - self.height / 2, 0px, max(0px, labels.length * 32px - self.height));
+                    }
                     for label[i] in labels : Rectangle {
+                        x: 4px;
+                        y: i * 32px;
+                        width: list.width - 8px;
                         height: 32px;
                         border-radius: 6px;
                         background: i == index ? Palette.gold : (ta.has-hover ? Palette.card-border : transparent);
-                        ta := TouchArea { clicked => { root.picked(i); } }
+                        ta := TouchArea { clicked => { popup.close(); root.picked(i); } }
                         Text {
                             x: 12px;
                             text: label;
@@ -291,7 +302,8 @@ export component AppWindow inherits Window {
     in property <[ProfileItem]> settings-profiles:  [];
     in property <[Choice]>    settings-languages: [];
     in property <[Choice]> settings-currencies;
-    in property <[Choice]> settings-years;
+    in property <[string]> settings-years;
+    in property <int> settings-year-index;
     in property <[Choice]> settings-io-years;
     in property <string> settings-year;
     in property <[Choice]> settings-profile-choices;
@@ -479,16 +491,24 @@ export component AppWindow inherits Window {
 
                 Flickable {
                     height: 36px;
-                    content-width: 1400px;
+                    content-width: 1500px;
                     HorizontalLayout {
                         spacing: 4px;
                         alignment: start;
 
-                        MonthDropdown {
+                        TabDropdown {
                             labels: [I18n.jan, I18n.feb, I18n.mar, I18n.apr, I18n.mai, I18n.jun, I18n.jul, I18n.aug, I18n.sep, I18n.oct, I18n.nov, I18n.dec];
                             index: root.selected-month;
                             selected => { root.tab-changed(root.month-tab(root.selected-month)); }
                             picked(i) => { root.tab-changed(root.month-tab(i)); }
+                        }
+
+                        TabDropdown {
+                            labels: root.settings-years;
+                            index: root.settings-year-index;
+                            popup-max: 328px;
+                            selected => { root.tab-changed(root.month-tab(root.selected-month)); }
+                            picked(i) => { root.set-year(root.settings-years[i]); }
                         }
 
                         if show-debts : TabButton { label: I18n.tab-debts;     active: current-tab == Tab.Debts;     special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Debts); } }
@@ -668,8 +688,6 @@ export component AppWindow inherits Window {
                 save-currency      => { root.save-currency(); }
                 save-month-start   => { root.save-month-start(); }
                 do-export(slug, year) => { root.do-export(slug, year); }
-                set-year(year)        => { root.set-year(year); }
-                years:                  settings-years;
                 io-years:               settings-io-years;
                 year:                   settings-year;
                 profile-choices:        settings-profile-choices;
