@@ -97,6 +97,7 @@ name = "android.permission.RECEIVE_BOOT_COMPLETED"
 label    = "Oxycash"
 icon     = "@mipmap/ic_launcher"
 has_code = true
+has_fragile_user_data = true
 
 [[package.metadata.android.application.activity]]
 name = "android.app.NativeActivity"

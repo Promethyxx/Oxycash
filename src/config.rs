@@ -295,6 +295,7 @@ pub fn app_dir() -> PathBuf {
     DIR.get_or_init(|| {
         let portable = std::env::current_exe()
             .ok()
+            .filter(|exe| !in_app_bundle(exe))
             .and_then(|exe| exe.parent().map(|p| p.join("oxycash_config")));
         match portable {
             Some(dir) if is_writable(&dir) => dir,
@@ -304,6 +305,13 @@ pub fn app_dir() -> PathBuf {
         }
     })
     .clone()
+}
+
+/// A macOS bundle is replaced by each update and removed with the app.
+#[cfg(not(target_os = "android"))]
+fn in_app_bundle(exe: &std::path::Path) -> bool {
+    exe.ancestors()
+        .any(|p| p.extension().is_some_and(|e| e == "app"))
 }
 
 #[cfg(not(target_os = "android"))]
@@ -498,6 +506,14 @@ pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn data_is_never_kept_inside_a_macos_bundle() {
+        let inside = "/Applications/Oxycash.app/Contents/MacOS/Oxycash";
+        assert!(in_app_bundle(inside.as_ref()));
+        assert!(!in_app_bundle("/opt/oxycash/Oxycash".as_ref()));
+        assert!(!in_app_bundle("C:/Apps/Oxycash.exe".as_ref()));
+    }
 
     #[test]
     fn passwords_are_not_written_to_the_config() {
