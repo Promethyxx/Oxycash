@@ -207,6 +207,10 @@ component LineRow inherits Rectangle {
                         horizontal-stretch: 1; vertical-alignment: center;
                         accepted => { root.update-name(sec-idx, line.idx, self.text); }
                     }
+                    if Details.inline-category : Text { text: line.category; font-size: 13px + Palette.font-offset;
+                        color: Palette.text3; horizontal-stretch: 1; min-width: 0px; overflow: elide;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
                     Rectangle { width: 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
                         TextInput { text: line.bank; font-size: 14px + Palette.font-offset; color: Palette.blue;
