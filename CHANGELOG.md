@@ -1,9 +1,17 @@
-## [1.13.0] - 2026-12-16
+## [1.13.1] - 2026-12-16
 
 ### 🚀 Features
 
 - *(nav)* Pick the year next to the month, no longer in settings
 - *(charts)* Add the income share pie
+
+### 🐛 Bug Fixes
+
+- *(nav)* Stop the tab bar scrolling past the last tab
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 1.13.0
 ## [1.12.0] - 2026-12-16
 
 ### 🚀 Features
