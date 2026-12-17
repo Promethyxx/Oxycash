@@ -1,3 +1,13 @@
+## [1.13.2] - 2026-12-17
+
+### 🐛 Bug Fixes
+
+- *(nav)* Apply the picked month or year before closing the list
+
+### 📚 Documentation
+
+- Extract roadmap from README and add ROADMAO.MD
+- Update ROADMAP
 ## [1.13.1] - 2026-12-16
 
 ### 🚀 Features
@@ -12,6 +22,7 @@
 ### ⚙️ Miscellaneous Tasks
 
 - Bump version to 1.13.0
+- Bump version to 1.13.1
 ## [1.12.0] - 2026-12-16
 
 ### 🚀 Features
