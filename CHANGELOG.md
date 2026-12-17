@@ -1,4 +1,4 @@
-## [2.2.0] - 2026-12-17
+## [2.2.1] - 2026-12-17
 
 ### 🚀 Features
 
@@ -8,10 +8,12 @@
 
 - *(sync)* Read files in parallel, drop the periodic check and keep the window responsive on close
 - *(export)* Lay the exported years out as on the server
+- *(cloud)* Do not repeat a folder the server address already holds and show the real path
 
 ### ⚙️ Miscellaneous Tasks
 
 - Bump version to 2.1.2
+- Bump version to 2.2.0
 ## [2.1.1] - 2026-12-17
 
 ### 🚀 Features
