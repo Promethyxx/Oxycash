@@ -4,7 +4,7 @@
 use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
-use crate::config::save_config;
+use crate::config::{DAV_FOLDER, base_dir, save_config};
 use crate::fonts;
 use crate::i18n::{self, tr};
 use crate::layout;
@@ -630,12 +630,22 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let Some(parent) = parent else {
                 return;
             };
-            // An earlier export is never mixed with this one
-            let mut dir = parent.join(format!("oxycash_{slug}"));
-            if dir.exists() {
-                let now = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S");
-                dir = parent.join(format!("oxycash_{slug}_{now}"));
+            // Laid out as on the server, so that the years of a profile share one folder
+            let root = if parent.ends_with(DAV_FOLDER) {
+                parent
+            } else {
+                parent.join(DAV_FOLDER)
+            };
+            // An export is not encrypted and must never land on the data of the app
+            let own = base_dir(&lock(&state_ref).storage.cfg);
+            if root
+                .canonicalize()
+                .is_ok_and(|root| own.canonicalize().is_ok_and(|own| own == root))
+            {
+                show_toast(&w, &tr(&lang, "t_error"));
+                return;
             }
+            let dir = root.join(layout::FOLDER).join(&slug);
             match layout::export(&dir, &bundle) {
                 Ok(()) => show_toast(&w, &tr(&lang, "t_exported")),
                 Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),

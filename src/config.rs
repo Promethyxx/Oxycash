@@ -109,7 +109,7 @@ pub struct Config {
     pub master_key: String,
 }
 
-const DAV_FOLDER: &str = "oxycash_config";
+pub const DAV_FOLDER: &str = "oxycash_config";
 
 /// A relative path without empty, `.` or `..` parts.
 pub fn clean_folder(input: &str) -> String {
