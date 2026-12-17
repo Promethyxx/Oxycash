@@ -354,11 +354,11 @@ pub fn set_android_data_dir(path: PathBuf) {
 
 // ── Paths ─────────────────────────────────────────────────────────────────────
 
-#[cfg(not(target_os = "android"))]
 const CONFIG_FILE: &str = "settings.json";
 /// The name of the settings in earlier versions.
 const OLD_CONFIG_FILE: &str = "config.json";
 
+#[cfg(not(target_os = "android"))]
 fn has_config(dir: &std::path::Path) -> bool {
     dir.join(CONFIG_FILE).exists() || dir.join(OLD_CONFIG_FILE).exists()
 }
