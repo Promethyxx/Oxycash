@@ -121,6 +121,63 @@ pub fn clean_folder(input: &str) -> String {
         .join("/")
 }
 
+/// The folders a WebDAV address already points into, inside the account.
+fn url_folders(url: &str) -> Vec<String> {
+    let url = url.trim();
+    let url = if url.contains("://") {
+        url.to_string()
+    } else {
+        format!("https://{url}")
+    };
+    let Ok(url) = url::Url::parse(&url) else {
+        return Vec::new();
+    };
+    let mut parts: Vec<String> = url
+        .path_segments()
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let pair = format!("k={}", part.replace('+', "%2B").replace('&', "%26"));
+            url::form_urlencoded::parse(pair.as_bytes())
+                .next()
+                .map_or_else(String::new, |(_, value)| value.into_owned())
+        })
+        .collect();
+    // Nextcloud: what precedes the account is not a folder of the user
+    if let Some(at) = parts.windows(2).position(|p| p == ["dav", "files"]) {
+        parts.drain(..parts.len().min(at + 3));
+    }
+    parts
+}
+
+/// The chosen folder, left empty when the address already leads there.
+pub fn folder_within(url: &str, chosen: &str) -> String {
+    let folder = clean_folder(chosen);
+    let mut parts: Vec<&str> = folder.split('/').collect();
+    if parts.last() == Some(&DAV_FOLDER) {
+        parts.pop();
+    }
+    let base = url_folders(url);
+    let repeated = !parts.is_empty()
+        && base.len() >= parts.len()
+        && base[base.len() - parts.len()..] == parts[..];
+    if repeated { String::new() } else { folder }
+}
+
+/// Where the data goes, as shown in the settings. A folder `in_use` is shown as
+/// it is, any other as saving it would leave it.
+pub fn cloud_path(url: &str, folder: &str, in_use: bool) -> String {
+    let folder = if in_use {
+        folder.to_string()
+    } else {
+        folder_within(url, folder)
+    };
+    let mut parts = url_folders(url);
+    parts.push(data_folder(&folder));
+    parts.join("/")
+}
+
 /// `oxycash_config` inside the chosen folder.
 fn data_folder(chosen: &str) -> String {
     let folder = clean_folder(chosen);
@@ -646,6 +703,27 @@ mod tests {
         assert_eq!(data_folder("x/oxycash_config/"), "x/oxycash_config");
         assert_eq!(cfg.dav2_profile("a").folder, DAV_FOLDER);
         assert_eq!(Config::default().dav_profile("a").folder, DAV_FOLDER);
+    }
+
+    #[test]
+    fn a_folder_of_the_address_is_not_repeated() {
+        let url = "https://x/remote.php/dav/files/me/My%20Money";
+        assert_eq!(folder_within(url, "My Money"), "");
+        assert_eq!(folder_within(url, "My Money/oxycash_config"), "");
+        assert_eq!(folder_within(url, "Other"), "Other");
+        assert_eq!(
+            folder_within("https://x/remote.php/dav/files/me", "me"),
+            "me"
+        );
+        assert_eq!(
+            cloud_path(url, "My Money", false),
+            "My Money/oxycash_config"
+        );
+        assert_eq!(
+            cloud_path(url, "My Money", true),
+            "My Money/My Money/oxycash_config"
+        );
+        assert_eq!(cloud_path("", "", false), "oxycash_config");
     }
 
     #[test]

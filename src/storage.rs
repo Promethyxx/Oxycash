@@ -1,11 +1,11 @@
 // oxycash-rs - storage.rs
 use std::collections::HashSet;
 
-use crate::config::clean_folder;
 use crate::config::copy_data_files;
 use crate::config::{
     Config, Profile, backup_dir, backup_local, base_dir, load_config, save_config, slugify,
 };
+use crate::config::{clean_folder, folder_within};
 use crate::crypt;
 use crate::layout;
 use crate::model::{AppData, apply_recurring};
@@ -392,7 +392,16 @@ impl Storage {
         if pw.is_empty() {
             forget_password(&self.cfg, secrets::DAV);
         }
+        self.drop_repeated_folder();
         save_config(&self.cfg);
+    }
+
+    /// Dropbox does not use the address, so its folder is left alone.
+    pub fn drop_repeated_folder(&mut self) {
+        if !self.cfg.has_dropbox() {
+            self.cfg.folder = folder_within(&self.cfg.dav_url, &self.cfg.folder);
+            save_config(&self.cfg);
+        }
     }
 
     pub fn save_dav2_config(&mut self, url: &str, user: &str, pw: &str, enabled: bool) {

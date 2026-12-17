@@ -520,7 +520,8 @@ export component SettingsView inherits Rectangle {
             }
             Text {
                 text: "→ " + (root.cloud-provider == 1 ? "Dropbox/" : "")
-                    + (root.cloud-folder == "" ? "" : root.cloud-folder + "/") + "oxycash_config";
+                    + Details.cloud-path(root.cloud-provider == 1 ? "" : root.dav-url,
+                        root.cloud-folder, root.cloud-folder == Details.saved-folder);
                 font-size: 12px + Palette.font-offset;
                 color: Palette.text3;
                 wrap: word-wrap;

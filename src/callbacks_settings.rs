@@ -75,8 +75,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let url: String = w.get_settings_dav_url().into();
             let user: String = w.get_settings_dav_user().into();
             let pass: String = w.get_settings_dav_pass().into();
-            st.storage.save_dav_config(&url, &user, &pass);
             st.storage.save_folder(&w.get_cloud_folder());
+            st.storage.save_dav_config(&url, &user, &pass);
             let dp = st.storage.cfg.dav_profile(&st.storage.cfg.active);
             let lang = st.storage.cfg.lang.clone();
             drop(st);

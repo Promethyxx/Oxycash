@@ -1,17 +1,17 @@
 // oxycash-rs - callbacks_cloud.rs
 // Browser sign-in to Nextcloud and Dropbox.
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::config::backup_local;
+use crate::config::{backup_local, cloud_path};
 use crate::i18n::tr;
 use crate::push::push_settings;
 use crate::state::{AppState, lock};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client};
-use crate::{AppWindow, dropbox, nextcloud, oauth, sync};
+use crate::{AppWindow, Details, dropbox, nextcloud, oauth, sync};
 
 pub const NEXTCLOUD: i32 = 0;
 pub const DROPBOX: i32 = 1;
@@ -162,6 +162,8 @@ fn reload(w: &AppWindow, state: &Arc<Mutex<AppState>>, mut st: MutexGuard<'_, Ap
 }
 
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    Details::get(window)
+        .on_cloud_path(|url, folder, in_use| cloud_path(&url, &folder, in_use).into());
     {
         let state = state.clone();
         let weak = window.as_weak();
@@ -172,6 +174,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             backup_local(&st.storage.cfg, &st.storage.cfg.active, &json);
             sync::flush();
             st.storage.save_folder(&w.get_cloud_folder());
+            st.storage.drop_repeated_folder();
             reload(&w, &state, st);
         });
     }

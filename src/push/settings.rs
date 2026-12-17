@@ -1,11 +1,11 @@
 // oxycash-rs - push/settings.rs
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{Global, ModelRc, SharedString, VecModel};
 
 use super::month::push_details;
 use crate::i18n;
 use crate::state::AppState;
 use crate::years;
-use crate::{AppWindow, Choice, ProfileItem};
+use crate::{AppWindow, Choice, Details, ProfileItem};
 use crate::{callbacks_cloud, nextcloud};
 
 const CURRENCIES: [(&str, &str); 10] = [
@@ -121,6 +121,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     };
     window.set_cloud_provider(provider);
     window.set_cloud_folder(cfg.folder.as_str().into());
+    Details::get(window).set_saved_folder(cfg.folder.as_str().into());
     window.set_cloud_name(name.into());
     window.set_cloud_server(nextcloud_server.unwrap_or_default().into());
     window.set_dropbox_connected(cfg.has_dropbox());

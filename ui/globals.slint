@@ -9,6 +9,8 @@ export struct CategoryRow { name: string, label: string, amount: string, percent
 export global Details {
     in property <[string]> categories;
     in property <bool> inline-category;
+    in property <string> saved-folder;
+    pure callback cloud-path(string, string, bool) -> string;
     in property <[ReminderItem]> reminders;
     in property <int> reminder-days: 7;
     in property <int> reminder-hour: 9;
