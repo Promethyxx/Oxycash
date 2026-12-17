@@ -1,9 +1,10 @@
-## [3.0.0] - 2026-12-17
+## [3.1.0] - 2026-12-17
 
 ### 🚀 Features
 
 - *(ui)* Show the category on Android lines and align it in a column on desktop
 - [**breaking**] Rename the oxycash_config folders to oxycash and migrate them on first use
+- *(config)* Keep data in the documents folder on Windows and Linux
 
 ### 🐛 Bug Fixes
 
@@ -16,6 +17,8 @@
 - Bump version to 2.1.2
 - Bump version to 2.2.0
 - Bump version to 2.2.1
+- Bump version to 3.0.0
+- Remove the stale config.rs left at the repository root
 ## [2.1.1] - 2026-12-17
 
 ### 🚀 Features
