@@ -1,4 +1,4 @@
-//! A year holds its own months and expenses. Debts, savings, projection, rebates and
+//! A year holds its own months, expenses, rebates and projection. Debts, savings and
 //! categories are shared by all of them and stay in the profile file.
 
 use std::collections::{BTreeMap, HashMap};
@@ -83,6 +83,8 @@ impl AppData {
         Self {
             months: self.months.clone(),
             expenses: self.expenses.clone(),
+            rebates: self.rebates.clone(),
+            projection: self.projection.clone(),
             ..Self::default()
         }
     }
@@ -90,6 +92,8 @@ impl AppData {
     pub fn set_year_part(&mut self, year: Self) {
         self.months = year.months;
         self.expenses = year.expenses;
+        self.rebates = year.rebates;
+        self.projection = year.projection;
     }
 
     /// The shared entries of `self` around the months of `year`.
@@ -108,6 +112,16 @@ impl AppData {
         if savings.polls.is_empty() && savings.wishlists.is_empty() && savings.savings.is_empty() {
             self.savings.clone_from(&other.savings);
         }
+        if self.categories.is_empty() {
+            self.categories.clone_from(&other.categories);
+        }
+    }
+
+    /// Take from `from` the rebates and the projection this year does not have yet.
+    pub fn inherit_yearly(&mut self, from: &Self) {
+        if self.rebates.is_empty() {
+            self.rebates.clone_from(&from.rebates);
+        }
         let projection = &self.projection;
         let untouched = projection
             .brackets
@@ -118,19 +132,15 @@ impl AppData {
                 .iter()
                 .all(|c| c.value.is_zero() && c.delta_val == 0.0);
         if untouched {
-            self.projection.clone_from(&other.projection);
-        }
-        if self.rebates.is_empty() {
-            self.rebates.clone_from(&other.rebates);
-        }
-        if self.categories.is_empty() {
-            self.categories.clone_from(&other.categories);
+            self.projection.clone_from(&from.projection);
         }
     }
 
     /// The start of a later year: recurring lines and fixed costs, unpaid.
     pub fn next_year(&self, years: i16) -> Self {
         let mut next = Self::new_empty();
+        next.rebates.clone_from(&self.rebates);
+        next.projection.clone_from(&self.projection);
         for key in MONTHS {
             let (Some(from), Some(to)) = (self.months.get(key), next.months.get_mut(key)) else {
                 continue;

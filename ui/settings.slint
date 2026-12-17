@@ -353,6 +353,7 @@ export component SettingsView inherits Rectangle {
     callback save-month-start();
     callback do-export(string, string);
     callback do-import(string, string);
+    callback do-import-folder(string, string);
     callback do-reset();
     callback switch-profile(int);
     callback delete-profile(int);
@@ -874,6 +875,15 @@ export component SettingsView inherits Rectangle {
                     width: 140px;
                     bg-color: Palette.gold; text-color: #1a1a1a;
                     clicked => { root.do-import(root.io-profile, root.io-year); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                ActionBtn {
+                    label: "📁 " + I18n.cfg-import-folder;
+                    width: 220px;
+                    bg-color: Palette.gold; text-color: #1a1a1a;
+                    clicked => { root.do-import-folder(root.io-profile, root.io-year); }
                 }
             }
         }

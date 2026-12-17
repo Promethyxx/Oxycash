@@ -388,6 +388,7 @@ export component AppWindow inherits Window {
     callback do-export(string, string);
     callback set-year(string);
     callback do-import(string, string);
+    callback do-import-folder(string, string);
     callback do-reset();
     callback switch-profile(int);
     callback delete-profile(int);
@@ -693,6 +694,7 @@ export component AppWindow inherits Window {
                 profile-choices:        settings-profile-choices;
                 active-slug:            settings-active-slug;
                 do-import(slug, year) => { root.do-import(slug, year); }
+                do-import-folder(slug, year) => { root.do-import-folder(slug, year); }
                 do-reset           => { root.do-reset(); }
                 switch-profile(i)  => { root.switch-profile(i); }
                 delete-profile(i)  => { root.delete-profile(i); }

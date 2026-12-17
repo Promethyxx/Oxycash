@@ -19,17 +19,14 @@ pub const FOLDER: &str = "profiles";
 const CONFIG: &str = "config.json";
 
 /// File name and key in the budget. These belong to every year.
-const SHARED: [(&str, &str); 5] = [
-    (CONFIG, "categories"),
-    ("dettes.json", "dettes"),
-    ("epargne.json", "epargne"),
+const SHARED: [(&str, &str); 2] = [("dettes.json", "dettes"), ("epargne.json", "epargne")];
+
+/// The same for the files found in the folder of each year.
+const YEARLY: [(&str, &str); 3] = [
+    ("frais.json", "frais"),
     ("rabais.json", "rebates"),
     ("projection.json", "viabilite"),
 ];
-
-fn expenses_name(year: i16) -> String {
-    format!("{year}/frais.json")
-}
 
 fn month_name(year: i16, index: usize) -> String {
     format!("{year}/{:02}.json", index + 1)
@@ -38,14 +35,38 @@ fn month_name(year: i16, index: usize) -> String {
 /// Every file a document can be made of.
 pub fn names(doc: &str) -> Vec<String> {
     let (_, year) = years::split_doc(doc);
-    let shared = SHARED
-        .iter()
+    let shared = std::iter::once(CONFIG)
+        .chain(SHARED.iter().map(|(name, _)| *name))
         .filter(|_| year == BASE_YEAR)
-        .map(|(name, _)| name.to_string());
+        .map(str::to_string);
     shared
-        .chain(std::iter::once(expenses_name(year)))
+        .chain(YEARLY.iter().map(|(name, _)| format!("{year}/{name}")))
         .chain((0..MONTHS.len()).map(|i| month_name(year, i)))
         .collect()
+}
+
+/// The name of the profile, kept at the root of its folder.
+pub fn set_name(files: &mut Files, name: &str) {
+    let Some(config) = files.get_mut(CONFIG) else {
+        return;
+    };
+    if let Ok(mut value) = serde_json::from_str::<Value>(config)
+        && let Ok(text) = {
+            value["name"] = json!(name);
+            serde_json::to_string_pretty(&value)
+        }
+    {
+        *config = text;
+    }
+}
+
+/// The name shown for the profile a document belongs to.
+pub fn profile_name<'a>(cfg: &'a Config, doc: &'a str) -> &'a str {
+    let (slug, _) = years::split_doc(doc);
+    cfg.profiles
+        .iter()
+        .find(|p| p.slug == slug)
+        .map_or(slug, |p| p.name.as_str())
 }
 
 pub fn split(doc: &str, json: &str) -> Option<Files> {
@@ -56,19 +77,18 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
         files.insert(name, serde_json::to_string_pretty(value).ok()?);
         Some(())
     };
+    // An empty list is written too, so that a removal reaches the other devices
+    let value = |key: &str| data.get(key).cloned().unwrap_or_else(|| json!([]));
     if year == BASE_YEAR {
+        let (slug, _) = years::split_doc(doc);
+        let config = json!({ "name": slug, "categories": value("categories") });
+        add(CONFIG.to_string(), &config)?;
         for (name, key) in SHARED {
-            // An empty list is written too, so that a removal reaches the other devices
-            let value = data.get(key).cloned().unwrap_or_else(|| json!([]));
-            if name == CONFIG {
-                add(name.to_string(), &json!({ key: value }))?;
-            } else {
-                add(name.to_string(), &value)?;
-            }
+            add(name.to_string(), &value(key))?;
         }
     }
-    if let Some(expenses) = data.get("frais") {
-        add(expenses_name(year), expenses)?;
+    for (name, key) in YEARLY {
+        add(format!("{year}/{name}"), &value(key))?;
     }
     for (i, key) in MONTHS.iter().enumerate() {
         if let Some(month) = data.get("months").and_then(|months| months.get(key)) {
@@ -92,18 +112,21 @@ pub fn join(doc: &str, files: &Files) -> Option<String> {
     }
     let mut data = Map::new();
     if year == BASE_YEAR {
+        if let Some(categories) =
+            parse(CONFIG)?.and_then(|mut v| v.get_mut("categories").map(Value::take))
+        {
+            data.insert("categories".to_string(), categories);
+        }
         for (name, key) in SHARED {
-            let Some(mut value) = parse(name)? else {
-                continue;
-            };
-            if name == CONFIG {
-                value = value.get_mut(key).map(Value::take).unwrap_or(json!([]));
+            if let Some(value) = parse(name)? {
+                data.insert(key.to_string(), value);
             }
-            data.insert(key.to_string(), value);
         }
     }
-    if let Some(expenses) = parse(&expenses_name(year))? {
-        data.insert("frais".to_string(), expenses);
+    for (name, key) in YEARLY {
+        if let Some(value) = parse(&format!("{year}/{name}"))? {
+            data.insert(key.to_string(), value);
+        }
     }
     let mut months = Map::new();
     for (i, key) in MONTHS.iter().enumerate() {
@@ -160,8 +183,9 @@ pub fn read(cfg: &Config, doc: &str) -> Option<String> {
 
 /// Only the files that changed are written.
 pub fn write(cfg: &Config, doc: &str, json: &str) -> io::Result<()> {
-    let files = split(doc, json)
+    let mut files = split(doc, json)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not a budget"))?;
+    set_name(&mut files, profile_name(cfg, doc));
     let dir = doc_dir(cfg, doc);
     for (name, text) in files {
         let path = dir.join(name);
@@ -193,6 +217,12 @@ pub fn remove(cfg: &Config, doc: &str) -> io::Result<()> {
 /// Split the single files of earlier versions. The originals are moved to the backups.
 pub fn migrate(cfg: &Config) {
     for profile in &cfg.profiles {
+        // The rebates and the projection of earlier versions applied to every year
+        let base = base_dir(cfg).join(format!("oxycash_{}.json", profile.slug));
+        let base = crypt::read(&base)
+            .ok()
+            .or_else(|| read(cfg, &profile.slug))
+            .and_then(|text| AppData::from_json(&text).ok());
         for year in years::all() {
             let doc = years::doc(&profile.slug, year);
             let old = base_dir(cfg).join(format!("oxycash_{doc}.json"));
@@ -201,7 +231,16 @@ pub fn migrate(cfg: &Config) {
             }
             let kept = backup_dir(cfg).join(format!("oxycash_{doc}_v1.json"));
             let moved = crypt::read(&old)
-                .and_then(|text| write(cfg, &doc, &text))
+                .and_then(|mut text| {
+                    if year != BASE_YEAR
+                        && let Some(base) = &base
+                    {
+                        let mut data = AppData::from_json(&text)?;
+                        data.inherit_yearly(base);
+                        text = data.to_json();
+                    }
+                    write(cfg, &doc, &text)
+                })
                 .and_then(|()| std::fs::create_dir_all(backup_dir(cfg)))
                 .and_then(|()| std::fs::rename(&old, &kept));
             if let Err(e) = moved {
@@ -231,11 +270,7 @@ pub fn export(dir: &Path, bundle: &ProfileBundle) -> io::Result<()> {
         if year == BASE_YEAR && !bundle.years.contains_key(&BASE_YEAR) {
             files.retain(|name, _| !name.contains('/'));
         }
-        if let Some(config) = files.get_mut(CONFIG) {
-            let mut value: Value = serde_json::from_str(config)?;
-            value["name"] = json!(bundle.name);
-            *config = serde_json::to_string_pretty(&value)?;
-        }
+        set_name(&mut files, &bundle.name);
         for (name, text) in files {
             let path = dir.join(name);
             if let Some(parent) = path.parent() {
@@ -251,7 +286,7 @@ pub fn export(dir: &Path, bundle: &ProfileBundle) -> io::Result<()> {
 pub fn is_folder_entry(path: &Path, content: &str) -> bool {
     path.file_name().is_some_and(|name| name == CONFIG)
         && serde_json::from_str::<Value>(content)
-            .is_ok_and(|v| v.get("categories").is_some() && v.get("profiles").is_none())
+            .is_ok_and(|v| v.get("name").is_some() && v.get("profiles").is_none())
 }
 
 fn read_files(dir: &Path, doc: &str) -> io::Result<Files> {
@@ -300,6 +335,32 @@ pub fn import(dir: &Path) -> io::Result<ProfileBundle> {
     })
 }
 
+/// Read the folder of one year on its own.
+pub fn import_year_folder(dir: &Path) -> io::Result<AppData> {
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "not a year folder");
+    let year = BASE_YEAR + 1;
+    let doc = years::doc("import", year);
+    let prefix = format!("{year}/");
+    let mut files = Files::new();
+    let mut months = false;
+    for name in names(&doc) {
+        let Some(short) = name.strip_prefix(&prefix) else {
+            continue;
+        };
+        let path = dir.join(short);
+        if path.is_file() {
+            months |= YEARLY.iter().all(|(yearly, _)| *yearly != short);
+            files.insert(name.clone(), crypt::read(&path)?);
+        }
+    }
+    if !months {
+        return Err(invalid());
+    }
+    join(&doc, &files)
+        .and_then(|json| AppData::from_json(&json).ok())
+        .ok_or_else(invalid)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -331,6 +392,7 @@ mod tests {
         }
         assert!(names("home").contains(&"2026/02.json".to_string()));
         assert!(!names("home-2027").contains(&CONFIG.to_string()));
+        assert!(names("home-2027").contains(&"2027/rabais.json".to_string()));
         assert_eq!(join("home", &Files::new()), None);
     }
 
@@ -376,6 +438,11 @@ mod tests {
         };
         export(&dir, &bundle)?;
         assert!(!dir.join("2026").exists());
+        assert!(dir.join("2027/rabais.json").is_file());
+        assert!(dir.join("2027/projection.json").is_file());
+        let year = import_year_folder(&dir.join("2027"))?;
+        assert_eq!(year.months["FEB"].fixed.len(), 1);
+        assert!(import_year_folder(&dir).is_err());
         let back = import(&dir)?;
         std::fs::remove_dir_all(dir)?;
         assert_eq!(back.name, "Home");

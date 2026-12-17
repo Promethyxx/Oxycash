@@ -568,7 +568,7 @@ impl Storage {
             if is_profile_file {
                 apply_recurring(&mut app);
             } else {
-                // The discounts are kept with the shared entries
+                // The discounts apply to the months of their own year
                 let first = if active {
                     self.data.clone()
                 } else {
@@ -764,16 +764,19 @@ impl Storage {
         }
         let slug = self.add_profile(&name);
 
+        // Earlier exports keep the rebates and the projection with the shared lists
+        let old = bundle.shared.clone();
         let mut first = bundle.shared;
-        first.set_year_part(
-            bundle
-                .years
-                .remove(&BASE_YEAR)
-                .unwrap_or_else(AppData::new_empty),
-        );
+        let mut base = bundle
+            .years
+            .remove(&BASE_YEAR)
+            .unwrap_or_else(AppData::new_empty);
+        base.inherit_yearly(&old);
+        first.set_year_part(base);
         self.store(&slug, first);
         for year in years::all() {
-            if let Some(data) = bundle.years.remove(&year) {
+            if let Some(mut data) = bundle.years.remove(&year) {
+                data.inherit_yearly(&old);
                 self.store(&years::doc(&slug, year), data);
             }
         }
@@ -789,6 +792,14 @@ impl Storage {
         let active = self.cfg.active == slug;
         let shown = active && self.cfg.year == year;
         let doc = years::doc(slug, year);
+        // A file without rebates or projection takes those of the base year
+        let mut incoming = incoming.clone();
+        if year != BASE_YEAR
+            && let Some(base) = self.read_doc(slug)
+        {
+            incoming.inherit_yearly(&base);
+        }
+        let incoming = &incoming;
 
         if active {
             self.data.fill_missing_shared(incoming);

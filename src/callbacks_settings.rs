@@ -658,7 +658,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 if let Some(p) = path {
                     match crate::crypt::read(&p) {
                         Ok(raw) if layout::is_folder_entry(&p, &raw) => {
-                            import_folder(&w, &state_ref, &p);
+                            if let Some(dir) = p.parent() {
+                                import_folder(&w, &state_ref, dir);
+                            }
                         }
                         Ok(raw) => import(&w, &state_ref, &raw, &slug, &year),
                         Err(e) => show_toast(
@@ -666,6 +668,29 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                             &format!("{}: {}", tr(&lang_of(&state_ref), "t_error"), e),
                         ),
                     }
+                }
+            }
+            #[cfg(target_os = "android")]
+            {
+                let _ = (slug, year);
+                show_toast(&w, &tr(&lang_of(&state_ref), "t_no_import"));
+            }
+        });
+    }
+
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        window.on_do_import_folder(move |slug, year| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            #[cfg(not(target_os = "android"))]
+            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                if year == "all" {
+                    import_folder(&w, &state_ref, &dir);
+                } else {
+                    import_year_folder(&w, &state_ref, &dir, &slug, &year);
                 }
             }
             #[cfg(target_os = "android")]
@@ -712,9 +737,9 @@ fn year_bundle(storage: &Storage, slug: &str, year: i16) -> Option<ProfileBundle
 
 /// A profile folder creates a new profile.
 #[cfg(not(target_os = "android"))]
-fn import_folder(w: &AppWindow, state: &Arc<Mutex<AppState>>, entry: &std::path::Path) {
+fn import_folder(w: &AppWindow, state: &Arc<Mutex<AppState>>, dir: &std::path::Path) {
     let lang = lang_of(state);
-    let Some(bundle) = entry.parent().and_then(|dir| layout::import(dir).ok()) else {
+    let Ok(bundle) = layout::import(dir) else {
         show_toast(w, &tr(&lang, "t_invalid"));
         return;
     };
@@ -722,6 +747,37 @@ fn import_folder(w: &AppWindow, state: &Arc<Mutex<AppState>>, entry: &std::path:
     let slug = st.storage.import_profile(bundle);
     st.storage.switch_profile(&slug);
     drop(st);
+    sync::refresh(w, state, None);
+    show_toast(w, &tr(&lang, "t_import_ok"));
+}
+
+/// The folder of one year goes into the picked profile and year. A profile folder
+/// gives its own folder of that year.
+#[cfg(not(target_os = "android"))]
+fn import_year_folder(
+    w: &AppWindow,
+    state: &Arc<Mutex<AppState>>,
+    dir: &std::path::Path,
+    slug: &str,
+    year: &str,
+) {
+    let mut st = lock(state);
+    let lang = st.storage.cfg.lang.clone();
+    let year = year.parse().unwrap_or(st.storage.cfg.year);
+    let slug = if slug.is_empty() {
+        st.storage.cfg.active.clone()
+    } else {
+        slug.to_string()
+    };
+    let inner = dir.join(year.to_string());
+    let dir = if inner.is_dir() { &inner } else { dir };
+    let imported = layout::import_year_folder(dir)
+        .is_ok_and(|data| st.storage.import_year(&slug, year, &data));
+    drop(st);
+    if !imported {
+        show_toast(w, &tr(&lang, "t_invalid"));
+        return;
+    }
     sync::refresh(w, state, None);
     show_toast(w, &tr(&lang, "t_import_ok"));
 }

@@ -216,9 +216,10 @@ impl Target {
     ) -> Written {
         let doc = self.doc();
         forget(&(self.key(), doc.to_string()));
-        let Some(files) = layout::split(doc, json) else {
+        let Some(mut files) = layout::split(doc, json) else {
             return Written::Failed;
         };
+        layout::set_name(&mut files, layout::profile_name(cfg, doc));
         for (name, body) in files {
             let expect = match known.map(|tags| tags.get(&name)) {
                 None => Expect::Any,
