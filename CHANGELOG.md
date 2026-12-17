@@ -1,3 +1,8 @@
+## [3.1.1] - 2026-12-17
+
+### 🚜 Refactor
+
+- *(ui)* Remove the duplicate category manager from settings
 ## [3.1.0] - 2026-12-17
 
 ### 🚀 Features
@@ -5,12 +10,18 @@
 - *(ui)* Show the category on Android lines and align it in a column on desktop
 - [**breaking**] Rename the oxycash_config folders to oxycash and migrate them on first use
 - *(config)* Keep data in the documents folder on Windows and Linux
+- *(backup)* Keep the 30 newest backups of each profile and year
 
 ### 🐛 Bug Fixes
 
 - *(sync)* Read files in parallel, drop the periodic check and keep the window responsive on close
 - *(export)* Lay the exported years out as on the server
 - *(cloud)* Do not repeat a folder the server address already holds and show the real path
+- *(config)* Restore the Android build after the settings rename
+
+### 🚜 Refactor
+
+- Rename the app settings and keep sync copies inside each profile
 
 ### ⚙️ Miscellaneous Tasks
 
@@ -19,6 +30,7 @@
 - Bump version to 2.2.1
 - Bump version to 3.0.0
 - Remove the stale config.rs left at the repository root
+- Bump version to 3.1.0
 ## [2.1.1] - 2026-12-17
 
 ### 🚀 Features
