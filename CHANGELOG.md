@@ -1,8 +1,9 @@
-## [2.0.0] - 2026-12-17
+## [2.1.0] - 2026-12-17
 
 ### 🚀 Features
 
 - *(storage)* [**breaking**] Keep each profile as a folder with one file per month
+- *(storage)* Keep rebates and projection per year and import a folder
 
 ### 🐛 Bug Fixes
 
@@ -18,6 +19,7 @@
 
 - Bump version to 1.13.2
 - Bump version to 1.14.0
+- Bump version to 2.0.0
 ## [1.13.1] - 2026-12-16
 
 ### 🚀 Features
