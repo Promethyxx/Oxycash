@@ -3,7 +3,9 @@
 // old per-profile struct so credentials stay global in Config.
 use base64::{Engine, engine::general_purpose::STANDARD};
 
-use crate::config::{Config, DavProfile, base_dir, dav_filename, dav_marker_filename};
+use crate::config::{
+    Config, DavProfile, base_dir, dav_filename, dav_marker_filename, excess_backups,
+};
 use crate::i18n::tr;
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::remote::{Expect, Written};
@@ -454,27 +456,12 @@ fn dav_put_raw(
 
 // ── Delete ────────────────────────────────────────────────────────────────────
 
-#[allow(dead_code)]
-pub fn dav_delete(dp: &DavProfile, url: &str, cfg: &Config) -> bool {
-    let client = match make_client() {
-        Ok(c) => c,
-        Err(e) => {
-            log_dav(cfg, &format!("dav_delete: client err: {}", e));
-            return false;
-        }
-    };
-    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
+fn dav_delete(client: &reqwest::blocking::Client, dp: &DavProfile, url: &str, cfg: &Config) {
     log_dav(cfg, &format!("DELETE {}", url));
-    match client.delete(url).header("Authorization", &auth).send() {
-        Ok(r) => {
-            let s = r.status().as_u16();
-            log_dav(cfg, &format!("DELETE status={}", s));
-            matches!(s, 200 | 204)
-        }
-        Err(e) => {
-            log_dav(cfg, &format!("DELETE err: {}", e));
-            false
-        }
+    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
+    match client.delete(url).header("Authorization", auth).send() {
+        Ok(r) => log_dav(cfg, &format!("DELETE status={}", r.status().as_u16())),
+        Err(e) => log_dav(cfg, &format!("DELETE err: {}", e)),
     }
 }
 
@@ -491,6 +478,54 @@ pub fn dav_backup_upload(
         .to_string();
     let path = format!("backup/oxycash_{}_{}.json", dp.slug, ts);
     put_with_dirs(client, dp, &path, json, &Expect::Any, cfg);
+    for name in dav_excess_backups(client, dp, cfg) {
+        if let Some(url) = file_url(dp, &format!("backup/{name}")) {
+            dav_delete(client, dp, &url, cfg);
+        }
+    }
+}
+
+fn dav_excess_backups(
+    client: &reqwest::blocking::Client,
+    dp: &DavProfile,
+    cfg: &Config,
+) -> Vec<String> {
+    let listing = || -> Result<String, String> {
+        let url = file_url(dp, "backup/").ok_or("url, user or password missing")?;
+        let response = client
+            .request(method("PROPFIND")?, url)
+            .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
+            .header("Depth", "1")
+            .send()
+            .map_err(|e| format!("PROPFIND err: {e}"))?;
+        match response.status().as_u16() {
+            207 => limited_text(response),
+            s => Err(format!("PROPFIND HTTP {s}")),
+        }
+    };
+    match listing() {
+        Ok(xml) => excess_backups(listed_names(&xml), &dp.slug),
+        Err(e) => {
+            log_dav(cfg, &format!("backup list: {e}"));
+            Vec::new()
+        }
+    }
+}
+
+fn listed_names(xml: &str) -> Vec<String> {
+    xml.split('<')
+        .filter_map(|part| {
+            let (tag, text) = part.split_once('>')?;
+            let element = tag.split_whitespace().next()?;
+            let local = element.rsplit(':').next()?;
+            if element.starts_with('/') || !local.eq_ignore_ascii_case("href") {
+                return None;
+            }
+            let last = text.trim().rsplit('/').next()?;
+            let (name, _) = url::form_urlencoded::parse(last.as_bytes()).next()?;
+            Some(name.into_owned())
+        })
+        .collect()
 }
 
 // ── Profile index ─────────────────────────────────────────────────────────────
@@ -658,6 +693,16 @@ fn dav_move_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_names_are_read_from_a_listing() {
+        let xml = r#"<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">
+            <d:response><d:href>/dav/oxycash/backup/</d:href></d:response>
+            <d:response><d:href>/dav/oxycash/backup/oxycash_ren%C3%A9_a.json</d:href></d:response>
+            <D:response><D:href>https://c.example.com/b.json</D:href></D:response>
+        </d:multistatus>"#;
+        assert_eq!(listed_names(xml), ["oxycash_rené_a.json", "b.json"]);
+    }
 
     #[test]
     fn nested_folders_are_listed_outermost_first_and_encoded() {

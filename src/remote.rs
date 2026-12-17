@@ -5,7 +5,9 @@ use std::sync::Mutex;
 
 use reqwest::blocking::Client;
 
-use crate::config::{Config, DavProfile, dav_filename, dav_marker_filename, old_folder};
+use crate::config::{
+    Config, DavProfile, dav_filename, dav_marker_filename, excess_backups, old_folder,
+};
 use crate::dropbox::{self, Found, Mode};
 use crate::layout;
 use crate::profiles::{ProfileEntry, parse_index};
@@ -71,6 +73,22 @@ fn put(client: &Client, token: &str, name: &str, body: &str, cfg: &Config) -> bo
         Err(e) => {
             log_dav(cfg, &format!("dropbox: upload {name} failed: {e}"));
             false
+        }
+    }
+}
+
+fn prune_dropbox(client: &Client, token: &str, folder: &str, doc: &str, cfg: &Config) {
+    let api = dropbox::Api::default();
+    let names = match dropbox::list(&api, client, token, folder) {
+        Ok(names) => names,
+        Err(e) => {
+            log_dav(cfg, &format!("dropbox: list {folder} failed: {e}"));
+            return;
+        }
+    };
+    for name in excess_backups(names, doc) {
+        if let Err(e) = dropbox::delete(&api, client, token, &format!("{folder}/{name}")) {
+            log_dav(cfg, &format!("dropbox: delete {name} failed: {e}"));
         }
     }
 }
@@ -325,6 +343,7 @@ impl Target {
                 let ts = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S");
                 let name = format!("backup/oxycash_{slug}_{ts}.json");
                 put(client, token, &inside(folder, &name), json, cfg);
+                prune_dropbox(client, token, &inside(folder, "backup"), slug, cfg);
             }
         }
     }

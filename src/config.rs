@@ -661,6 +661,44 @@ fn ts_filename() -> String {
         .to_string()
 }
 
+const BACKUPS_KEPT: usize = 30;
+
+fn is_backup_of(name: &str, doc: &str) -> bool {
+    name.strip_prefix("oxycash_")
+        .and_then(|rest| rest.strip_prefix(doc))
+        .and_then(|rest| rest.strip_prefix('_'))
+        .and_then(|rest| rest.strip_suffix(".json"))
+        .is_some_and(|stamp| {
+            stamp.len() == 17
+                && stamp.bytes().enumerate().all(|(i, b)| match i {
+                    4 | 7 => b == b'-',
+                    10 => b == b'_',
+                    _ => b.is_ascii_digit(),
+                })
+        })
+}
+
+pub fn excess_backups(mut names: Vec<String>, doc: &str) -> Vec<String> {
+    names.retain(|name| is_backup_of(name, doc));
+    names.sort();
+    names.truncate(names.len().saturating_sub(BACKUPS_KEPT));
+    names
+}
+
+fn prune_backups(cfg: &Config, dir: &std::path::Path, doc: &str) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let names = entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .collect();
+    for name in excess_backups(names, doc) {
+        if let Err(e) = std::fs::remove_file(dir.join(&name)) {
+            crate::webdav::log_dav(cfg, &format!("backup {name} not removed: {e}"));
+        }
+    }
+}
+
 pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     if !cfg.backup_local {
         return;
@@ -671,11 +709,22 @@ pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     if let Err(e) = crypt::write(&dir.join(&fname), json) {
         crate::webdav::log_dav(cfg, &format!("backup {fname} failed: {e}"));
     }
+    prune_backups(cfg, &dir, slug);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_thirty_newest_backups_of_a_document_are_kept() {
+        let name = |doc: &str, day: u32| format!("oxycash_{doc}_2026-01-{day:02}_120000.json");
+        let mut names: Vec<String> = (1..=31).rev().map(|day| name("peter", day)).collect();
+        names.push(name("peter-2027", 1));
+        names.push(name("peter_x", 1));
+        names.push("oxycash_peter_v1.json".into());
+        assert_eq!(excess_backups(names, "peter"), [name("peter", 1)]);
+    }
 
     #[test]
     fn data_is_never_kept_inside_a_macos_bundle() {

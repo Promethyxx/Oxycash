@@ -200,6 +200,43 @@ pub fn adopt(
     }
 }
 
+pub fn list(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    folder: &str,
+) -> Result<Vec<String>, String> {
+    let token = oauth::access_token(&api.provider, client, refresh_token)?;
+    let mut url = format!("{}/list_folder", api.rpc_url);
+    let mut argument = serde_json::json!({ "path": format!("/{folder}") });
+    let mut names = Vec::new();
+    loop {
+        let response = client
+            .post(&url)
+            .bearer_auth(&token)
+            .json(&argument)
+            .send()
+            .map_err(|e| e.to_string())?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(format!("HTTP {status}"));
+        }
+        let page: serde_json::Value =
+            serde_json::from_str(&limited_text(response)?).map_err(|e| e.to_string())?;
+        let entries = page["entries"].as_array().ok_or("no entries")?;
+        names.extend(
+            entries
+                .iter()
+                .filter_map(|entry| Some(entry["name"].as_str()?.to_string())),
+        );
+        if page["has_more"] != true {
+            return Ok(names);
+        }
+        url = format!("{}/list_folder/continue", api.rpc_url);
+        argument = serde_json::json!({ "cursor": page["cursor"] });
+    }
+}
+
 pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), String> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let response = client
@@ -261,6 +298,37 @@ pub mod tests {
     fn header_stays_ascii() {
         let argument = header_argument(&serde_json::json!({ "path": "/épargne😀" }));
         assert_eq!(argument, r#"{"path":"/\u00e9pargne\ud83d\ude00"}"#);
+    }
+
+    #[test]
+    fn lists_a_folder_page_by_page() -> Result<(), String> {
+        let (api, server) = serve(vec![
+            ("200 OK", r#"{"access_token":"A","expires_in":14400}"#),
+            (
+                "200 OK",
+                r#"{"entries":[{"name":"a.json"}],"cursor":"C","has_more":true}"#,
+            ),
+            (
+                "200 OK",
+                r#"{"entries":[{"name":"b.json"}],"cursor":"D","has_more":false}"#,
+            ),
+        ])
+        .map_err(|e| e.to_string())?;
+        let client = Client::builder()
+            .no_proxy()
+            .build()
+            .map_err(|e| e.to_string())?;
+        assert_eq!(
+            list(&api, &client, "R-list", "backup")?,
+            ["a.json", "b.json"]
+        );
+        let seen = server
+            .join()
+            .map_err(|_| "server thread")?
+            .map_err(|e| e.to_string())?;
+        assert!(seen[1].starts_with("POST /rpc/list_folder"));
+        assert!(seen[2].starts_with("POST /rpc/list_folder/continue"));
+        Ok(())
     }
 
     #[test]
