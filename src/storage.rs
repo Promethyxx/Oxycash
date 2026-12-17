@@ -2,12 +2,12 @@
 use std::collections::HashSet;
 
 use crate::config::clean_folder;
+use crate::config::copy_data_files;
 use crate::config::{
-    Config, Profile, backup_dir, backup_local, base_dir, load_config, local_data_file, save_config,
-    slugify,
+    Config, Profile, backup_dir, backup_local, base_dir, load_config, save_config, slugify,
 };
-use crate::config::{copy_data_files, keep_unreadable};
 use crate::crypt;
+use crate::layout;
 use crate::model::{AppData, apply_recurring};
 use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
 use crate::secrets;
@@ -66,7 +66,7 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
         .filter_map(|(_, index)| index.as_deref())
         .fold(Vec::new(), |acc, index| merge(&acc, index));
 
-    let default_data = crypt::read(&local_data_file(cfg, "default")).unwrap_or_default();
+    let default_data = layout::read(cfg, "default").unwrap_or_default();
     let sync = ProfileSync::new(&cfg.entries(), &remote, is_empty_data(&default_data));
 
     for (target, index) in &servers {
@@ -98,15 +98,25 @@ fn rename_target(cfg: &Config, slug: &str) -> Option<String> {
     None
 }
 
+/// Move the files of a local document. False when the destination is taken or it cannot be done.
+fn move_doc(cfg: &Config, from: &str, to: &str) -> bool {
+    if layout::exists(cfg, to) {
+        return false;
+    }
+    let Some(json) = layout::read(cfg, from) else {
+        return false;
+    };
+    if let Err(e) = layout::write(cfg, to, &json).and_then(|()| layout::remove(cfg, from)) {
+        log_dav(cfg, &format!("profiles: move '{from}' failed: {e}"));
+        return false;
+    }
+    true
+}
+
 /// Move a local document, and its reference copy, to the renamed profile.
 fn follow_rename(cfg: &Config, doc: &str, new_slug: &str) -> bool {
     let new_doc = years::doc(new_slug, years::split_doc(doc).1);
-    let (from, to) = (local_data_file(cfg, doc), local_data_file(cfg, &new_doc));
-    if to.exists() {
-        return false;
-    }
-    if let Err(e) = std::fs::rename(&from, &to) {
-        log_dav(cfg, &format!("profiles: move {from:?} failed: {e}"));
+    if !move_doc(cfg, doc, &new_doc) {
         return false;
     }
     shared::move_base(cfg, doc, &new_doc);
@@ -176,11 +186,10 @@ impl Storage {
             .push(ProfileEntry::tombstone(slug, now_ts(), None));
         for doc in years::docs(&self.cfg, slug) {
             shared::forget_base(&self.cfg, &doc);
-            let lf = local_data_file(&self.cfg, &doc);
-            if let Err(e) = std::fs::remove_file(&lf) {
+            if let Err(e) = layout::remove(&self.cfg, &doc) {
                 log_dav(
                     &self.cfg,
-                    &format!("delete_profile: remove {:?} failed: {}", lf, e),
+                    &format!("delete_profile: remove '{doc}' failed: {e}"),
                 );
             }
         }
@@ -233,30 +242,16 @@ impl Storage {
         for old_doc in years::docs(&self.cfg, old_slug) {
             shared::forget_base(&self.cfg, &old_doc);
             let (_, year) = years::split_doc(&old_doc);
-            let old_lf = local_data_file(&self.cfg, &old_doc);
-            let new_lf = local_data_file(&self.cfg, &years::doc(&new_slug, year));
-            if old_lf.exists()
-                && let Err(e) = std::fs::rename(&old_lf, &new_lf)
-            {
-                log_dav(
-                    &self.cfg,
-                    &format!(
-                        "rename_profile: rename {:?}→{:?} failed: {}",
-                        old_lf, new_lf, e
-                    ),
-                );
-                if let Ok(data) = std::fs::read_to_string(&old_lf)
-                    && std::fs::write(&new_lf, &data).is_ok()
-                {
-                    let _ = std::fs::remove_file(&old_lf);
-                }
-            }
+            move_doc(&self.cfg, &old_doc, &years::doc(&new_slug, year));
         }
 
         // Remote rename (data file + marker file)
         sync::flush();
         match make_client() {
             Ok(client) => {
+                for target in self.cfg.targets(old_slug) {
+                    target.rename_folder(&client, &new_slug, &self.cfg);
+                }
                 for &year in &local {
                     let new_doc = years::doc(&new_slug, year);
                     for target in self.cfg.targets(&years::doc(old_slug, year)) {
@@ -327,23 +322,21 @@ impl Storage {
         {
             let renamed_to = rename_target(&self.cfg, &gone.slug);
             for doc in years::docs(&self.cfg, &gone.slug) {
-                let file = local_data_file(&self.cfg, &doc);
-                if !file.exists() {
+                let Some(json) = layout::read(&self.cfg, &doc) else {
                     continue;
-                }
+                };
                 if let Some(new_slug) = &renamed_to
                     && follow_rename(&self.cfg, &doc, new_slug)
                 {
                     continue;
                 }
                 let dir = backup_dir(&self.cfg);
-                let _ = std::fs::create_dir_all(&dir);
                 let target = dir.join(format!("oxycash_{}_removed_{}.json", doc, now_ts()));
-                if let Err(e) = std::fs::rename(&file, &target) {
-                    log_dav(
-                        &self.cfg,
-                        &format!("profiles: move {:?} failed: {}", file, e),
-                    );
+                let moved = std::fs::create_dir_all(&dir)
+                    .and_then(|()| crypt::write(&target, &json))
+                    .and_then(|()| layout::remove(&self.cfg, &doc));
+                if let Err(e) = moved {
+                    log_dav(&self.cfg, &format!("profiles: move '{doc}' failed: {e}"));
                 }
             }
         }
@@ -407,6 +400,7 @@ impl Storage {
             return;
         }
         self.syncing = !self.cfg.targets(&slug).is_empty();
+        layout::migrate(&self.cfg);
 
         self.data = match self.read_doc(&slug) {
             Some(data) => data,
@@ -423,27 +417,16 @@ impl Storage {
         self.refresh_paid_elsewhere();
     }
 
-    /// The local copy of a document. An unreadable one is kept aside.
+    /// The local copy of a document.
     fn read_doc(&self, doc: &str) -> Option<AppData> {
-        let file = local_data_file(&self.cfg, doc);
-        if !file.exists() {
-            return None;
-        }
-        let parsed = crypt::read(&file)
-            .map_err(|e| e.to_string())
-            .and_then(|text| AppData::from_json(&text).map_err(|e| e.to_string()));
-        match parsed {
-            Ok(data) => Some(data),
-            Err(e) => {
-                log_dav(&self.cfg, &format!("load: local '{doc}' unreadable: {e}"));
-                keep_unreadable(&self.cfg, &file);
-                None
-            }
-        }
+        let text = layout::read(&self.cfg, doc)?;
+        AppData::from_json(&text)
+            .map_err(|e| log_dav(&self.cfg, &format!("load: local '{doc}' unreadable: {e}")))
+            .ok()
     }
 
     fn write_doc(&self, doc: &str, json: &str) {
-        if let Err(e) = crypt::write(&local_data_file(&self.cfg, doc), json) {
+        if let Err(e) = layout::write(&self.cfg, doc, json) {
             log_dav(&self.cfg, &format!("save: write '{doc}' failed: {e}"));
         }
     }
@@ -532,8 +515,7 @@ impl Storage {
         self.documents()
             .into_iter()
             .map(|(doc, json)| {
-                let file = local_data_file(&self.cfg, &doc);
-                let json = crypt::read(&file).unwrap_or(json);
+                let json = layout::read(&self.cfg, &doc).unwrap_or(json);
                 (doc, json)
             })
             .collect()
@@ -563,8 +545,7 @@ impl Storage {
         let active = self.cfg.active == slug;
         let is_profile_file = year == BASE_YEAR;
         let shown_year = active && self.cfg.year == year;
-        let file = local_data_file(&self.cfg, doc);
-        let stored = || crypt::read(&file).unwrap_or_else(|_| synced.sent.clone());
+        let stored = || layout::read(&self.cfg, doc).unwrap_or_else(|| synced.sent.clone());
         let current = match (shown_year, is_profile_file) {
             (true, true) => self.data.to_json(),
             (true, false) => self.data.year_part().to_json(),
@@ -599,7 +580,7 @@ impl Storage {
             }
             let json = app.to_json();
             if !shared::same(&json, &current) {
-                if let Err(e) = crypt::write(&file, &json) {
+                if let Err(e) = layout::write(&self.cfg, doc, &json) {
                     log_dav(&self.cfg, &format!("sync: write local failed: {e}"));
                     return false;
                 }
@@ -665,13 +646,10 @@ impl Storage {
                 // The shown documents come from memory, the others from their local file
                 let json = match shown.iter().find(|(name, _)| *name == doc) {
                     Some((_, json)) => json.clone(),
-                    None => match crypt::read(&local_data_file(&self.cfg, &doc)) {
-                        Ok(s) => s,
-                        Err(e) => {
-                            log_dav(
-                                &self.cfg,
-                                &format!("backup_on_exit: read '{}' failed: {}", doc, e),
-                            );
+                    None => match layout::read(&self.cfg, &doc) {
+                        Some(s) => s,
+                        None => {
+                            log_dav(&self.cfg, &format!("backup_on_exit: read '{doc}' failed"));
                             continue;
                         }
                     },
@@ -698,7 +676,8 @@ impl Storage {
     pub fn convert_files(&self, key: &crypt::Key, encrypt: bool) -> std::io::Result<()> {
         sync::flush();
         let folders = [base_dir(&self.cfg), backup_dir(&self.cfg)];
-        crypt::convert(&folders, key, encrypt)
+        crypt::convert(&folders, key, encrypt)?;
+        crypt::convert_tree(&base_dir(&self.cfg).join(layout::FOLDER), key, encrypt)
     }
 
     // ── Status ────────────────────────────────────────────────────────────────
@@ -819,10 +798,9 @@ impl Storage {
         }
         // The profile file holds the shared lists and the base year
         if !active || (!shown && year == BASE_YEAR) {
-            let file = local_data_file(&self.cfg, slug);
             let mut first = match self.read_doc(slug) {
                 Some(data) => data,
-                None if !file.exists() => AppData::new_empty(),
+                None if !layout::exists(&self.cfg, slug) => AppData::new_empty(),
                 None => return false,
             };
             if !active {
@@ -895,11 +873,7 @@ impl Storage {
         let from = base_dir(&self.cfg);
         let mut next = self.cfg.clone();
         next.data_dir = path.trim().to_string();
-        let slugs: Vec<String> = next
-            .profiles
-            .iter()
-            .flat_map(|p| years::docs(&self.cfg, &p.slug))
-            .collect();
+        let slugs: Vec<String> = next.profiles.iter().map(|p| p.slug.clone()).collect();
         if let Err(e) = copy_data_files(&slugs, &from, &base_dir(&next)) {
             log_dav(&self.cfg, &format!("data folder: {e}"));
             return;

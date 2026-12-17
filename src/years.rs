@@ -6,7 +6,8 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, local_data_file};
+use crate::config::Config;
+use crate::layout;
 use crate::model::{AppData, MONTHS, shift_due};
 use crate::money::Money;
 
@@ -33,7 +34,7 @@ pub fn split_doc(doc: &str) -> (&str, i16) {
 }
 
 fn on_disk(cfg: &Config, slug: &str) -> impl Iterator<Item = i16> {
-    YEARS.filter(move |&year| year != BASE_YEAR && local_data_file(cfg, &doc(slug, year)).exists())
+    YEARS.filter(move |&year| year != BASE_YEAR && layout::exists(cfg, &doc(slug, year)))
 }
 
 /// The documents of a profile present on this device.

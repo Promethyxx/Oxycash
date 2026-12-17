@@ -194,14 +194,17 @@ fn is_data_file(name: &str) -> bool {
     data || (name.starts_with(".oxycash_") && name.ends_with(".base.json"))
 }
 
-fn data_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
+fn data_files(folder: &Path, any_json: bool) -> io::Result<Vec<PathBuf>> {
     if !folder.exists() {
         return Ok(Vec::new());
     }
     let mut found = Vec::new();
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
-        if entry.file_type()?.is_file() && is_data_file(&entry.file_name().to_string_lossy()) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let data = is_data_file(&name)
+            || (any_json && (name.ends_with(".json") || name.contains(".json.corrupt-")));
+        if entry.file_type()?.is_file() && data {
             found.push(entry.path());
         }
     }
@@ -212,19 +215,40 @@ fn data_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
 /// A file written with another key is left as it is.
 pub fn convert(folders: &[PathBuf], key: &Key, encrypt: bool) -> io::Result<()> {
     for folder in folders {
-        for path in data_files(folder)? {
-            let content = std::fs::read_to_string(&path)?;
-            if content.starts_with(HEADER) == encrypt {
-                continue;
-            }
-            if encrypt {
-                let sealed =
-                    seal(key, &content).ok_or_else(|| io::Error::other("cannot encrypt"))?;
-                replace(&path, &sealed)?;
-            } else if let Ok(text) = open(Some(key), content) {
-                replace(&path, &text)?;
-            }
+        for path in data_files(folder, false)? {
+            convert_file(&path, key, encrypt)?;
         }
+    }
+    Ok(())
+}
+
+/// The same for a folder holding nothing but data, and its subfolders.
+pub fn convert_tree(folder: &Path, key: &Key, encrypt: bool) -> io::Result<()> {
+    if !folder.exists() {
+        return Ok(());
+    }
+    for path in data_files(folder, true)? {
+        convert_file(&path, key, encrypt)?;
+    }
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            convert_tree(&entry.path(), key, encrypt)?;
+        }
+    }
+    Ok(())
+}
+
+fn convert_file(path: &Path, key: &Key, encrypt: bool) -> io::Result<()> {
+    let content = std::fs::read_to_string(path)?;
+    if content.starts_with(HEADER) == encrypt {
+        return Ok(());
+    }
+    if encrypt {
+        let sealed = seal(key, &content).ok_or_else(|| io::Error::other("cannot encrypt"))?;
+        replace(path, &sealed)?;
+    } else if let Ok(text) = open(Some(key), content) {
+        replace(path, &text)?;
     }
     Ok(())
 }

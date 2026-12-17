@@ -151,6 +151,26 @@ fn send(
         .map_err(|e| e.to_string())
 }
 
+pub fn rename(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), String> {
+    let token = oauth::access_token(&api.provider, client, refresh_token)?;
+    let response = client
+        .post(format!("{}/move_v2", api.rpc_url))
+        .bearer_auth(token)
+        .json(&serde_json::json!({
+            "from_path": format!("/{from}"),
+            "to_path": format!("/{to}"),
+        }))
+        .send()
+        .map_err(|e| e.to_string())?;
+    check(response)
+}
+
 pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), String> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let response = client

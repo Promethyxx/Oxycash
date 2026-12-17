@@ -12,7 +12,7 @@ use crate::crypt;
 use crate::merge::merge;
 use crate::model::AppData;
 use crate::profiles::is_empty_data;
-use crate::remote::{Expect, Target, Written};
+use crate::remote::{Tags, Target, Written};
 use crate::webdav::log_dav;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -127,7 +127,12 @@ fn reconcile(base: Option<&str>, local: &str, remote: &str, loading: bool) -> Op
 
 fn mirror(client: &Client, cfg: &Config, mirrors: &[Target], json: &str, ts: u64) {
     for target in mirrors {
-        if target.write(client, json, &Expect::Any, cfg) == Written::Done {
+        let known = match target.read(client, json) {
+            Ok(Some(found)) => Some(found.tags),
+            Ok(None) => Some(Tags::new()),
+            Err(_) => None,
+        };
+        if target.write(client, json, known.as_ref(), cfg) == Written::Done {
             target.write_marker(client, ts, cfg);
             if cfg.backup_webdav {
                 target.backup(client, json, cfg);
@@ -162,7 +167,7 @@ pub fn sync_data(
 
     let mut rejected = None;
     for attempt in 0..3 {
-        let found = match primary.read(client) {
+        let found = match primary.read(client, base.as_deref().unwrap_or(local)) {
             Ok(found) => found,
             Err(e) => {
                 log_once(cfg, &format!("sync: {e}"));
@@ -172,32 +177,29 @@ pub fn sync_data(
                 return Err(SyncError::from_read(&e));
             }
         };
-        let seen = found.as_ref().map(|(remote, _)| remote.clone());
-        let (merged, expect) = match found {
+        let seen = found.as_ref().map(|snapshot| snapshot.json.clone());
+        let (merged, known) = match found {
             None if is_empty_data(local) && base.is_none() => return done(local.to_string()),
-            None => (local.to_string(), Expect::Absent),
-            Some((remote, version)) => {
-                let Some(merged) = reconcile(base.as_deref(), local, &remote, loading) else {
+            None => (local.to_string(), Tags::new()),
+            Some(found) => {
+                let Some(merged) = reconcile(base.as_deref(), local, &found.json, loading) else {
                     log_once(cfg, "sync: unreadable server copy, left untouched");
                     return Err(SyncError::Unreadable);
                 };
-                if same(&merged, &remote) {
+                // A single file of an earlier version is split even without any change
+                if same(&merged, &found.json) && !found.legacy {
                     // Nothing foreign in it: the local copy already holds this reference
                     if same(&merged, local) {
                         write_base(cfg, slug, key, &merged);
                     }
                     return done(merged);
                 }
-                (merged, version.map_or(Expect::Any, Expect::Version))
+                (merged, found.tags)
             }
         };
         // Some servers never accept their own version tag: overwrite only if nobody else wrote
-        let expect = if attempt == 2 && rejected.as_ref() == Some(&seen) {
-            Expect::Any
-        } else {
-            expect
-        };
-        match primary.write(client, &merged, &expect, cfg) {
+        let known = (attempt != 2 || rejected.as_ref() != Some(&seen)).then_some(&known);
+        match primary.write(client, &merged, known, cfg) {
             Written::Done => {
                 primary.write_marker(client, ts, cfg);
                 if cfg.backup_webdav {
@@ -220,98 +222,194 @@ pub fn sync_data(
 mod tests {
     use super::*;
 
-    use crate::dropbox::tests::serve;
+    use std::collections::BTreeMap;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
 
-    const OK: &str = "200 OK\r\nETag: \"v1\"";
-    const CHANGED: &str = "412 Precondition Failed";
-    const EMPTY: &str = r#"{"months":{}}"#;
+    use crate::layout;
+
     const LOCAL: &str = r#"{"months":{},"categories":["local"]}"#;
     const THEIRS: &str = r#"{"months":{},"categories":["theirs"]}"#;
 
-    type Exchange = (Result<Synced, SyncError>, Vec<String>, bool);
+    #[derive(Clone, Copy, PartialEq)]
+    enum Puts {
+        Accepted,
+        Failing,
+        Refused,
+        /// Like the servers that never accept their own version tag
+        TagRejected,
+    }
+
+    type Files = BTreeMap<String, String>;
+
+    struct Exchange {
+        synced: Result<Synced, SyncError>,
+        files: Files,
+        /// The requests, head only
+        requests: Vec<String>,
+        referenced: bool,
+    }
+
+    fn answer(head: &str, body: String, files: &mut Files, puts: Puts) -> (&'static str, String) {
+        let mut words = head.split_whitespace();
+        let method = words.next().unwrap_or_default();
+        let path = words.next().unwrap_or_default();
+        let name = path.split("oxycash_config/").nth(1).unwrap_or_default();
+        let conditional = head.to_lowercase().contains("if-match");
+        match (method, puts) {
+            ("GET", _) => match files.get(name) {
+                Some(text) => ("200 OK\r\nETag: \"v1\"", text.clone()),
+                None => ("404 Not Found", String::new()),
+            },
+            ("PUT", Puts::Failing) => ("500 Server Error", String::new()),
+            ("PUT", Puts::Refused) => ("412 Precondition Failed", String::new()),
+            ("PUT", Puts::TagRejected) if conditional => ("412 Precondition Failed", String::new()),
+            ("PUT", _) => {
+                files.insert(name.to_string(), body);
+                ("201 Created", String::new())
+            }
+            _ => ("405 Method Not Allowed", String::new()),
+        }
+    }
+
+    fn serve(files: Arc<Mutex<(Files, Vec<String>)>>, puts: Puts) -> std::io::Result<String> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let url = format!("http://{}", listener.local_addr()?);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream);
+                let mut head = String::new();
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).is_err() || line.len() <= 2 {
+                        break;
+                    }
+                    if let Some(v) = line.to_lowercase().strip_prefix("content-length:") {
+                        length = v.trim().parse().unwrap_or(0);
+                    }
+                    head.push_str(&line);
+                }
+                let mut sent = vec![0; length];
+                if reader.read_exact(&mut sent).is_err() {
+                    continue;
+                }
+                let (status, body) = {
+                    let Ok(mut state) = files.lock() else { return };
+                    let (files, requests) = &mut *state;
+                    requests.push(head.clone());
+                    answer(
+                        &head,
+                        String::from_utf8_lossy(&sent).into_owned(),
+                        files,
+                        puts,
+                    )
+                };
+                let _ = write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        Ok(url)
+    }
+
+    /// The files of a budget, as a server holds them.
+    fn stored(json: &str) -> Files {
+        layout::split("default", json)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, text)| (format!("profiles/default/{name}"), text))
+            .collect()
+    }
 
     fn exchange(
         name: &str,
-        answers: Vec<(&'static str, &'static str)>,
+        files: Files,
+        puts: Puts,
     ) -> Result<Exchange, Box<dyn std::error::Error>> {
         let dir = std::env::temp_dir().join(format!("oxycash-sync-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir)?;
-        let (api, server) = serve(answers)?;
+        let server = Arc::new(Mutex::new((files, Vec::new())));
         let cfg = Config {
             data_dir: dir.to_string_lossy().into_owned(),
-            dav_url: api.content_url.trim_end_matches("/content").into(),
+            dav_url: serve(server.clone(), puts)?,
             dav_user: "u".into(),
             dav_pass: "p".into(),
             backup_webdav: false,
             ..Config::default()
         };
         let synced = sync_data(&Client::new(), &cfg, "default", LOCAL, false, 1);
-        let requests = server.join().map_err(|_| "server thread")??;
         let referenced = base_file(&cfg, "default").exists();
         std::fs::remove_dir_all(dir)?;
-        Ok((synced, requests, referenced))
+        let (files, requests) = server.lock().map_err(|_| "server state")?.clone();
+        Ok(Exchange {
+            synced,
+            files,
+            requests,
+            referenced,
+        })
     }
 
-    fn overwrites(requests: &[String]) -> usize {
-        requests
-            .iter()
-            .filter(|r| r.starts_with("PUT") && !r.to_lowercase().contains("if-match"))
-            .count()
+    fn puts(requests: &[String]) -> usize {
+        requests.iter().filter(|r| r.starts_with("PUT")).count()
     }
 
     #[test]
     fn a_failed_upload_keeps_no_reference() -> Result<(), Box<dyn std::error::Error>> {
-        let (synced, _, referenced) =
-            exchange("upload", vec![(OK, THEIRS), ("500 Server Error", "")])?;
-        assert_eq!(synced.err(), Some(SyncError::Server));
-        assert!(!referenced);
+        let done = exchange("upload", stored(THEIRS), Puts::Failing)?;
+        assert_eq!(done.synced.err(), Some(SyncError::Server));
+        assert!(!done.referenced);
         Ok(())
     }
 
     #[test]
     fn a_truncated_server_copy_is_left_untouched() -> Result<(), Box<dyn std::error::Error>> {
-        let (synced, requests, referenced) = exchange("truncated", vec![(OK, r#"{"mont"#)])?;
-        assert_eq!(synced.err(), Some(SyncError::Unreadable));
-        assert_eq!(requests.len(), 1);
-        assert!(!referenced);
+        let mut files = stored(THEIRS);
+        files.insert("profiles/default/2026/01.json".into(), "{\"na".into());
+        let done = exchange("truncated", files, Puts::Accepted)?;
+        assert_eq!(done.synced.err(), Some(SyncError::Unreadable));
+        assert_eq!(puts(&done.requests), 0);
+        assert!(!done.referenced);
         Ok(())
     }
 
     #[test]
     fn a_device_writing_meanwhile_is_never_overwritten() -> Result<(), Box<dyn std::error::Error>> {
-        let (synced, requests, _) = exchange(
-            "busy",
-            vec![
-                (OK, EMPTY),
-                (CHANGED, ""),
-                (OK, EMPTY),
-                (CHANGED, ""),
-                (OK, THEIRS),
-                (CHANGED, ""),
-            ],
-        )?;
-        assert_eq!(synced.err(), Some(SyncError::Server));
-        assert_eq!(overwrites(&requests), 0);
+        let done = exchange("busy", stored(THEIRS), Puts::Refused)?;
+        assert_eq!(done.synced.err(), Some(SyncError::Server));
+        assert_eq!(done.files, stored(THEIRS));
         Ok(())
     }
 
     #[test]
     fn a_server_rejecting_its_own_tag_is_still_written() -> Result<(), Box<dyn std::error::Error>> {
-        let (synced, requests, _) = exchange(
-            "tag",
-            vec![
-                (OK, THEIRS),
-                (CHANGED, ""),
-                (OK, THEIRS),
-                (CHANGED, ""),
-                (OK, THEIRS),
-                ("201 Created", ""),
-                ("201 Created", ""),
-            ],
-        )?;
-        assert!(synced.is_ok());
-        // The budget, then its marker file
-        assert_eq!(overwrites(&requests), 2);
+        let done = exchange("tag", stored(THEIRS), Puts::TagRejected)?;
+        assert!(done.synced.is_ok());
+        assert!(done.files.contains_key("oxycash_default.sync.json"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_single_file_of_an_earlier_version_is_split() -> Result<(), Box<dyn std::error::Error>> {
+        let files = Files::from([("oxycash_default.json".into(), THEIRS.into())]);
+        let done = exchange("legacy", files, Puts::Accepted)?;
+        assert!(done.synced.is_ok());
+        let config = done.files.get("profiles/default/config.json");
+        assert!(config.is_some_and(|c| c.contains("local") && c.contains("theirs")));
+        assert!(done.files.contains_key("oxycash_default.json"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_missing_file_is_not_a_removal() -> Result<(), Box<dyn std::error::Error>> {
+        let mut files = stored(THEIRS);
+        files.remove("profiles/default/config.json");
+        let done = exchange("missing", files, Puts::Accepted)?;
+        let merged = done.synced.map(|s| s.merged).unwrap_or_default();
+        assert!(merged.contains("local"));
         Ok(())
     }
 

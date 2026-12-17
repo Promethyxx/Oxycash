@@ -116,10 +116,6 @@ fn dir_url(dp: &DavProfile) -> Option<String> {
     folder_urls(dp).pop()
 }
 
-fn backup_dir_url(dp: &DavProfile) -> Option<String> {
-    dir_url(dp).map(|d| format!("{}backup/", d))
-}
-
 pub fn dav_full_url(dp: &DavProfile) -> Option<String> {
     dir_url(dp).map(|d| format!("{}{}", d, dav_filename(&dp.slug)))
 }
@@ -267,8 +263,9 @@ fn ensure_dir(
 pub fn dav_read(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,
+    path: &str,
 ) -> Result<Option<(String, Option<String>)>, String> {
-    let url = dav_full_url(dp).ok_or("url, user or password missing")?;
+    let url = file_url(dp, path).ok_or("url, user or password missing")?;
     let response = client
         .get(&url)
         .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
@@ -296,41 +293,83 @@ pub fn dav_read(
 pub fn dav_write(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,
+    path: &str,
     json: &str,
     expect: &Expect,
     cfg: &Config,
 ) -> Written {
-    let Some(url) = dav_full_url(dp) else {
-        return Written::Failed;
-    };
-    match put_with_dirs(client, dp, &url, json, expect, cfg) {
+    match put_with_dirs(client, dp, path, json, expect, cfg) {
         Some(200 | 201 | 204) => Written::Done,
         Some(412) => Written::Conflict,
         _ => Written::Failed,
     }
 }
 
+/// Where a file named relative to the data folder is.
+fn file_url(dp: &DavProfile, path: &str) -> Option<String> {
+    dir_url(dp).map(|d| format!("{d}{path}"))
+}
+
+/// The folders holding `path`, outermost first.
+fn parent_urls(dp: &DavProfile, path: &str) -> Vec<String> {
+    let mut urls = folder_urls(dp);
+    let Some(mut url) = urls.last().cloned() else {
+        return urls;
+    };
+    let mut parts: Vec<&str> = path.split('/').collect();
+    parts.pop();
+    for part in parts {
+        url = format!("{url}{part}/");
+        urls.push(url.clone());
+    }
+    urls
+}
+
 /// PUT, creating the remote folders only when the server reports them missing.
 fn put_with_dirs(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,
-    url: &str,
+    path: &str,
     body: &str,
     expect: &Expect,
     cfg: &Config,
 ) -> Option<u16> {
+    let url = file_url(dp, path)?;
     let auth = auth_header(&dp.dav_user, &dp.dav_pass);
-    match dav_put_raw(client, url, body, &auth, expect, cfg) {
+    match dav_put_raw(client, &url, body, &auth, expect, cfg) {
         Some(404 | 409) => {}
         status => return status,
     }
-    for dir in folder_urls(dp).into_iter().chain(backup_dir_url(dp)) {
+    for dir in parent_urls(dp, path) {
         if let Err(e) = ensure_dir(client, &dir, &auth, cfg) {
-            log_dav(cfg, &format!("ensure {} failed: {}", dir, e));
+            log_dav(cfg, &format!("ensure {dir} failed: {e}"));
             return None;
         }
     }
-    dav_put_raw(client, url, body, &auth, expect, cfg)
+    dav_put_raw(client, &url, body, &auth, expect, cfg)
+}
+
+pub fn dav_move_folder(
+    client: &reqwest::blocking::Client,
+    dp: &DavProfile,
+    from: &str,
+    to: &str,
+    cfg: &Config,
+) {
+    let (Some(from), Some(to), Ok(verb)) = (file_url(dp, from), file_url(dp, to), method("MOVE"))
+    else {
+        return;
+    };
+    let answer = client
+        .request(verb, format!("{from}/"))
+        .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
+        .header("Destination", format!("{to}/"))
+        .header("Overwrite", "F")
+        .send();
+    match answer {
+        Ok(r) => log_dav(cfg, &format!("MOVE {from} status={}", r.status())),
+        Err(e) => log_dav(cfg, &format!("MOVE {from} err: {e}")),
+    }
 }
 
 fn dav_put_raw(
@@ -398,22 +437,16 @@ pub fn dav_backup_upload(
     json: &str,
     cfg: &Config,
 ) {
-    let base = match dir_url(dp) {
-        Some(u) => u,
-        None => return,
-    };
     let ts = jiff::ZonedDateTime::now()
         .strftime("%Y-%m-%d_%H%M%S")
         .to_string();
-    let url = format!("{}backup/oxycash_{}_{}.json", base, dp.slug, ts);
-    put_with_dirs(client, dp, &url, json, &Expect::Any, cfg);
+    let path = format!("backup/oxycash_{}_{}.json", dp.slug, ts);
+    put_with_dirs(client, dp, &path, json, &Expect::Any, cfg);
 }
 
 // ── Profile index ─────────────────────────────────────────────────────────────
 
-fn index_url(dp: &DavProfile) -> Option<String> {
-    dir_url(dp).map(|d| format!("{}oxycash_profiles.json", d))
-}
+const INDEX: &str = "oxycash_profiles.json";
 
 /// `Ok(None)` when the server has no index yet, `Err` when it cannot be read safely.
 pub fn dav_read_index(
@@ -421,7 +454,7 @@ pub fn dav_read_index(
     dp: &DavProfile,
     cfg: &Config,
 ) -> Result<Option<Vec<ProfileEntry>>, ()> {
-    let url = index_url(dp).ok_or(())?;
+    let url = file_url(dp, INDEX).ok_or(())?;
     let auth = auth_header(&dp.dav_user, &dp.dav_pass);
     let resp = client
         .get(&url)
@@ -450,13 +483,10 @@ pub fn dav_write_index(
     json: &str,
     cfg: &Config,
 ) -> bool {
-    match index_url(dp) {
-        Some(url) => matches!(
-            put_with_dirs(client, dp, &url, json, &Expect::Any, cfg),
-            Some(200 | 201 | 204)
-        ),
-        None => false,
-    }
+    matches!(
+        put_with_dirs(client, dp, INDEX, json, &Expect::Any, cfg),
+        Some(200 | 201 | 204)
+    )
 }
 
 // ── Sync marker ───────────────────────────────────────────────────────────────
@@ -468,21 +498,17 @@ pub fn now_ts() -> u64 {
         .as_secs()
 }
 
-pub fn dav_write_marker(client: &reqwest::blocking::Client, dp: &DavProfile, ts: u64) -> bool {
+pub fn dav_write_marker(client: &reqwest::blocking::Client, dp: &DavProfile, body: &str) -> bool {
     let url = match dav_marker_url(dp) {
         Some(u) => u,
         None => return false,
     };
     let auth = auth_header(&dp.dav_user, &dp.dav_pass);
-    let body = format!(
-        "{{\"ts\":{},\"app\":\"Oxycash\",\"profile\":\"{}\"}}",
-        ts, dp.slug
-    );
     match client
         .put(&url)
         .header("Authorization", &auth)
         .header("Content-Type", "application/json; charset=utf-8")
-        .body(body)
+        .body(body.to_string())
         .send()
     {
         Ok(r) => matches!(r.status().as_u16(), 200 | 201 | 204),

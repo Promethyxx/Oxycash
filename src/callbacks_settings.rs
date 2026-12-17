@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use crate::config::save_config;
 use crate::fonts;
 use crate::i18n::{self, tr};
-#[cfg(not(target_os = "android"))]
+use crate::layout;
 use crate::model::AppData;
 use crate::model::detect_budget_month;
 use crate::push::push_i18n;
@@ -16,10 +16,10 @@ use crate::push::{
     push_savings, push_settings,
 };
 use crate::state::{AppState, lock};
+use crate::storage::Storage;
 use crate::sync;
 use crate::ui_helpers::{apply_theme, show_toast, status_str};
 use crate::webdav::{dav_test_http, make_client};
-#[cfg(not(target_os = "android"))]
 use crate::years::ProfileBundle;
 use crate::{AppWindow, Palette};
 
@@ -607,40 +607,38 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 slug.to_string()
             };
             let lang = st.storage.cfg.lang.clone();
-            let (json, fname) = if year == "all" {
-                let fname = format!("oxycash_{slug}.json");
-                (st.storage.export_profile(&slug), fname)
+            let bundle = if year == "all" {
+                st.storage
+                    .export_profile(&slug)
+                    .and_then(|json| serde_json::from_str::<ProfileBundle>(&json).ok())
             } else {
-                let year = year.parse().unwrap_or(st.storage.cfg.year);
-                let fname = format!("oxycash_{slug}_{year}.json");
-                (st.storage.export_json(&slug, year), fname)
+                year_bundle(
+                    &st.storage,
+                    &slug,
+                    year.parse().unwrap_or(st.storage.cfg.year),
+                )
             };
-            let Some(json) = json else {
+            let Some(bundle) = bundle else {
                 show_toast(&w, &tr(&lang, "t_nothing"));
                 return;
             };
             drop(st);
             #[cfg(not(target_os = "android"))]
-            {
-                let path = rfd::FileDialog::new()
-                    .set_file_name(&fname)
-                    .add_filter("JSON", &["json"])
-                    .save_file();
-                if let Some(p) = path {
-                    match std::fs::write(&p, &json) {
-                        Ok(_) => show_toast(&w, &tr(&lang, "t_exported")),
-                        Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),
-                    }
-                }
-            }
+            let parent = rfd::FileDialog::new().pick_folder();
             #[cfg(target_os = "android")]
-            {
-                let dir = dirs::data_local_dir().unwrap_or_default();
-                let path = dir.join(&fname);
-                match std::fs::write(&path, &json) {
-                    Ok(_) => show_toast(&w, &tr(&lang, "t_exported")),
-                    Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),
-                }
+            let parent = dirs::data_local_dir();
+            let Some(parent) = parent else {
+                return;
+            };
+            // An earlier export is never mixed with this one
+            let mut dir = parent.join(format!("oxycash_{slug}"));
+            if dir.exists() {
+                let now = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S");
+                dir = parent.join(format!("oxycash_{slug}_{now}"));
+            }
+            match layout::export(&dir, &bundle) {
+                Ok(()) => show_toast(&w, &tr(&lang, "t_exported")),
+                Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),
             }
         });
     }
@@ -659,6 +657,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     .pick_file();
                 if let Some(p) = path {
                     match crate::crypt::read(&p) {
+                        Ok(raw) if layout::is_folder_entry(&p, &raw) => {
+                            import_folder(&w, &state_ref, &p);
+                        }
                         Ok(raw) => import(&w, &state_ref, &raw, &slug, &year),
                         Err(e) => show_toast(
                             &w,
@@ -695,6 +696,35 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 }
 
 // ── Private helpers ───────────────────────────────────────────────────────────
+
+/// One year of a profile with its shared lists.
+fn year_bundle(storage: &Storage, slug: &str, year: i16) -> Option<ProfileBundle> {
+    let data = AppData::from_json(&storage.export_json(slug, year)?).ok()?;
+    let name = storage.cfg.profiles.iter().find(|p| p.slug == slug)?;
+    let mut shared = data.clone();
+    shared.set_year_part(AppData::default());
+    Some(ProfileBundle {
+        name: name.name.clone(),
+        shared,
+        years: [(year, data.year_part())].into(),
+    })
+}
+
+/// A profile folder creates a new profile.
+#[cfg(not(target_os = "android"))]
+fn import_folder(w: &AppWindow, state: &Arc<Mutex<AppState>>, entry: &std::path::Path) {
+    let lang = lang_of(state);
+    let Some(bundle) = entry.parent().and_then(|dir| layout::import(dir).ok()) else {
+        show_toast(w, &tr(&lang, "t_invalid"));
+        return;
+    };
+    let mut st = lock(state);
+    let slug = st.storage.import_profile(bundle);
+    st.storage.switch_profile(&slug);
+    drop(st);
+    sync::refresh(w, state, None);
+    show_toast(w, &tr(&lang, "t_import_ok"));
+}
 
 /// A file holding a whole profile creates one, any other goes into the picked year.
 #[cfg(not(target_os = "android"))]

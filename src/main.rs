@@ -18,6 +18,7 @@ mod crypt;
 mod dropbox;
 mod fonts;
 mod i18n;
+mod layout;
 mod merge;
 mod model;
 mod money;

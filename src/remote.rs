@@ -1,14 +1,19 @@
 // oxycash-rs - remote.rs
 // The places a profile is synchronised to: the main service (WebDAV or Dropbox) and WebDAV 2.
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
 use reqwest::blocking::Client;
 
 use crate::config::{Config, DavProfile, dav_filename, dav_marker_filename};
 use crate::dropbox::{self, Found, Mode};
+use crate::layout;
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::webdav::{
-    dav_backup_upload, dav_read, dav_read_index, dav_rename, dav_write, dav_write_index,
-    dav_write_marker, log_dav,
+    dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename, dav_write,
+    dav_write_index, dav_write_marker, log_dav,
 };
+use crate::years;
 
 const INDEX: &str = "oxycash_profiles.json";
 
@@ -16,6 +21,26 @@ pub enum Expect {
     Any,
     Absent,
     Version(String),
+}
+
+/// The version and the content of each file of a document, as last seen on a server.
+pub type Tags = BTreeMap<String, Found>;
+
+/// A document as a server holds it.
+pub struct Snapshot {
+    pub json: String,
+    pub tags: Tags,
+    /// Still in the single file of earlier versions
+    pub legacy: bool,
+}
+
+/// Spares reading every file again while the marker does not change.
+static SEEN: Mutex<BTreeMap<(String, String), (String, Tags)>> = Mutex::new(BTreeMap::new());
+
+fn forget(key: &(String, String)) {
+    if let Ok(mut seen) = SEEN.lock() {
+        seen.remove(key);
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -58,8 +83,15 @@ fn inside(folder: &str, name: &str) -> String {
     }
 }
 
+/// Never twice the same, so that a new write is always noticed.
 fn marker_body(slug: &str, ts: u64) -> String {
-    serde_json::json!({ "ts": ts, "app": "Oxycash", "profile": slug }).to_string()
+    let id = jiff::Timestamp::now().as_nanosecond().to_string();
+    serde_json::json!({ "ts": ts, "id": id, "app": "Oxycash", "profile": slug }).to_string()
+}
+
+fn file_path(doc: &str, name: &str) -> String {
+    let (slug, _) = years::split_doc(doc);
+    format!("{}/{slug}/{name}", layout::FOLDER)
 }
 
 impl Target {
@@ -71,40 +103,45 @@ impl Target {
         }
     }
 
-    /// The profile and its version. `Ok(None)` when it is not there yet.
-    pub fn read(&self, client: &Client) -> Result<Option<Found>, String> {
+    fn doc(&self) -> &str {
         match self {
-            Target::Dav(dp) => dav_read(client, dp),
-            Target::Dropbox {
-                token,
-                slug,
-                folder,
-            } => dropbox::download(
+            Target::Dav(dp) => &dp.slug,
+            Target::Dropbox { slug, .. } => slug,
+        }
+    }
+
+    fn get_file(&self, client: &Client, path: &str) -> Result<Option<Found>, String> {
+        match self {
+            Target::Dav(dp) => dav_read(client, dp, path),
+            Target::Dropbox { token, folder, .. } => dropbox::download(
                 &dropbox::Api::default(),
                 client,
                 token,
-                &inside(folder, &dav_filename(slug)),
+                &inside(folder, path),
             )
             .map_err(|e| format!("dropbox: {e}")),
         }
     }
 
-    pub fn write(&self, client: &Client, json: &str, expect: &Expect, cfg: &Config) -> Written {
+    fn put_file(
+        &self,
+        client: &Client,
+        path: &str,
+        body: &str,
+        expect: &Expect,
+        cfg: &Config,
+    ) -> Written {
         match self {
-            Target::Dav(dp) => dav_write(client, dp, json, expect, cfg),
-            Target::Dropbox {
-                token,
-                slug,
-                folder,
-            } => {
+            Target::Dav(dp) => dav_write(client, dp, path, body, expect, cfg),
+            Target::Dropbox { token, folder, .. } => {
                 let mode = match expect {
                     Expect::Any => Mode::Overwrite,
                     Expect::Absent => Mode::Add,
                     Expect::Version(rev) => Mode::Update(rev),
                 };
-                let name = inside(folder, &dav_filename(slug));
+                let name = inside(folder, path);
                 let api = dropbox::Api::default();
-                match dropbox::replace(&api, client, token, &name, json, mode) {
+                match dropbox::replace(&api, client, token, &name, body, mode) {
                     Ok(true) => Written::Done,
                     Ok(false) => Written::Conflict,
                     Err(e) => {
@@ -116,10 +153,91 @@ impl Target {
         }
     }
 
+    fn files(&self, client: &Client) -> Result<Tags, String> {
+        let doc = self.doc();
+        let key = (self.key(), doc.to_string());
+        let marker = self
+            .get_file(client, &dav_marker_filename(doc))?
+            .map(|(body, _)| body);
+        if let Some(marker) = &marker
+            && let Ok(seen) = SEEN.lock()
+            && let Some((known, tags)) = seen.get(&key)
+            && known == marker
+        {
+            return Ok(tags.clone());
+        }
+        let mut tags = Tags::new();
+        for name in layout::names(doc) {
+            if let Some(found) = self.get_file(client, &file_path(doc, &name))? {
+                tags.insert(name, found);
+            }
+        }
+        if let Some(marker) = marker
+            && let Ok(mut seen) = SEEN.lock()
+        {
+            seen.insert(key, (marker, tags.clone()));
+        }
+        Ok(tags)
+    }
+
+    /// The document, `Ok(None)` when it is not there yet. A file the server does not
+    /// have is taken from `fallback`, so that it never reads as a removal.
+    pub fn read(&self, client: &Client, fallback: &str) -> Result<Option<Snapshot>, String> {
+        let doc = self.doc();
+        let tags = self.files(client)?;
+        if tags.is_empty() {
+            let old = self.get_file(client, &dav_filename(doc))?;
+            return Ok(old.map(|(json, _)| Snapshot {
+                json,
+                tags,
+                legacy: true,
+            }));
+        }
+        let mut files = layout::split(doc, fallback).unwrap_or_default();
+        files.extend(
+            tags.iter()
+                .map(|(name, (text, _))| (name.clone(), text.clone())),
+        );
+        Ok(Some(Snapshot {
+            // An empty text is refused as unreadable by the merge
+            json: layout::join(doc, &files).unwrap_or_default(),
+            tags,
+            legacy: false,
+        }))
+    }
+
+    /// Write the files that changed. With `known`, only over what was seen there.
+    pub fn write(
+        &self,
+        client: &Client,
+        json: &str,
+        known: Option<&Tags>,
+        cfg: &Config,
+    ) -> Written {
+        let doc = self.doc();
+        forget(&(self.key(), doc.to_string()));
+        let Some(files) = layout::split(doc, json) else {
+            return Written::Failed;
+        };
+        for (name, body) in files {
+            let expect = match known.map(|tags| tags.get(&name)) {
+                None => Expect::Any,
+                Some(None) => Expect::Absent,
+                Some(Some((text, _))) if *text == body => continue,
+                Some(Some((_, version))) => version.clone().map_or(Expect::Any, Expect::Version),
+            };
+            match self.put_file(client, &file_path(doc, &name), &body, &expect, cfg) {
+                Written::Done => {}
+                other => return other,
+            }
+        }
+        Written::Done
+    }
+
     pub fn write_marker(&self, client: &Client, ts: u64, cfg: &Config) {
         match self {
             Target::Dav(dp) => {
-                dav_write_marker(client, dp, ts);
+                dav_write_marker(client, dp, &marker_body(&dp.slug, ts));
             }
             Target::Dropbox {
                 token,
@@ -184,7 +302,25 @@ impl Target {
         }
     }
 
-    /// Move the data and marker files of a renamed profile.
+    /// Move the folder of a renamed profile.
+    pub fn rename_folder(&self, client: &Client, new_slug: &str, cfg: &Config) {
+        let (from, to) = (
+            format!("{}/{}", layout::FOLDER, self.doc()),
+            format!("{}/{new_slug}", layout::FOLDER),
+        );
+        match self {
+            Target::Dav(dp) => dav_move_folder(client, dp, &from, &to, cfg),
+            Target::Dropbox { token, folder, .. } => {
+                let api = dropbox::Api::default();
+                let (from, to) = (inside(folder, &from), inside(folder, &to));
+                if let Err(e) = dropbox::rename(&api, client, token, &from, &to) {
+                    log_dav(cfg, &format!("dropbox: move {from} failed: {e}"));
+                }
+            }
+        }
+    }
+
+    /// Move the marker and the single file of earlier versions of a renamed profile.
     pub fn rename(&self, client: &Client, new_slug: &str, cfg: &Config) {
         match self {
             Target::Dav(dp) => dav_rename(dp, new_slug, cfg),
