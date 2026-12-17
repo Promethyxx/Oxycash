@@ -214,11 +214,12 @@ component LineRow inherits Rectangle {
                     TextInput { text: line.name; font-size: 14px + Palette.font-offset; font-weight: 500; color: Palette.text;
                         wrap: word-wrap; min-width: 40px; min-height: 28px;
                         horizontal-stretch: 1; vertical-alignment: center;
+                        preferred-width: 0px;
                         accepted => { root.update-name(sec-idx, line.idx, self.text); }
                     }
                     if Details.inline-category : Text { text: line.category; font-size: 13px + Palette.font-offset;
-                        color: Palette.text3; horizontal-stretch: 1; min-width: 0px; overflow: elide;
-                        horizontal-alignment: center; vertical-alignment: center;
+                        color: Palette.text3; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; overflow: elide;
+                        horizontal-alignment: left; vertical-alignment: center;
                     }
                     Rectangle { width: 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
@@ -241,7 +242,8 @@ component LineRow inherits Rectangle {
                             horizontal-alignment: right; vertical-alignment: center; }
                     }
                 }
-                HorizontalLayout { spacing: 8px; alignment: start; height: 28px;
+                HorizontalLayout { spacing: 8px; height: 28px;
+                    alignment: Details.inline-category ? LayoutAlignment.start : LayoutAlignment.stretch;
                     Rectangle { width: 28px; height: 28px; border-radius: 4px;
                         background: line.checked ? Palette.teal.with-alpha(0.2) : transparent;
                         TouchArea { clicked => { root.toggle-check(sec-idx, line.idx); } }
@@ -272,7 +274,10 @@ component LineRow inherits Rectangle {
                         TouchArea { clicked => { root.delete-line(sec-idx, line.idx); } }
                         Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
                     }
-                    Rectangle { horizontal-stretch: 1; }
+                    Text { text: Details.inline-category ? "" : line.category; font-size: 13px + Palette.font-offset;
+                        color: Palette.text3; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; overflow: elide;
+                        horizontal-alignment: right; vertical-alignment: center;
+                    }
                     if line.due != "" : Text { text: "⏰ " + line.due; font-size: 12px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
                     if line.has-debt : Text { text: I18n.deb-badge; font-size: 12px + Palette.font-offset; font-weight: 600; color: Palette.teal; vertical-alignment: center; }
                 }
