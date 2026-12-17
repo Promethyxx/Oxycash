@@ -17,11 +17,13 @@ use crate::push::{
     push_charts, push_debts, push_expenses, push_month, push_projection, push_rebates,
     push_savings, push_settings,
 };
+use crate::remote::{Expect, Written};
 use crate::shared::{SyncError, Synced, sync_data};
 use crate::state::{AppState, lock};
 use crate::storage::{ProfileChange, Remote, sync_profiles};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client, now_ts};
+use crate::years;
 
 const POLL: Duration = Duration::from_secs(30);
 
@@ -39,6 +41,10 @@ enum Job {
         slug: String,
         documents: Vec<(String, String)>,
         done: Box<dyn FnOnce(Option<ProfileSync>, Remote) + Send>,
+    },
+    Decrypt {
+        cfg: Config,
+        key: crypt::Key,
     },
     Flush(Sender<()>),
 }
@@ -78,6 +84,10 @@ fn worker(rx: Receiver<Job>) {
 
         if let Job::Flush(ack) = job {
             let _ = ack.send(());
+            continue;
+        }
+        if let Job::Decrypt { cfg, key } = job {
+            decrypt_remotes(&cfg, &key, client.as_ref());
             continue;
         }
         if client.is_none() {
@@ -137,6 +147,7 @@ fn worker(rx: Receiver<Job>) {
                 done(profiles, remote);
             }
             Job::Flush(_) => {}
+            Job::Decrypt { .. } => {}
         }
     }
 }
@@ -192,11 +203,49 @@ pub fn queue_save(cfg: Config, slug: String, json: String, ts: u64) {
     });
 }
 
+/// The master password is gone: turn the encrypted remote copies back into plain text.
+pub fn queue_decrypt(cfg: Config, key: crypt::Key) {
+    let _ = queue().send(Job::Decrypt { cfg, key });
+}
+
+/// Read every remote copy, and write it back unencrypted with the key still in hand.
+fn decrypt_remotes(cfg: &Config, key: &crypt::Key, client: Option<&reqwest::blocking::Client>) {
+    let Some(client) = client else {
+        return;
+    };
+    for profile in &cfg.profiles {
+        for doc in years::docs(cfg, &profile.slug) {
+            for target in cfg.targets(&doc) {
+                let found = match target.read(client) {
+                    Ok(found) => found,
+                    Err(e) => {
+                        log_dav(cfg, &format!("decrypt: {e}"));
+                        continue;
+                    }
+                };
+                let Some((text, _)) = found else {
+                    continue;
+                };
+                if !crypt::sealed(&text) {
+                    continue;
+                }
+                let Ok(plain) = crypt::open_with(key, &text) else {
+                    log_dav(cfg, &format!("decrypt: '{}' cannot be opened", doc));
+                    continue;
+                };
+                if target.write(client, &plain, &Expect::Any, cfg) != Written::Done {
+                    log_dav(cfg, &format!("decrypt: writing '{}' failed", doc));
+                }
+            }
+        }
+    }
+}
+
 /// Wait until every queued job is done.
 pub fn flush() {
     let (tx, rx) = channel();
     if queue().send(Job::Flush(tx)).is_ok() {
-        let _ = rx.recv_timeout(Duration::from_secs(10));
+        let _ = rx.recv_timeout(Duration::from_secs(30));
     }
 }
 

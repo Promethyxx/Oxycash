@@ -2,8 +2,26 @@
 // Profile list shared between devices through `oxycash_profiles.json`.
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, Profile};
+use crate::config::{Config, Profile, slugify};
 use crate::model::{AppData, apply_recurring};
+
+/// The longest slug worth keeping. They come from other devices and servers:
+/// anything odd is rewritten or dropped rather than trusted.
+const MAX_SLUG: usize = 64;
+
+fn sane_slug(slug: &str) -> Option<String> {
+    let slug = slugify(slug);
+    (!slug.is_empty() && slug.len() <= MAX_SLUG).then_some(slug)
+}
+
+fn sane_entry(mut entry: ProfileEntry) -> Option<ProfileEntry> {
+    entry.slug = sane_slug(&entry.slug)?;
+    if entry.name.len() > 100 {
+        entry.name = entry.name.chars().take(100).collect();
+    }
+    entry.renamed_to = entry.renamed_to.as_deref().and_then(sane_slug);
+    Some(entry)
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProfileEntry {
@@ -106,8 +124,12 @@ impl ProfileSync {
         if drop_default {
             local.retain(|e| !is_untouched_default(e));
         }
+        let remote: Vec<ProfileEntry> = remote
+            .iter()
+            .filter_map(|e| sane_entry(e.clone()))
+            .collect();
         Self {
-            entries: merge(&local, remote),
+            entries: merge(&local, &remote),
             drop_default,
         }
     }
@@ -122,10 +144,12 @@ impl ProfileSync {
         let live: Vec<Profile> = merged
             .iter()
             .filter(|e| !e.deleted)
-            .map(|e| Profile {
-                name: e.name.clone(),
-                slug: e.slug.clone(),
-                updated: e.updated,
+            .filter_map(|e| {
+                sane_slug(&e.slug).map(|slug| Profile {
+                    name: e.name.clone(),
+                    slug,
+                    updated: e.updated,
+                })
             })
             .collect();
         if live.is_empty() {
@@ -152,7 +176,11 @@ impl ProfileSync {
 
         cfg.active = active;
         cfg.profiles = live;
-        cfg.removed = merged.into_iter().filter(|e| e.deleted).collect();
+        cfg.removed = merged
+            .into_iter()
+            .filter(|e| e.deleted)
+            .filter_map(sane_entry)
+            .collect();
     }
 }
 
@@ -272,5 +300,37 @@ mod tests {
         let mut data = AppData::new_empty();
         data.debts.push(Default::default());
         assert!(!is_empty_data(&data.to_json()));
+    }
+
+    #[test]
+    fn slugs_from_the_server_are_rewritten_or_dropped() {
+        let remote = [
+            ProfileEntry {
+                slug: "../../escape".into(),
+                name: "Escape".into(),
+                updated: 1,
+                deleted: false,
+                renamed_to: Some("../also/escape".into()),
+            },
+            ProfileEntry {
+                slug: "My Budget!".into(),
+                name: "Budget".into(),
+                updated: 2,
+                deleted: false,
+                renamed_to: None,
+            },
+            ProfileEntry {
+                slug: "///".into(),
+                name: "No slug".into(),
+                updated: 3,
+                deleted: false,
+                renamed_to: None,
+            },
+        ];
+        let mut device = cfg(&[("perso", "Perso", 0)]);
+        let sync = ProfileSync::new(&device.entries(), &remote, false);
+        sync.apply(&mut device);
+        assert_eq!(slugs(&device), ["perso", "escape", "my_budget"]);
+        assert!(device.profiles.iter().all(|p| !p.slug.contains('/')));
     }
 }

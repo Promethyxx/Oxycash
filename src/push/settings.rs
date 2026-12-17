@@ -144,5 +144,9 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_show_rebates(cfg.show_rebates);
     window.set_show_categories(cfg.show_categories);
     window.set_show_charts(cfg.show_charts);
+    // The passwords a refusing vault left in the config file deserve a loud warning
+    if !cfg.vault_failed.is_empty() {
+        window.set_settings_dav_status(i18n::tr(&cfg.lang, "t_vault_failed").into());
+    }
     push_details(window, state);
 }

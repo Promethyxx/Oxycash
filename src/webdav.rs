@@ -12,6 +12,25 @@ const UA: &str = "Oxycash-rs/0.1";
 
 // ── HTTP client ───────────────────────────────────────────────────────────────
 
+/// A budget or an index is a few kilobytes: anything beyond this is an attack or a mistake.
+pub const MAX_REMOTE_BYTES: u64 = 32 * 1024 * 1024;
+
+/// Read the body of a response, refusing oversized ones.
+pub fn limited_text(response: reqwest::blocking::Response) -> Result<String, String> {
+    if let Some(len) = response.content_length()
+        && len > MAX_REMOTE_BYTES
+    {
+        return Err(format!("response too large: {len} bytes"));
+    }
+    use std::io::Read;
+    let mut body = String::new();
+    response
+        .take(MAX_REMOTE_BYTES)
+        .read_to_string(&mut body)
+        .map_err(|e| format!("body err: {e}"))?;
+    Ok(body)
+}
+
 pub fn make_client() -> Result<reqwest::blocking::Client, String> {
     let builder = reqwest::blocking::Client::builder()
         .user_agent(UA)
@@ -35,16 +54,35 @@ pub fn make_client() -> Result<reqwest::blocking::Client, String> {
 
 // ── URL helpers ───────────────────────────────────────────────────────────────
 
+/// A base URL is refused when it is plain HTTP: the basic credentials would travel unencrypted.
+/// The local machine stays allowed: nothing there can be overheard from outside.
+fn plain_http(url: &str) -> bool {
+    let trimmed = url.trim();
+    if !trimmed.to_ascii_lowercase().starts_with("http://") {
+        return false;
+    }
+    let host = url::Url::parse(trimmed)
+        .ok()
+        .and_then(|u| u.host_str().map(String::from));
+    !host.is_some_and(|host| {
+        host == "localhost"
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    })
+}
+
 fn normalise_base(url: &str) -> String {
     let base = if url.ends_with('/') {
         url.to_string()
     } else {
-        format!("{}/", url)
+        format!("{url}/")
     };
-    if base.starts_with("http") {
+    let lower = base.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
         base
     } else {
-        format!("https://{}", base)
+        format!("https://{base}")
     }
 }
 
@@ -53,7 +91,17 @@ fn root_url(dp: &DavProfile) -> Option<String> {
     if url.is_empty() || dp.dav_user.trim().is_empty() || dp.dav_pass.trim().is_empty() {
         return None;
     }
+    if plain_http(url) {
+        return None;
+    }
     Some(normalise_base(url))
+}
+
+/// Adds one encoded segment to a base URL.
+fn push_segment(base: &str, segment: &str) -> Option<String> {
+    let mut url = url::Url::parse(base).ok()?;
+    url.path_segments_mut().ok()?.pop_if_empty().push(segment);
+    Some(url.to_string())
 }
 
 /// The folder and each of its parents, outermost first.
@@ -80,11 +128,11 @@ fn backup_dir_url(dp: &DavProfile) -> Option<String> {
 }
 
 pub fn dav_full_url(dp: &DavProfile) -> Option<String> {
-    dir_url(dp).map(|d| format!("{}{}", d, dav_filename(&dp.slug)))
+    dir_url(dp).and_then(|d| push_segment(&d, &dav_filename(&dp.slug)))
 }
 
 fn dav_marker_url(dp: &DavProfile) -> Option<String> {
-    dir_url(dp).map(|d| format!("{}{}", d, dav_marker_filename(&dp.slug)))
+    dir_url(dp).and_then(|d| push_segment(&d, &dav_marker_filename(&dp.slug)))
 }
 
 pub fn auth_header(user: &str, pw: &str) -> String {
@@ -100,6 +148,10 @@ pub fn log_dav(cfg: &Config, msg: &str) {
         .to_string();
     let line = format!("[{}] {}\n", ts, msg);
     let _ = std::fs::create_dir_all(base_dir(cfg));
+    // The log is only for debugging: one rotation keeps it from growing forever.
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_REMOTE_BYTES) {
+        let _ = std::fs::rename(&path, base_dir(cfg).join("dav.log.1"));
+    }
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -119,6 +171,7 @@ pub fn dav_test_http(
 ) -> (bool, String) {
     let url = match dav_full_url(dp) {
         Some(u) => u,
+        None if plain_http(&dp.dav_url) => return (false, tr(lang, "t_dav_http")),
         None => return (false, tr(lang, "t_dav_missing")),
     };
     let auth = auth_header(&dp.dav_user, &dp.dav_pass);
@@ -222,7 +275,8 @@ pub fn dav_read(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,
 ) -> Result<Option<(String, Option<String>)>, String> {
-    let url = dav_full_url(dp).ok_or("url, user or password missing")?;
+    let url = dav_full_url(dp)
+        .ok_or("url, user or password missing (plain HTTP is refused, use https)")?;
     let response = client
         .get(&url)
         .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
@@ -237,7 +291,7 @@ pub fn dav_read(
                 .and_then(|h| h.to_str().ok())
                 .filter(|tag| !tag.starts_with("W/"))
                 .map(str::to_string);
-            let text = response.text().map_err(|e| format!("GET body err: {e}"))?;
+            let text = limited_text(response).map_err(|e| format!("GET body err: {e}"))?;
             Ok(Some((text, version)))
         }
         // 409: the folder itself is missing
@@ -352,21 +406,132 @@ pub fn dav_backup_upload(
     json: &str,
     cfg: &Config,
 ) {
-    let base = match dir_url(dp) {
-        Some(u) => u,
-        None => return,
-    };
     let ts = jiff::ZonedDateTime::now()
         .strftime("%Y-%m-%d_%H%M%S")
         .to_string();
-    let url = format!("{}backup/oxycash_{}_{}.json", base, dp.slug, ts);
-    put_with_dirs(client, dp, &url, json, &Expect::Any, cfg);
+    let name = format!("oxycash_{}_{}.json", dp.slug, ts);
+    let url = backup_dir_url(dp).and_then(|d| push_segment(&d, &name));
+    if let Some(url) = url {
+        put_with_dirs(client, dp, &url, json, &Expect::Any, cfg);
+    }
+}
+
+/// How many backups per profile are worth keeping on the server.
+pub const BACKUPS_KEPT: usize = 10;
+
+/// Delete the older backups of every profile, so the server folder cannot grow forever.
+pub fn dav_backup_purge(client: &reqwest::blocking::Client, dp: &DavProfile, cfg: &Config) {
+    let Some(dir) = backup_dir_url(dp) else {
+        return;
+    };
+    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
+    let Ok(propfind) = method("PROPFIND") else {
+        return;
+    };
+    let listing = match client
+        .request(propfind, &dir)
+        .header("Authorization", &auth)
+        .header("Depth", "1")
+        .send()
+    {
+        Ok(r) if r.status().as_u16() == 207 => limited_text(r).unwrap_or_default(),
+        _ => return,
+    };
+    let stale = stale_backups(propfind_names(&listing), BACKUPS_KEPT);
+    for name in stale {
+        let Some(url) = push_segment(&dir, &name) else {
+            continue;
+        };
+        match client.delete(&url).header("Authorization", &auth).send() {
+            Ok(r) => log_dav(cfg, &format!("purge {name}: HTTP {}", r.status())),
+            Err(e) => log_dav(cfg, &format!("purge {name} failed: {e}")),
+        }
+    }
+}
+
+/// The decoded file names inside a PROPFIND answer.
+fn propfind_names(listing: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for part in listing.split('<') {
+        let Some(rest) = part
+            .strip_prefix("d:href")
+            .or_else(|| part.strip_prefix("D:href"))
+            .or_else(|| part.strip_prefix("href"))
+        else {
+            continue;
+        };
+        let Some((_, value)) = rest.split_once('>') else {
+            continue;
+        };
+        let value = value.trim().trim_matches('"');
+        if let Some(name) = value.rsplit('/').find(|s| !s.is_empty()) {
+            names.push(urldecode(name));
+        }
+    }
+    names
+}
+
+fn urldecode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(byte) = u8::from_str_radix(&text[i + 1..i + 3], 16)
+        {
+            out.push(byte);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The backup file names beyond the newest `kept` of each profile.
+pub fn stale_backups(names: Vec<String>, kept: usize) -> Vec<String> {
+    fn stamp(name: &str) -> Option<(&str, &str)> {
+        let rest = name.strip_prefix("oxycash_")?.strip_suffix(".json")?;
+        if rest.len() < 18 {
+            return None;
+        }
+        let (slug, stamp) = rest.split_at(rest.len() - 17);
+        let bytes = stamp.as_bytes();
+        let shaped = bytes[4] == b'-'
+            && bytes[7] == b'-'
+            && bytes[10] == b'_'
+            && stamp
+                .char_indices()
+                .all(|(i, c)| matches!(i, 4 | 7 | 10) || c.is_ascii_digit());
+        shaped.then_some((slug, stamp))
+    }
+    let mut per_profile: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    for name in names {
+        let Some((slug, stamp)) = stamp(&name) else {
+            continue;
+        };
+        let (slug, stamp) = (slug.to_string(), stamp.to_string());
+        match per_profile.iter_mut().find(|(s, _)| *s == slug) {
+            Some(entry) => entry.1.push((name, stamp)),
+            None => per_profile.push((slug, vec![(name, stamp)])),
+        }
+    }
+    let mut stale = Vec::new();
+    per_profile.sort_by(|a, b| a.0.cmp(&b.0));
+    for (_, mut backups) in per_profile {
+        backups.sort_by_key(|(_, stamp)| stamp.clone());
+        let overflow = backups.len().saturating_sub(kept);
+        stale.extend(backups.into_iter().take(overflow).map(|(n, _)| n));
+    }
+    stale
 }
 
 // ── Profile index ─────────────────────────────────────────────────────────────
 
 fn index_url(dp: &DavProfile) -> Option<String> {
-    dir_url(dp).map(|d| format!("{}oxycash_profiles.json", d))
+    dir_url(dp).and_then(|d| push_segment(&d, "oxycash_profiles.json"))
 }
 
 /// `Ok(None)` when the server has no index yet, `Err` when it cannot be read safely.
@@ -384,8 +549,7 @@ pub fn dav_read_index(
         .map_err(|e| log_dav(cfg, &format!("profiles: GET err: {}", e)))?;
     match resp.status().as_u16() {
         200 => {
-            let text = resp
-                .text()
+            let text = limited_text(resp)
                 .map_err(|e| log_dav(cfg, &format!("profiles: body err: {}", e)))?;
             parse_index(&text)
                 .map(Some)
@@ -553,6 +717,41 @@ mod tests {
             [
                 "https://cloud.example.com/dav/Apps/",
                 "https://cloud.example.com/dav/Apps/My%20budget%231/",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_url_is_encoded_and_refuses_plain_http() {
+        let dp = |url: &str| DavProfile {
+            slug: "../x".into(),
+            folder: "cfg".into(),
+            dav_url: url.into(),
+            dav_user: "u".into(),
+            dav_pass: "p".into(),
+        };
+        assert!(dav_full_url(&dp("http://cloud.example.com/dav")).is_none());
+        assert!(dav_full_url(&dp("http://127.0.0.1/dav")).is_some());
+        let url = dav_full_url(&dp("https://cloud.example.com/dav/")).unwrap_or_default();
+        assert_eq!(url, "https://cloud.example.com/dav/cfg/oxycash_..%2Fx.json");
+    }
+
+    #[test]
+    fn old_backups_are_the_oldest_of_each_profile() {
+        let listing = r#"<D:multistatus>
+            <d:response><d:href>/dav/backup/oxycash_a_2026-01-02_120000.json</d:href></d:response>
+            <d:response><d:href>/dav/backup/oxycash_a_2026-01-01_120000.json</d:href></d:response>
+            <d:response><d:href>/dav/backup/oxycash_b_2025-01-01_120000.json</d:href></d:response>
+            <d:response><d:href>/dav/backup/oxycash_a_2026-01-03_120000.json</d:href></d:response>
+            <d:response><d:href>/dav/backup/other.txt</d:href></d:response>
+        </D:multistatus>"#;
+        let names = propfind_names(listing);
+        assert_eq!(names.len(), 5);
+        assert_eq!(
+            stale_backups(names, 1),
+            [
+                "oxycash_a_2026-01-01_120000.json",
+                "oxycash_a_2026-01-02_120000.json"
             ]
         );
     }

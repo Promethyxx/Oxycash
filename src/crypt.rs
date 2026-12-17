@@ -14,8 +14,24 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 pub type Key = [u8; 32];
 
 const HEADER: &str = "OXYENC1\n";
+/// Prefix of a key wrapped with the strengthened parameters. Without it, the defaults apply.
+const WRAP_HEADER: &str = "OXYK2:";
 const SALT: usize = 16;
 const NONCE: usize = 24;
+
+/// Stronger than the defaults: 64 MiB, three passes. Only used at unlock and when wrapping.
+const STRONG_PARAMS: argon2::Params = match argon2::Params::new(65_536, 3, 1, None) {
+    Ok(params) => params,
+    Err(_) => panic!("strong argon2 parameters must be valid"),
+};
+
+pub fn argon2_strong() -> Argon2<'static> {
+    Argon2::new(
+        argon2::Algorithm::Argon2id,
+        argon2::Version::V0x13,
+        STRONG_PARAMS,
+    )
+}
 
 #[derive(Clone, Copy)]
 enum State {
@@ -77,9 +93,9 @@ fn open_bytes(key: &Key, data: &[u8]) -> Option<Vec<u8>> {
         .ok()
 }
 
-fn password_key(password: &str, salt: &[u8]) -> Option<Key> {
+fn password_key(password: &str, salt: &[u8], argon2: &Argon2<'static>) -> Option<Key> {
     let mut key = [0; 32];
-    Argon2::default()
+    argon2
         .hash_password_into(password.as_bytes(), salt, &mut key)
         .ok()?;
     Some(key)
@@ -88,14 +104,22 @@ fn password_key(password: &str, salt: &[u8]) -> Option<Key> {
 /// The key as kept in the configuration, readable only with the password.
 pub fn wrap(password: &str, key: &Key) -> Option<String> {
     let salt = random::<SALT>()?;
-    let sealed = seal_bytes(&password_key(password, &salt)?, key)?;
-    Some(STANDARD.encode([salt.as_slice(), &sealed].concat()))
+    let argon2 = argon2_strong();
+    let sealed = seal_bytes(&password_key(password, &salt, &argon2)?, key)?;
+    Some(format!(
+        "{WRAP_HEADER}{}",
+        STANDARD.encode([salt.as_slice(), &sealed].concat())
+    ))
 }
 
 pub fn unwrap_key(password: &str, wrapped: &str) -> Option<Key> {
+    let (wrapped, argon2) = match wrapped.strip_prefix(WRAP_HEADER) {
+        Some(rest) => (rest, argon2_strong()),
+        None => (wrapped, Argon2::default()),
+    };
     let data = STANDARD.decode(wrapped).ok()?;
     let (salt, sealed) = data.split_first_chunk::<SALT>()?;
-    open_bytes(&password_key(password, salt)?, sealed)?
+    open_bytes(&password_key(password, salt, &argon2)?, sealed)?
         .try_into()
         .ok()
 }
@@ -116,6 +140,32 @@ fn open(key: Option<&Key>, content: String) -> io::Result<String> {
         .and_then(|data| open_bytes(key?, &data))
         .and_then(|data| String::from_utf8(data).ok())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cannot decrypt"))
+}
+
+/// True when the text is an encrypted payload.
+pub fn sealed(text: &str) -> bool {
+    text.starts_with(HEADER)
+}
+
+/// Decrypt with an explicit key, whatever the current state.
+pub fn open_with(key: &Key, content: &str) -> io::Result<String> {
+    open(Some(key), content.to_string())
+}
+
+/// Encrypt with the key currently open, `None` when there is none.
+pub fn seal_text(text: &str) -> Option<String> {
+    match &*state() {
+        State::Open(key) => seal(key, text),
+        _ => None,
+    }
+}
+
+/// Decrypt with the key currently open. Plain text passes through unchanged.
+pub fn open_text(text: &str) -> Option<String> {
+    match &*state() {
+        State::Open(key) => open(Some(key), text.to_string()).ok(),
+        _ => None,
+    }
 }
 
 /// Never leaves a half written file behind.
@@ -213,9 +263,24 @@ mod tests {
     fn only_the_password_gives_the_key_back() {
         let key = [7; 32];
         let wrapped = wrap("open sesame", &key).unwrap_or_default();
+        assert!(wrapped.starts_with(WRAP_HEADER));
         assert_eq!(unwrap_key("open sesame", &wrapped), Some(key));
         assert_eq!(unwrap_key("open sesame ", &wrapped), None);
         assert_eq!(unwrap_key("open sesame", "garbage"), None);
+    }
+
+    #[test]
+    fn a_key_wrapped_by_an_earlier_version_still_opens() {
+        let salt = random::<SALT>().unwrap();
+        let mut derived = [0; 32];
+        Argon2::default()
+            .hash_password_into(b"old pass", &salt, &mut derived)
+            .unwrap();
+        let key = [9; 32];
+        let sealed = seal_bytes(&derived, &key).unwrap();
+        let legacy = STANDARD.encode([salt.as_slice(), &sealed].concat());
+        assert_eq!(unwrap_key("old pass", &legacy), Some(key));
+        assert_eq!(unwrap_key("wrong pass", &legacy), None);
     }
 
     #[test]

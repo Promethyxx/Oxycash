@@ -3,9 +3,12 @@
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 
-/// PHC string to keep in the configuration.
+use crate::crypt;
+
+/// PHC string to keep in the configuration. The parameters travel inside the string,
+/// so hashes made with the earlier defaults keep verifying.
 pub fn hash(password: &str) -> Option<String> {
-    Argon2::default()
+    crypt::argon2_strong()
         .hash_password(password.as_bytes())
         .ok()
         .map(|hash| hash.to_string())

@@ -3,6 +3,7 @@
 use reqwest::blocking::{Client, Response};
 
 use crate::oauth::{self, PORT, Provider};
+use crate::webdav::limited_text;
 
 const APP_KEY: &str = "99lsep38ihwb6g7";
 
@@ -82,7 +83,7 @@ pub fn download(
         .get("Dropbox-API-Result")
         .and_then(|h| serde_json::from_slice::<serde_json::Value>(h.as_bytes()).ok())
         .and_then(|v| Some(v.get("rev")?.as_str()?.to_string()));
-    let text = response.text().map_err(|e| e.to_string())?;
+    let text = limited_text(response).map_err(|e| e.to_string())?;
     if status.is_success() {
         Ok(Some((text, revision)))
     } else if status.as_u16() == 409 && text.contains("not_found") {
@@ -159,6 +160,63 @@ pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Re
         .send()
         .map_err(|e| e.to_string())?;
     check(response)
+}
+
+/// The file names in a folder, at most a few thousand.
+fn list(client: &Client, refresh_token: &str, folder: &str) -> Result<Vec<String>, String> {
+    let token = oauth::access_token(&Api::default().provider, client, refresh_token)?;
+    let mut cursor = None;
+    let mut names = Vec::new();
+    loop {
+        let url = match cursor {
+            None => format!("{}/list_folder", Api::default().rpc_url),
+            Some(_) => format!("{}/list_folder/continue", Api::default().rpc_url),
+        };
+        let body = match &cursor {
+            None => serde_json::json!({ "path": format!("/{folder}"), "limit": 2000 }),
+            Some(cursor) => serde_json::json!({ "cursor": cursor }),
+        };
+        let response = client
+            .post(&url)
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .map_err(|e| e.to_string())?;
+        if !response.status().is_success() {
+            return Err(format!("HTTP {}", response.status()));
+        }
+        let answer: serde_json::Value =
+            serde_json::from_str(&limited_text(response)?).map_err(|e| e.to_string())?;
+        if let Some(entries) = answer["entries"].as_array() {
+            names.extend(
+                entries
+                    .iter()
+                    .filter_map(|e| e["name"].as_str())
+                    .map(String::from),
+            );
+        }
+        cursor = answer["cursor"].as_str().map(String::from);
+        if !answer["has_more"].as_bool().unwrap_or(false) {
+            return Ok(names);
+        }
+    }
+}
+
+/// Delete the older backups of every profile, so the folder cannot grow forever.
+pub fn backup_purge(
+    client: &Client,
+    refresh_token: &str,
+    folder: &str,
+    cfg: &crate::config::Config,
+) {
+    let listing = list(client, refresh_token, folder).unwrap_or_default();
+    let stale = crate::webdav::stale_backups(listing, crate::webdav::BACKUPS_KEPT);
+    for name in stale {
+        let path = format!("{folder}/{name}");
+        if let Err(e) = delete(&Api::default(), client, refresh_token, &path) {
+            crate::webdav::log_dav(cfg, &format!("dropbox: purge {path} failed: {e}"));
+        }
+    }
 }
 
 #[cfg(test)]

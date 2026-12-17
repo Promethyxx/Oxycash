@@ -39,6 +39,8 @@ impl SyncError {
         let refused = ["HTTP 400", "HTTP 401", "HTTP 403", "password missing"];
         if refused.iter().any(|s| detail.contains(s)) {
             Self::Refused
+        } else if detail.contains("unreadable") {
+            Self::Unreadable
         } else if detail.contains("HTTP ") {
             Self::Server
         } else {
@@ -119,15 +121,24 @@ fn log_once(cfg: &Config, message: &str) {
 
 fn reconcile(base: Option<&str>, local: &str, remote: &str, loading: bool) -> Option<String> {
     // A missing local file must not empty the server copy
-    if loading && (base.is_none() || is_empty_data(local)) {
+    if loading && is_empty_data(local) {
         return value(remote).map(|_| remote.to_string());
     }
+    // Without a reference copy, both sides still bring their own changes in
     combine(base.unwrap_or_default(), local, remote)
 }
 
 fn mirror(client: &Client, cfg: &Config, mirrors: &[Target], json: &str, ts: u64) {
     for target in mirrors {
-        if target.write(client, json, &Expect::Any, cfg) == Written::Done {
+        // Write only over what is still there: another device may have written meanwhile
+        let expect = match target.read(client) {
+            Ok(Some((text, _))) if same(&text, json) => continue,
+            Ok(found) => found
+                .and_then(|(_, version)| version)
+                .map_or(Expect::Any, Expect::Version),
+            Err(_) => Expect::Any,
+        };
+        if target.write(client, json, &expect, cfg) == Written::Done {
             target.write_marker(client, ts, cfg);
             if cfg.backup_webdav {
                 target.backup(client, json, cfg);
@@ -193,7 +204,15 @@ pub fn sync_data(
         };
         // Some servers never accept their own version tag: overwrite only if nobody else wrote
         let expect = if attempt == 2 && rejected.as_ref() == Some(&seen) {
-            Expect::Any
+            // Re-read just before giving up on conditions: overwrite only the exact copy seen
+            match primary.read(client) {
+                Ok(found)
+                    if found.as_ref().map(|(remote, _)| remote.as_str()) == seen.as_deref() =>
+                {
+                    Expect::Any
+                }
+                _ => return Err(SyncError::Server),
+            }
         } else {
             expect
         };
@@ -305,6 +324,7 @@ mod tests {
                 (OK, THEIRS),
                 (CHANGED, ""),
                 (OK, THEIRS),
+                (OK, THEIRS),
                 ("201 Created", ""),
                 ("201 Created", ""),
             ],
@@ -320,6 +340,14 @@ mod tests {
         let empty = AppData::new_empty().to_json();
         let restored = reconcile(Some(THEIRS), &empty, THEIRS, true);
         assert_eq!(restored.as_deref(), Some(THEIRS));
+    }
+
+    #[test]
+    fn offline_edits_survive_a_first_sync_without_a_reference() {
+        let merged = reconcile(None, LOCAL, THEIRS, true).unwrap_or_default();
+        let data = AppData::from_json(&merged).unwrap_or_default();
+        assert!(data.categories.contains(&"local".into()));
+        assert!(data.categories.contains(&"theirs".into()));
     }
 
     #[test]

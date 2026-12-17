@@ -210,7 +210,8 @@ fn token_request(
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
     }
-    response.json().map_err(|e| e.to_string())
+    let text = crate::webdav::limited_text(response).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
 pub fn access_token(

@@ -106,6 +106,9 @@ pub struct Config {
     // Key of the encrypted data files, wrapped by the master password
     #[serde(default)]
     pub master_key: String,
+    // Accounts whose password the system vault refused: it stays in this file, unencrypted
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vault_failed: Vec<String>,
 }
 
 const DAV_FOLDER: &str = "oxycash_config";
@@ -193,6 +196,7 @@ impl Default for Config {
             reminder_hour: default_reminder_hour(),
             master_hash: String::new(),
             master_key: String::new(),
+            vault_failed: Vec::new(),
         }
     }
 }
@@ -451,6 +455,7 @@ fn unlock_passwords(cfg: &mut Config) {
 /// The config as written to disk. A password stays in it only if the vault refused it.
 fn lock_passwords(cfg: &Config) -> Config {
     let mut stored = cfg.clone();
+    let mut failed = Vec::new();
     for (account, password) in [
         (secrets::DAV, &mut stored.dav_pass),
         (secrets::DAV2, &mut stored.dav2_pass),
@@ -461,9 +466,13 @@ fn lock_passwords(cfg: &Config) -> Config {
         }
         match secrets::save(account, password) {
             Ok(()) => password.clear(),
-            Err(e) => crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}")),
+            Err(e) => {
+                crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
+                failed.push(account.to_string());
+            }
         }
     }
+    stored.vault_failed = failed;
     stored
 }
 
@@ -537,6 +546,9 @@ fn ts_filename() -> String {
         .to_string()
 }
 
+/// How many backups per document are worth keeping in the local backup folder.
+pub const BACKUPS_KEPT: usize = 10;
+
 pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     if !cfg.backup_local {
         return;
@@ -546,6 +558,20 @@ pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     let fname = format!("oxycash_{}_{}.json", slug, ts_filename());
     if let Err(e) = crypt::write(&dir.join(&fname), json) {
         crate::webdav::log_dav(cfg, &format!("backup {fname} failed: {e}"));
+    }
+    purge_backups(&dir, BACKUPS_KEPT);
+}
+
+/// Delete the older backups of every document, so the folder cannot grow forever.
+fn purge_backups(dir: &std::path::Path, kept: usize) {
+    let names: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    for name in crate::webdav::stale_backups(names, kept) {
+        let _ = std::fs::remove_file(dir.join(&name));
     }
 }
 

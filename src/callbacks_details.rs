@@ -87,6 +87,8 @@ fn change_password(st: &mut AppState, current: &str, new: &str) -> Option<()> {
     if new.is_empty() {
         if let Some(key) = old {
             st.storage.convert_files(&key, false).ok()?;
+            // The key is about to be forgotten: the encrypted remote copies must go back to plain text
+            sync::queue_decrypt(st.storage.cfg.clone(), key);
         }
         st.storage.cfg.master_hash.clear();
         st.storage.cfg.master_key.clear();

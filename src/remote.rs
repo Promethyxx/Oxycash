@@ -3,11 +3,12 @@
 use reqwest::blocking::Client;
 
 use crate::config::{Config, DavProfile, dav_filename, dav_marker_filename};
+use crate::crypt;
 use crate::dropbox::{self, Found, Mode};
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::webdav::{
-    dav_backup_upload, dav_read, dav_read_index, dav_rename, dav_write, dav_write_index,
-    dav_write_marker, log_dav,
+    dav_backup_purge, dav_backup_upload, dav_read, dav_read_index, dav_rename, dav_write,
+    dav_write_index, dav_write_marker, log_dav,
 };
 
 const INDEX: &str = "oxycash_profiles.json";
@@ -58,6 +59,25 @@ fn inside(folder: &str, name: &str) -> String {
     }
 }
 
+/// The remote copy travels encrypted when the master password is on. `None` means
+/// the files cannot follow: nothing must be sent.
+fn payload(json: &str) -> Option<String> {
+    if crypt::enabled() {
+        crypt::seal_text(json)
+    } else {
+        Some(json.to_string())
+    }
+}
+
+/// The remote copy as readable text, `Err` when it is encrypted and no key is open.
+fn readable(text: String) -> Result<String, String> {
+    if crypt::sealed(&text) {
+        crypt::open_text(&text).ok_or_else(|| "unreadable remote copy".into())
+    } else {
+        Ok(text)
+    }
+}
+
 fn marker_body(slug: &str, ts: u64) -> String {
     serde_json::json!({ "ts": ts, "app": "Oxycash", "profile": slug }).to_string()
 }
@@ -74,7 +94,9 @@ impl Target {
     /// The profile and its version. `Ok(None)` when it is not there yet.
     pub fn read(&self, client: &Client) -> Result<Option<Found>, String> {
         match self {
-            Target::Dav(dp) => dav_read(client, dp),
+            Target::Dav(dp) => dav_read(client, dp)?
+                .map(|(text, version)| readable(text).map(|text| (text, version)))
+                .transpose(),
             Target::Dropbox {
                 token,
                 slug,
@@ -85,13 +107,21 @@ impl Target {
                 token,
                 &inside(folder, &dav_filename(slug)),
             )
+            .and_then(|found| {
+                found
+                    .map(|(text, version)| readable(text).map(|text| (text, version)))
+                    .transpose()
+            })
             .map_err(|e| format!("dropbox: {e}")),
         }
     }
 
     pub fn write(&self, client: &Client, json: &str, expect: &Expect, cfg: &Config) -> Written {
+        let Some(sealed) = payload(json) else {
+            return Written::Failed;
+        };
         match self {
-            Target::Dav(dp) => dav_write(client, dp, json, expect, cfg),
+            Target::Dav(dp) => dav_write(client, dp, &sealed, expect, cfg),
             Target::Dropbox {
                 token,
                 slug,
@@ -104,7 +134,7 @@ impl Target {
                 };
                 let name = inside(folder, &dav_filename(slug));
                 let api = dropbox::Api::default();
-                match dropbox::replace(&api, client, token, &name, json, mode) {
+                match dropbox::replace(&api, client, token, &name, &sealed, mode) {
                     Ok(true) => Written::Done,
                     Ok(false) => Written::Conflict,
                     Err(e) => {
@@ -138,8 +168,14 @@ impl Target {
     }
 
     pub fn backup(&self, client: &Client, json: &str, cfg: &Config) {
+        let Some(sealed) = payload(json) else {
+            return;
+        };
         match self {
-            Target::Dav(dp) => dav_backup_upload(client, dp, json, cfg),
+            Target::Dav(dp) => {
+                dav_backup_upload(client, dp, &sealed, cfg);
+                dav_backup_purge(client, dp, cfg);
+            }
             Target::Dropbox {
                 token,
                 slug,
@@ -147,7 +183,8 @@ impl Target {
             } => {
                 let ts = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S");
                 let name = format!("backup/oxycash_{slug}_{ts}.json");
-                put(client, token, &inside(folder, &name), json, cfg);
+                put(client, token, &inside(folder, &name), &sealed, cfg);
+                dropbox::backup_purge(client, token, &inside(folder, "backup"), cfg);
             }
         }
     }
