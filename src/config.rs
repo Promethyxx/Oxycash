@@ -355,7 +355,23 @@ pub fn set_android_data_dir(path: PathBuf) {
 // ── Paths ─────────────────────────────────────────────────────────────────────
 
 #[cfg(not(target_os = "android"))]
-const CONFIG_FILE: &str = "config.json";
+const CONFIG_FILE: &str = "settings.json";
+/// The name of the settings in earlier versions.
+const OLD_CONFIG_FILE: &str = "config.json";
+
+fn has_config(dir: &std::path::Path) -> bool {
+    dir.join(CONFIG_FILE).exists() || dir.join(OLD_CONFIG_FILE).exists()
+}
+
+/// The settings of `dir`, renamed if they still have their old name.
+fn adopt_config(dir: &std::path::Path) -> PathBuf {
+    let (old, new) = (dir.join(OLD_CONFIG_FILE), dir.join(CONFIG_FILE));
+    if !new.exists() && old.exists() && std::fs::rename(&old, &new).is_err() {
+        old
+    } else {
+        new
+    }
+}
 
 /// `Documents/oxycash` on Windows and Linux, or where earlier versions kept the
 /// data when there is no usable documents folder.
@@ -381,9 +397,7 @@ pub fn app_dir() -> PathBuf {
         if cfg!(target_os = "macos") {
             return portable.filter(|dir| is_writable(dir)).unwrap_or(local);
         }
-        let old = portable
-            .filter(|dir| dir.join(CONFIG_FILE).exists())
-            .unwrap_or(local);
+        let old = portable.filter(|dir| has_config(dir)).unwrap_or(local);
         match dirs::document_dir() {
             Some(documents) => {
                 // The Store package used a capital; only the case changes, which
@@ -402,7 +416,7 @@ pub fn app_dir() -> PathBuf {
 /// Give a data folder its new name, and stay in the old one if that cannot be done.
 #[cfg(not(target_os = "android"))]
 fn renamed_folder(old: PathBuf, new: PathBuf) -> PathBuf {
-    let pending = old.join(CONFIG_FILE).exists() && !new.join(CONFIG_FILE).exists();
+    let pending = has_config(&old) && !has_config(&new);
     if pending && std::fs::rename(&old, &new).is_err() {
         old
     } else {
@@ -413,9 +427,8 @@ fn renamed_folder(old: PathBuf, new: PathBuf) -> PathBuf {
 /// Copy once what earlier versions kept in `old`, and stay there if that cannot be done.
 #[cfg(not(target_os = "android"))]
 fn move_to_documents(old: &std::path::Path, new: PathBuf) -> PathBuf {
-    let moved = new.join(CONFIG_FILE).exists()
-        || (is_writable(&new)
-            && (!old.join(CONFIG_FILE).exists() || copy_folder(old, &new).is_ok()));
+    let moved = has_config(&new)
+        || (is_writable(&new) && (!has_config(old) || copy_folder(old, &new).is_ok()));
     if moved { new } else { old.to_path_buf() }
 }
 
@@ -428,13 +441,15 @@ fn copy_folder(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<
         let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             copy_folder(&entry.path(), &target)?;
-        } else if entry.file_name() != CONFIG_FILE {
+        } else if entry.file_name() != CONFIG_FILE && entry.file_name() != OLD_CONFIG_FILE {
             std::fs::copy(entry.path(), target)?;
         }
     }
-    let config = from.join(CONFIG_FILE);
-    if config.exists() {
-        std::fs::copy(config, to.join(CONFIG_FILE))?;
+    for name in [OLD_CONFIG_FILE, CONFIG_FILE] {
+        let config = from.join(name);
+        if config.exists() {
+            std::fs::copy(config, to.join(name))?;
+        }
     }
     Ok(())
 }
@@ -481,11 +496,11 @@ pub fn default_conf_file() -> PathBuf {
     {
         ANDROID_DATA_DIR
             .get()
-            .map_or_else(|| PathBuf::from("config.json"), |p| p.join("config.json"))
+            .map_or_else(|| PathBuf::from(CONFIG_FILE), |dir| adopt_config(dir))
     }
     #[cfg(not(target_os = "android"))]
     {
-        app_dir().join(CONFIG_FILE)
+        adopt_config(&app_dir())
     }
 }
 
@@ -611,7 +626,8 @@ fn copy_missing(from: &std::path::Path, to: &std::path::Path) -> std::io::Result
         let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             copy_missing(&entry.path(), &target)?;
-        } else if !target.exists() {
+        // A reference copy only holds for the folder it was made in
+        } else if !target.exists() && entry.file_name() != crate::shared::BASE_FILE {
             std::fs::copy(entry.path(), target)?;
         }
     }
@@ -689,6 +705,18 @@ mod tests {
         assert_eq!(move_to_documents(&old, new.clone()), new);
         assert_eq!(std::fs::read_to_string(new.join(CONFIG_FILE))?, "config");
         std::fs::remove_dir_all(root)
+    }
+
+    #[test]
+    fn the_old_settings_are_renamed() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash_settings_{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("config.json"), "kept")?;
+        let path = adopt_config(&dir);
+        assert_eq!(path, dir.join("settings.json"));
+        assert_eq!(std::fs::read_to_string(path)?, "kept");
+        assert!(!dir.join("config.json").exists());
+        std::fs::remove_dir_all(dir)
     }
 
     #[test]

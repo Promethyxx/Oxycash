@@ -17,7 +17,7 @@ use crate::years;
 
 const INDEX: &str = "oxycash_profiles.json";
 
-const PARALLEL_READS: usize = 6;
+const PARALLEL_READS: usize = 7;
 
 pub enum Expect {
     Any,
@@ -32,7 +32,7 @@ pub type Tags = BTreeMap<String, Found>;
 pub struct Snapshot {
     pub json: String,
     pub tags: Tags,
-    /// Still in the single file of earlier versions
+    /// Still in the format of an earlier version
     pub legacy: bool,
 }
 
@@ -194,8 +194,22 @@ impl Target {
         {
             return Ok(tags.clone());
         }
+        let mut tags = self.fetch(client, &layout::names(doc))?;
+        if !tags.contains_key(&layout::months_name(doc)) {
+            tags.extend(self.fetch(client, &layout::old_names(doc))?);
+        }
+        if let Some(marker) = marker
+            && let Ok(mut seen) = SEEN.lock()
+        {
+            seen.insert(key, (marker, tags.clone()));
+        }
+        Ok(tags)
+    }
+
+    fn fetch(&self, client: &Client, names: &[String]) -> Result<Tags, String> {
+        let doc = self.doc();
         let mut tags = Tags::new();
-        for batch in layout::names(doc).chunks(PARALLEL_READS) {
+        for batch in names.chunks(PARALLEL_READS) {
             let found: Vec<_> = std::thread::scope(|scope| {
                 let reads: Vec<_> = batch
                     .iter()
@@ -215,11 +229,6 @@ impl Target {
                 }
             }
         }
-        if let Some(marker) = marker
-            && let Ok(mut seen) = SEEN.lock()
-        {
-            seen.insert(key, (marker, tags.clone()));
-        }
         Ok(tags)
     }
 
@@ -237,6 +246,12 @@ impl Target {
             }));
         }
         let mut files = layout::split(doc, fallback).unwrap_or_default();
+        let months = layout::months_name(doc);
+        let legacy = !tags.contains_key(&months);
+        // The monthly files of the server come before the fallback
+        if legacy && layout::old_names(doc).iter().any(|n| tags.contains_key(n)) {
+            files.remove(&months);
+        }
         files.extend(
             tags.iter()
                 .map(|(name, (text, _))| (name.clone(), text.clone())),
@@ -245,7 +260,7 @@ impl Target {
             // An empty text is refused as unreadable by the merge
             json: layout::join(doc, &files).unwrap_or_default(),
             tags,
-            legacy: false,
+            legacy,
         }))
     }
 

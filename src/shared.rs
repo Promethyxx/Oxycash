@@ -1,7 +1,7 @@
 // oxycash-rs - shared.rs
 // One synchronisation of a profile: read the server, merge, write back.
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use reqwest::blocking::Client;
@@ -9,11 +9,13 @@ use serde_json::Value;
 
 use crate::config::{Config, base_dir};
 use crate::crypt;
+use crate::layout;
 use crate::merge::merge;
 use crate::model::AppData;
 use crate::profiles::is_empty_data;
 use crate::remote::{Tags, Target, Written};
 use crate::webdav::log_dav;
+use crate::years;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SyncError {
@@ -77,8 +79,39 @@ pub fn target_key(cfg: &Config, slug: &str) -> Option<u64> {
     Some(hasher.finish())
 }
 
-fn base_file(cfg: &Config, slug: &str) -> PathBuf {
-    base_dir(cfg).join(format!(".oxycash_{slug}.base.json"))
+pub const BASE_FILE: &str = "last_sync.json";
+
+fn base_file(cfg: &Config, doc: &str) -> PathBuf {
+    let (slug, year) = years::split_doc(doc);
+    layout::profile_dir(cfg, slug)
+        .join(year.to_string())
+        .join(BASE_FILE)
+}
+
+/// Move the reference copy that earlier versions kept at the root into its profile.
+pub fn adopt_base(cfg: &Config, doc: &str) {
+    let old = base_dir(cfg).join(format!(".oxycash_{doc}.base.json"));
+    let new = base_file(cfg, doc);
+    if old.is_file() && !new.exists() {
+        move_file(cfg, &old, &new);
+    }
+}
+
+fn move_file(cfg: &Config, from: &Path, to: &Path) {
+    let moved = to
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::rename(from, to));
+    if let Err(e) = moved {
+        log_dav(cfg, &format!("sync: move reference copy failed: {e}"));
+    }
+}
+
+/// Folders only go once empty.
+fn prune(path: &Path) {
+    for dir in path.ancestors().skip(1).take(2) {
+        let _ = std::fs::remove_dir(dir);
+    }
 }
 
 fn read_base(cfg: &Config, slug: &str, target: u64) -> Option<String> {
@@ -88,22 +121,28 @@ fn read_base(cfg: &Config, slug: &str, target: u64) -> Option<String> {
 }
 
 pub fn write_base(cfg: &Config, slug: &str, target: u64, json: &str) {
-    if let Err(e) = crypt::write(&base_file(cfg, slug), &format!("{target}\n{json}")) {
+    let path = base_file(cfg, slug);
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| crypt::write(&path, &format!("{target}\n{json}")));
+    if let Err(e) = written {
         log_dav(cfg, &format!("sync: keep reference copy failed: {e}"));
     }
 }
 
 pub fn move_base(cfg: &Config, from: &str, to: &str) {
     let (from, to) = (base_file(cfg, from), base_file(cfg, to));
-    if from.exists()
-        && let Err(e) = std::fs::rename(&from, &to)
-    {
-        log_dav(cfg, &format!("sync: move reference copy failed: {e}"));
+    if from.exists() {
+        move_file(cfg, &from, &to);
+        prune(&from);
     }
 }
 
 pub fn forget_base(cfg: &Config, slug: &str) {
-    let _ = std::fs::remove_file(base_file(cfg, slug));
+    let path = base_file(cfg, slug);
+    let _ = std::fs::remove_file(&path);
+    prune(&path);
 }
 
 /// An unreachable server is logged once, not at every attempt.
@@ -237,8 +276,6 @@ mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
-
-    use crate::layout;
 
     const LOCAL: &str = r#"{"months":{},"categories":["local"]}"#;
     const THEIRS: &str = r#"{"months":{},"categories":["theirs"]}"#;
@@ -400,7 +437,7 @@ mod tests {
     #[test]
     fn a_truncated_server_copy_is_left_untouched() -> Result<(), Box<dyn std::error::Error>> {
         let mut files = stored(THEIRS);
-        files.insert("profiles/default/2026/01.json".into(), "{\"na".into());
+        files.insert("profiles/default/2026/months.json".into(), "{\"na".into());
         let done = exchange("truncated", files, Puts::Accepted)?;
         assert_eq!(done.synced.err(), Some(SyncError::Unreadable));
         assert_eq!(puts(&done.requests), 0);
@@ -433,6 +470,38 @@ mod tests {
         assert!(config.is_some_and(|c| c.contains("local") && c.contains("theirs")));
         assert!(done.files.contains_key("oxycash_default.json"));
         Ok(())
+    }
+
+    #[test]
+    fn monthly_files_on_the_server_are_gathered() -> Result<(), Box<dyn std::error::Error>> {
+        let mut files = stored(THEIRS);
+        files.remove("profiles/default/2026/months.json");
+        files.insert(
+            "profiles/default/2026/02.json".into(),
+            r#"{"name":"February","fixes":[{"name":"rent"}]}"#.into(),
+        );
+        let done = exchange("months", files, Puts::Accepted)?;
+        assert!(done.synced.is_ok());
+        let months = done.files.get("profiles/default/2026/months.json");
+        assert!(months.is_some_and(|m| m.contains("rent")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_reference_copy_moves_into_its_profile() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-base-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let cfg = Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            ..Config::default()
+        };
+        std::fs::write(dir.join(".oxycash_peter-2027.base.json"), "1\n{}")?;
+        adopt_base(&cfg, "peter-2027");
+        assert!(dir.join("profiles/peter/2027/last_sync.json").is_file());
+        assert_eq!(read_base(&cfg, "peter-2027", 1).as_deref(), Some("{}"));
+        forget_base(&cfg, "peter-2027");
+        assert!(!dir.join("profiles/peter").exists());
+        std::fs::remove_dir_all(dir)
     }
 
     #[test]

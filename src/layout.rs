@@ -17,6 +17,7 @@ pub type Files = BTreeMap<String, String>;
 
 pub const FOLDER: &str = "profiles";
 const CONFIG: &str = "config.json";
+const MONTHLY: &str = "months.json";
 
 /// File name and key in the budget. These belong to every year.
 const SHARED: [(&str, &str); 2] = [("dettes.json", "dettes"), ("epargne.json", "epargne")];
@@ -28,8 +29,18 @@ const YEARLY: [(&str, &str); 3] = [
     ("projection.json", "viabilite"),
 ];
 
-fn month_name(year: i16, index: usize) -> String {
+pub fn months_name(doc: &str) -> String {
+    format!("{}/{MONTHLY}", years::split_doc(doc).1)
+}
+
+/// The one file per month of earlier versions.
+fn old_month_name(year: i16, index: usize) -> String {
     format!("{year}/{:02}.json", index + 1)
+}
+
+pub fn old_names(doc: &str) -> Vec<String> {
+    let (_, year) = years::split_doc(doc);
+    (0..MONTHS.len()).map(|i| old_month_name(year, i)).collect()
 }
 
 /// Every file a document can be made of.
@@ -41,7 +52,7 @@ pub fn names(doc: &str) -> Vec<String> {
         .map(str::to_string);
     shared
         .chain(YEARLY.iter().map(|(name, _)| format!("{year}/{name}")))
-        .chain((0..MONTHS.len()).map(|i| month_name(year, i)))
+        .chain(std::iter::once(months_name(doc)))
         .collect()
 }
 
@@ -90,11 +101,11 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
     for (name, key) in YEARLY {
         add(format!("{year}/{name}"), &value(key))?;
     }
-    for (i, key) in MONTHS.iter().enumerate() {
-        if let Some(month) = data.get("months").and_then(|months| months.get(key)) {
-            add(month_name(year, i), month)?;
-        }
-    }
+    let months: Map<String, Value> = MONTHS
+        .iter()
+        .filter_map(|key| Some((key.to_string(), data.get("months")?.get(key)?.clone())))
+        .collect();
+    add(months_name(doc), &Value::Object(months))?;
     Some(files)
 }
 
@@ -107,7 +118,8 @@ pub fn join(doc: &str, files: &Files) -> Option<String> {
             None => Some(None),
         }
     };
-    if names(doc).iter().all(|name| !files.contains_key(name)) {
+    let known = names(doc).into_iter().chain(old_names(doc));
+    if known.into_iter().all(|name| !files.contains_key(&name)) {
         return None;
     }
     let mut data = Map::new();
@@ -128,13 +140,19 @@ pub fn join(doc: &str, files: &Files) -> Option<String> {
             data.insert(key.to_string(), value);
         }
     }
-    let mut months = Map::new();
-    for (i, key) in MONTHS.iter().enumerate() {
-        if let Some(month) = parse(&month_name(year, i))? {
-            months.insert(key.to_string(), month);
+    let months = match parse(&months_name(doc))? {
+        Some(months) => months,
+        None => {
+            let mut months = Map::new();
+            for (key, name) in MONTHS.iter().zip(old_names(doc)) {
+                if let Some(month) = parse(&name)? {
+                    months.insert(key.to_string(), month);
+                }
+            }
+            Value::Object(months)
         }
-    }
-    data.insert("months".to_string(), Value::Object(months));
+    };
+    data.insert("months".to_string(), months);
     let data: AppData = serde_json::from_value(Value::Object(data)).ok()?;
     Some(data.to_json())
 }
@@ -147,16 +165,27 @@ fn doc_dir(cfg: &Config, doc: &str) -> PathBuf {
     profile_dir(cfg, years::split_doc(doc).0)
 }
 
+/// The files to read from a folder: the monthly ones only while they are not merged.
+fn names_in(dir: &Path, doc: &str) -> Vec<String> {
+    let mut all = names(doc);
+    if !dir.join(months_name(doc)).is_file() {
+        all.extend(old_names(doc));
+    }
+    all
+}
+
 pub fn exists(cfg: &Config, doc: &str) -> bool {
     let dir = doc_dir(cfg, doc);
-    names(doc).iter().any(|name| dir.join(name).is_file())
+    names_in(&dir, doc)
+        .iter()
+        .any(|name| dir.join(name).is_file())
 }
 
 /// The local copy of a document. A damaged file is kept aside and left out.
 pub fn read(cfg: &Config, doc: &str) -> Option<String> {
     let dir = doc_dir(cfg, doc);
     let mut files = Files::new();
-    for name in names(doc) {
+    for name in names_in(&dir, doc) {
         let path = dir.join(&name);
         if !path.is_file() {
             continue;
@@ -202,7 +231,7 @@ pub fn write(cfg: &Config, doc: &str, json: &str) -> io::Result<()> {
 
 pub fn remove(cfg: &Config, doc: &str) -> io::Result<()> {
     let dir = doc_dir(cfg, doc);
-    for name in names(doc) {
+    for name in names(doc).into_iter().chain(old_names(doc)) {
         let path = dir.join(name);
         if path.is_file() {
             std::fs::remove_file(path)?;
@@ -214,9 +243,31 @@ pub fn remove(cfg: &Config, doc: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Gather the monthly files of earlier versions. The originals are left in place.
+fn merge_months(cfg: &Config, doc: &str) {
+    let dir = doc_dir(cfg, doc);
+    if dir.join(months_name(doc)).is_file() || !old_names(doc).iter().any(|n| dir.join(n).is_file())
+    {
+        return;
+    }
+    // A damaged month would be missing from the merged file
+    let readable = read_files(&dir, doc).is_ok_and(|files| join(doc, &files).is_some());
+    if readable
+        && let Some(json) = read(cfg, doc)
+        && let Err(e) = write(cfg, doc, &json)
+    {
+        log_dav(cfg, &format!("merge months of '{doc}' failed: {e}"));
+    }
+}
+
 /// Split the single files of earlier versions. The originals are moved to the backups.
 pub fn migrate(cfg: &Config) {
     for profile in &cfg.profiles {
+        for year in years::all() {
+            let doc = years::doc(&profile.slug, year);
+            crate::shared::adopt_base(cfg, &doc);
+            merge_months(cfg, &doc);
+        }
         // The rebates and the projection of earlier versions applied to every year
         let base = base_dir(cfg).join(format!("oxycash_{}.json", profile.slug));
         let base = crypt::read(&base)
@@ -296,7 +347,7 @@ pub fn is_profile_folder(dir: &Path) -> bool {
 
 fn read_files(dir: &Path, doc: &str) -> io::Result<Files> {
     let mut files = Files::new();
-    for name in names(doc) {
+    for name in names_in(dir, doc) {
         let path = dir.join(&name);
         if path.is_file() {
             files.insert(name, crypt::read(&path)?);
@@ -348,7 +399,11 @@ pub fn import_year_folder(dir: &Path) -> io::Result<AppData> {
     let prefix = format!("{year}/");
     let mut files = Files::new();
     let mut months = false;
-    for name in names(&doc) {
+    let mut wanted = names(&doc);
+    if !dir.join(MONTHLY).is_file() {
+        wanted.extend(old_names(&doc));
+    }
+    for name in wanted {
         let Some(short) = name.strip_prefix(&prefix) else {
             continue;
         };
@@ -395,7 +450,9 @@ mod tests {
             assert!(files.keys().all(|name| names(doc).contains(name)));
             assert_eq!(value(join(doc, &files)), value(Some(data.to_json())));
         }
-        assert!(names("home").contains(&"2026/02.json".to_string()));
+        assert!(names("home").contains(&"2026/months.json".to_string()));
+        assert_eq!(names("home").len(), 7);
+        assert_eq!(names("home-2027").len(), 4);
         assert!(!names("home-2027").contains(&CONFIG.to_string()));
         assert!(names("home-2027").contains(&"2027/rabais.json".to_string()));
         assert_eq!(join("home", &Files::new()), None);
@@ -404,8 +461,30 @@ mod tests {
     #[test]
     fn a_damaged_part_refuses_the_whole() {
         let mut files = split("home", &budget().to_json()).unwrap_or_default();
-        files.insert("2026/02.json".into(), "{\"na".into());
+        files.insert("2026/months.json".into(), "{\"na".into());
         assert_eq!(join("home", &files), None);
+    }
+
+    #[test]
+    fn monthly_files_are_gathered_and_kept() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-months-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cfg = Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            ..Config::default()
+        };
+        let year = profile_dir(&cfg, "default").join("2026");
+        std::fs::create_dir_all(&year)?;
+        let month = json!(budget().months["FEB"]).to_string();
+        std::fs::write(year.join("02.json"), month)?;
+        merge_months(&cfg, "default");
+        assert!(year.join("months.json").is_file());
+        assert!(year.join("02.json").is_file());
+        std::fs::remove_file(year.join("02.json"))?;
+        let json = read(&cfg, "default").unwrap_or_default();
+        let data = AppData::from_json(&json)?;
+        assert_eq!(data.months["FEB"].fixed.len(), 1);
+        std::fs::remove_dir_all(dir)
     }
 
     #[test]
