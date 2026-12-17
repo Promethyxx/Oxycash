@@ -357,9 +357,10 @@ pub fn set_android_data_dir(path: PathBuf) {
 #[cfg(not(target_os = "android"))]
 const CONFIG_FILE: &str = "config.json";
 
-/// `oxycash` next to the executable when it is writable (portable use),
-/// otherwise the user's data directory (Flatpak, Program Files).
-/// The Microsoft Store package uses the documents folder, which outlives the app.
+/// `Documents/oxycash` on Windows and Linux, or where earlier versions kept the
+/// data when there is no usable documents folder.
+/// macOS: `oxycash` next to the executable when it is writable, otherwise the
+/// user's data directory.
 #[cfg(not(target_os = "android"))]
 pub fn app_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -374,29 +375,28 @@ pub fn app_dir() -> PathBuf {
                     parent.join(DAV_FOLDER),
                 ))
             });
-        if let Some(dir) = portable.filter(|dir| is_writable(dir)) {
-            return dir;
-        }
         let local = dirs::data_local_dir()
             .unwrap_or_else(|| PathBuf::from("."))
             .join("oxycash");
+        if cfg!(target_os = "macos") {
+            return portable.filter(|dir| is_writable(dir)).unwrap_or(local);
+        }
+        let old = portable
+            .filter(|dir| dir.join(CONFIG_FILE).exists())
+            .unwrap_or(local);
         match dirs::document_dir() {
-            Some(documents) if is_store_package() => {
-                // Only the case changes, which this file system accepts
-                let _ = std::fs::rename(documents.join("Oxycash"), documents.join(DAV_FOLDER));
-                move_to_documents(&local, documents.join(DAV_FOLDER))
+            Some(documents) => {
+                // The Store package used a capital; only the case changes, which
+                // the Windows file system accepts
+                if cfg!(windows) {
+                    let _ = std::fs::rename(documents.join("Oxycash"), documents.join(DAV_FOLDER));
+                }
+                move_to_documents(&old, documents.join(DAV_FOLDER))
             }
-            _ => local,
+            None => old,
         }
     })
     .clone()
-}
-
-#[cfg(not(target_os = "android"))]
-fn is_store_package() -> bool {
-    cfg!(windows)
-        && std::env::current_exe()
-            .is_ok_and(|exe| exe.components().any(|c| c.as_os_str() == "WindowsApps"))
 }
 
 /// Give a data folder its new name, and stay in the old one if that cannot be done.
