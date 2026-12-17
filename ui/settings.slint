@@ -686,35 +686,6 @@ export component SettingsView inherits Rectangle {
             }
         }
 
-        // ── Categories ───────────────────────
-        Card {
-            title: I18n.cfg-categories;
-            for name in Details.categories : HorizontalLayout {
-                height: 32px; spacing: 8px;
-                Text { text: name; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; }
-                Rectangle { width: 28px;
-                    TouchArea { clicked => { Details.delete-category(name); } }
-                    Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
-                }
-            }
-            HorizontalLayout {
-                spacing: 6px; height: 36px;
-                Rectangle {
-                    horizontal-stretch: 1; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
-                    category-input := TextInput {
-                        x: 8px; width: parent.width - 16px; height: parent.height;
-                        font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center;
-                        accepted => { Details.add-category(self.text); self.text = ""; }
-                    }
-                }
-                ActionBtn {
-                    label: I18n.cfg-add-profile;
-                    bg-color: Palette.teal; text-color: #1a1a1a;
-                    clicked => { Details.add-category(category-input.text); category-input.text = ""; }
-                }
-            }
-        }
-
         // ── Master password ──────────────────
         Card {
             title: I18n.cfg-master;
