@@ -1,13 +1,18 @@
-## [1.13.2] - 2026-12-17
+## [1.14.0] - 2026-12-17
 
 ### 🐛 Bug Fixes
 
 - *(nav)* Apply the picked month or year before closing the list
+- *(security)* Require https for sync and harden password, server input and log handling
 
 ### 📚 Documentation
 
 - Extract roadmap from README and add ROADMAO.MD
 - Update ROADMAP
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 1.13.2
 ## [1.13.1] - 2026-12-16
 
 ### 🚀 Features
