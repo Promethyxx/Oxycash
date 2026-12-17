@@ -155,6 +155,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_import_folder, "cfg_import_folder");
     set!(set_cfg_data, "cfg_data");
     set!(set_cfg_reset, "cfg_reset");
+    set!(set_cfg_reset_confirm, "cfg_reset_confirm");
     set!(set_cfg_statement_title, "cfg_statement_title");
     set!(set_cfg_statement_import_desc, "cfg_statement_import_desc");
     set!(set_cfg_statement_export_desc, "cfg_statement_export_desc");

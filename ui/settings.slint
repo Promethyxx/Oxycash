@@ -355,6 +355,7 @@ export component SettingsView inherits Rectangle {
     callback do-import(string, string);
     callback do-import-folder(string, string);
     callback do-reset();
+    property <bool> confirm-reset;
     callback switch-profile(int);
     callback delete-profile(int);
     callback add-profile(string);
@@ -894,7 +895,7 @@ export component SettingsView inherits Rectangle {
             ActionBtn {
                 label: I18n.cfg-reset;
                 danger: true;
-                clicked => { root.do-reset(); }
+                clicked => { root.confirm-reset = true; }
             }
         }
 
@@ -921,6 +922,49 @@ export component SettingsView inherits Rectangle {
             moved => {
                 if self.pressed {
                     scroller.content-y = -clamp((self.mouse-y - parent.thumb / 2) / (parent.height - parent.thumb), 0, 1) * parent.range;
+                }
+            }
+        }
+    }
+
+    // Reset confirmation
+    if root.confirm-reset : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #000000aa;
+        TouchArea { }
+        Rectangle {
+            width: min(parent.width - 32px, 420px);
+            height: dialog.preferred-height;
+            background: Palette.bg2;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Palette.danger;
+            dialog := VerticalLayout {
+                padding: 16px;
+                spacing: 16px;
+                Text {
+                    text: I18n.cfg-reset-confirm;
+                    font-size: 15px + Palette.font-offset;
+                    color: Palette.text;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 36px;
+                    ActionBtn {
+                        label: I18n.cfg-cancel;
+                        bg-color: Palette.card; text-color: Palette.text2;
+                        clicked => { root.confirm-reset = false; }
+                    }
+                    ActionBtn {
+                        label: I18n.cfg-reset;
+                        danger: true;
+                        clicked => {
+                            root.confirm-reset = false;
+                            root.do-reset();
+                        }
+                    }
                 }
             }
         }

@@ -289,6 +289,11 @@ pub fn is_folder_entry(path: &Path, content: &str) -> bool {
             .is_ok_and(|v| v.get("name").is_some() && v.get("profiles").is_none())
 }
 
+pub fn is_profile_folder(dir: &Path) -> bool {
+    let entry = dir.join(CONFIG);
+    crypt::read(&entry).is_ok_and(|content| is_folder_entry(&entry, &content))
+}
+
 fn read_files(dir: &Path, doc: &str) -> io::Result<Files> {
     let mut files = Files::new();
     for name in names(doc) {
@@ -437,6 +442,8 @@ mod tests {
             years: BTreeMap::from([(2027, data.year_part())]),
         };
         export(&dir, &bundle)?;
+        assert!(is_profile_folder(&dir));
+        assert!(!is_profile_folder(&dir.join("2027")));
         assert!(!dir.join("2026").exists());
         assert!(dir.join("2027/rabais.json").is_file());
         assert!(dir.join("2027/projection.json").is_file());

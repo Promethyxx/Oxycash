@@ -687,7 +687,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             #[cfg(not(target_os = "android"))]
             if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                if year == "all" {
+                // A whole profile is never poured into an existing one
+                if year == "all" || layout::is_profile_folder(&dir) {
                     import_folder(&w, &state_ref, &dir);
                 } else {
                     import_year_folder(&w, &state_ref, &dir, &slug, &year);
@@ -709,12 +710,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             let mut st = lock(&state_ref);
-            st.storage.reset();
+            if !st.storage.reset() {
+                show_toast(&w, &tr(&st.storage.cfg.lang, "t_error"));
+                return;
+            }
             push_month(&w, &st);
             push_charts(&w, &st);
             push_debts(&w, &st);
             push_savings(&w, &st);
             push_expenses(&w, &st);
+            push_projection(&w, &st);
+            crate::push::push_rebates(&w, &st);
             show_toast(&w, &tr(&st.storage.cfg.lang, "t_reset_done"));
         });
     }
@@ -751,8 +757,7 @@ fn import_folder(w: &AppWindow, state: &Arc<Mutex<AppState>>, dir: &std::path::P
     show_toast(w, &tr(&lang, "t_import_ok"));
 }
 
-/// The folder of one year goes into the picked profile and year. A profile folder
-/// gives its own folder of that year.
+/// The folder of one year goes into the picked profile and year.
 #[cfg(not(target_os = "android"))]
 fn import_year_folder(
     w: &AppWindow,
@@ -769,8 +774,6 @@ fn import_year_folder(
     } else {
         slug.to_string()
     };
-    let inner = dir.join(year.to_string());
-    let dir = if inner.is_dir() { &inner } else { dir };
     let imported = layout::import_year_folder(dir)
         .is_ok_and(|data| st.storage.import_year(&slug, year, &data));
     drop(st);

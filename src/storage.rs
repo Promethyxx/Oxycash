@@ -846,14 +846,39 @@ impl Storage {
         }
     }
 
-    pub fn reset(&mut self) {
-        log_dav(
-            &self.cfg,
-            &format!("reset: clearing data for '{}'", self.cfg.active),
-        );
+    /// Empty every year and shared list of the active profile. A copy of the whole profile
+    /// goes to the backups first, and nothing is erased without it.
+    pub fn reset(&mut self) -> bool {
+        if crypt::locked() {
+            return false;
+        }
+        let slug = self.cfg.active.clone();
+        let dir = backup_dir(&self.cfg);
+        let copy = dir.join(format!("oxycash_{slug}_reset_{}.json", now_ts()));
+        let kept = self.export_profile(&slug).is_some_and(|bundle| {
+            std::fs::create_dir_all(&dir)
+                .and_then(|()| crypt::write(&copy, &bundle))
+                .is_ok()
+        });
+        if !kept {
+            log_dav(
+                &self.cfg,
+                &format!("reset: no copy of '{slug}', nothing erased"),
+            );
+            return false;
+        }
+        for doc in years::docs(&self.cfg, &slug) {
+            let empty = AppData::new_empty();
+            let data = if years::split_doc(&doc).1 == BASE_YEAR {
+                empty
+            } else {
+                empty.year_part()
+            };
+            self.store(&doc, data);
+        }
         self.data = AppData::new_empty();
         self.refresh_paid_elsewhere();
-        self.save();
+        true
     }
 
     // ── Config setters ────────────────────────────────────────────────────────
@@ -1031,6 +1056,50 @@ mod year_tests {
         assert_eq!(imported.debts.len(), 1);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod reset_tests {
+    use super::*;
+
+    #[test]
+    fn a_reset_empties_every_year_and_keeps_a_copy() {
+        let dir = std::env::temp_dir().join(format!("oxycash-reset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+        };
+        storage.load();
+        storage.data.categories.push("home".into());
+        storage.save();
+        let mut later = AppData::new_empty();
+        later
+            .months
+            .entry("JAN".into())
+            .or_default()
+            .fixed
+            .push(crate::model::Line::new("rent"));
+        storage.store("default-2027", later);
+
+        assert!(storage.reset());
+        let categories = storage.read_doc("default").map(|d| d.categories);
+        let fixed = storage
+            .read_doc("default-2027")
+            .and_then(|d| d.months.get("JAN").map(|m| m.fixed.len()));
+        let copies = std::fs::read_dir(backup_dir(&storage.cfg)).map(|d| d.count());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(categories, Some(Vec::new()));
+        assert_eq!(fixed, Some(0));
+        assert_eq!(copies.ok(), Some(1));
     }
 }
 
