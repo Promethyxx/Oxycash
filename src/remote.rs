@@ -17,6 +17,8 @@ use crate::years;
 
 const INDEX: &str = "oxycash_profiles.json";
 
+const PARALLEL_READS: usize = 6;
+
 pub enum Expect {
     Any,
     Absent,
@@ -167,9 +169,24 @@ impl Target {
             return Ok(tags.clone());
         }
         let mut tags = Tags::new();
-        for name in layout::names(doc) {
-            if let Some(found) = self.get_file(client, &file_path(doc, &name))? {
-                tags.insert(name, found);
+        for batch in layout::names(doc).chunks(PARALLEL_READS) {
+            let found: Vec<_> = std::thread::scope(|scope| {
+                let reads: Vec<_> = batch
+                    .iter()
+                    .map(|name| scope.spawn(move || self.get_file(client, &file_path(doc, name))))
+                    .collect();
+                reads
+                    .into_iter()
+                    .map(|read| {
+                        read.join()
+                            .unwrap_or_else(|_| Err("read thread failed".to_string()))
+                    })
+                    .collect()
+            });
+            for (name, found) in batch.iter().zip(found) {
+                if let Some(found) = found? {
+                    tags.insert(name.clone(), found);
+                }
             }
         }
         if let Some(marker) = marker

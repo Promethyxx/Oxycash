@@ -117,7 +117,6 @@ fn run() -> Result<(), slint::PlatformError> {
 
     sync::watch(&window, &state);
     sync::refresh(&window, &state, None);
-    let _shared = sync::poll(&state);
     let _reminders = notify::watch();
     #[cfg(target_os = "android")]
     slint::Timer::single_shot(std::time::Duration::from_millis(800), || {

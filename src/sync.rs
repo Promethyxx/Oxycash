@@ -10,7 +10,6 @@ use slint::ComponentHandle;
 use crate::AppWindow;
 use crate::compute::sync_expenses_from_months;
 use crate::config::Config;
-use crate::crypt;
 use crate::i18n::tr;
 use crate::profiles::ProfileSync;
 use crate::push::{
@@ -22,8 +21,6 @@ use crate::state::{AppState, lock};
 use crate::storage::{ProfileChange, Remote, sync_profiles};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client, now_ts};
-
-const POLL: Duration = Duration::from_secs(30);
 
 type Done = Box<dyn FnOnce(&AppWindow, bool) + Send>;
 
@@ -165,22 +162,6 @@ pub fn watch(w: &AppWindow, state: &Arc<Mutex<AppState>>) {
             push_status(&w, &st);
         });
     }));
-}
-
-/// Look for the changes of other people while the app is open. Keep the timer alive.
-pub fn poll(state: &Arc<Mutex<AppState>>) -> slint::Timer {
-    let timer = slint::Timer::default();
-    let state = state.clone();
-    timer.start(slint::TimerMode::Repeated, POLL, move || {
-        let st = lock(&state);
-        let slug = st.storage.cfg.active.clone();
-        if !crypt::locked() && !st.storage.syncing && !st.storage.cfg.targets(&slug).is_empty() {
-            for (doc, json) in st.storage.documents() {
-                queue_save(st.storage.cfg.clone(), doc, json, now_ts());
-            }
-        }
-    });
-    timer
 }
 
 pub fn queue_save(cfg: Config, slug: String, json: String, ts: u64) {

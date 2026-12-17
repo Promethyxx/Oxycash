@@ -45,6 +45,40 @@ pub enum ProfileChange {
     Active,
 }
 
+/// Backup all profiles on exit — synchronous.
+/// Shown documents use in-memory data; the others are read from their local file.
+fn backup_on_exit(cfg: &Config, shown: &[(String, String)]) {
+    let client = make_client().ok();
+
+    for prof in &cfg.profiles {
+        for doc in years::docs(cfg, &prof.slug) {
+            // The shown documents come from memory, the others from their local file
+            let json = match shown.iter().find(|(name, _)| *name == doc) {
+                Some((_, json)) => json.clone(),
+                None => match layout::read(cfg, &doc) {
+                    Some(s) => s,
+                    None => {
+                        log_dav(cfg, &format!("backup_on_exit: read '{doc}' failed"));
+                        continue;
+                    }
+                },
+            };
+
+            // Local backup
+            backup_local(cfg, &doc, &json);
+
+            // Remote backup
+            if cfg.backup_webdav
+                && let Some(c) = &client
+            {
+                for target in cfg.targets(&doc) {
+                    target.backup(c, &json, cfg);
+                }
+            }
+        }
+    }
+}
+
 /// Merge the local profile list with the one on each server and publish the result.
 pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option<ProfileSync> {
     let servers: Vec<_> = cfg
@@ -632,40 +666,14 @@ impl Storage {
 
     // ── Exit backup ───────────────────────────────────────────────────────────
 
-    /// Backup all profiles on exit — synchronous.
-    /// Active profile uses in-memory data; other profiles read from their local file.
-    pub fn backup_on_exit(&self) {
-        if crypt::locked() {
-            return;
-        }
-        let shown = self.documents();
-        let client = make_client().ok();
-
-        for prof in &self.cfg.profiles {
-            for doc in years::docs(&self.cfg, &prof.slug) {
-                // The shown documents come from memory, the others from their local file
-                let json = match shown.iter().find(|(name, _)| *name == doc) {
-                    Some((_, json)) => json.clone(),
-                    None => match layout::read(&self.cfg, &doc) {
-                        Some(s) => s,
-                        None => {
-                            log_dav(&self.cfg, &format!("backup_on_exit: read '{doc}' failed"));
-                            continue;
-                        }
-                    },
-                };
-
-                // Local backup
-                backup_local(&self.cfg, &doc, &json);
-
-                // Remote backup
-                if self.cfg.backup_webdav
-                    && let Some(c) = &client
-                {
-                    for target in self.cfg.targets(&doc) {
-                        target.backup(c, &json, &self.cfg);
-                    }
-                }
+    /// Take what the exit backup needs, so that it can run away from the UI thread.
+    pub fn exit_backup(&self) -> impl FnOnce() + Send + 'static {
+        let locked = crypt::locked();
+        let shown = if locked { Vec::new() } else { self.documents() };
+        let cfg = self.cfg.clone();
+        move || {
+            if !locked {
+                backup_on_exit(&cfg, &shown);
             }
         }
     }
