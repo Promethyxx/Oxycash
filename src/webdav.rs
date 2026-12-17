@@ -349,6 +349,55 @@ fn put_with_dirs(
     dav_put_raw(client, &url, body, &auth, expect, cfg)
 }
 
+/// Rename the data folder of an earlier version. Nothing is touched when the new
+/// one is already there.
+pub fn dav_adopt_folder(
+    client: &reqwest::blocking::Client,
+    dp: &DavProfile,
+    old: &str,
+    cfg: &Config,
+) -> Result<(), String> {
+    let mut before = dp.clone();
+    before.folder = old.to_string();
+    let (Some(from), Some(to)) = (dir_url(&before), dir_url(dp)) else {
+        return Ok(());
+    };
+    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
+    let exists = |url: &str| -> Result<bool, String> {
+        let status = client
+            .request(method("PROPFIND")?, url)
+            .header("Authorization", &auth)
+            .header("Depth", "0")
+            .send()
+            .map_err(|e| format!("PROPFIND err: {e}"))?
+            .status()
+            .as_u16();
+        match status {
+            200 | 207 => Ok(true),
+            404 | 409 => Ok(false),
+            s => Err(format!("PROPFIND HTTP {s}")),
+        }
+    };
+    if from == to || !exists(&from)? || exists(&to)? {
+        return Ok(());
+    }
+    let status = client
+        .request(method("MOVE")?, &from)
+        .header("Authorization", &auth)
+        .header("Destination", &to)
+        .header("Overwrite", "F")
+        .send()
+        .map_err(|e| format!("MOVE err: {e}"))?
+        .status()
+        .as_u16();
+    log_dav(cfg, &format!("MOVE {from} to {to} status={status}"));
+    // 404 and 412: another device did it meanwhile
+    match status {
+        201 | 204 | 404 | 412 => Ok(()),
+        s => Err(format!("MOVE HTTP {s}")),
+    }
+}
+
 pub fn dav_move_folder(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,

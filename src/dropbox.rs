@@ -171,6 +171,35 @@ pub fn rename(
     check(response)
 }
 
+/// Like `rename`, but a missing source or an existing destination is not an error.
+pub fn adopt(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    from: &str,
+    to: &str,
+) -> Result<(), String> {
+    let token = oauth::access_token(&api.provider, client, refresh_token)?;
+    let response = client
+        .post(format!("{}/move_v2", api.rpc_url))
+        .bearer_auth(token)
+        .json(&serde_json::json!({
+            "from_path": format!("/{from}"),
+            "to_path": format!("/{to}"),
+        }))
+        .send()
+        .map_err(|e| e.to_string())?;
+    let status = response.status();
+    let text = limited_text(response)?;
+    let settled =
+        status.as_u16() == 409 && ["not_found", "conflict"].iter().any(|s| text.contains(s));
+    if status.is_success() || settled {
+        Ok(())
+    } else {
+        Err(format!("HTTP {status}"))
+    }
+}
+
 pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), String> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let response = client

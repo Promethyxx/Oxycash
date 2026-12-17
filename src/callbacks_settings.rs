@@ -642,7 +642,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 .canonicalize()
                 .is_ok_and(|root| own.canonicalize().is_ok_and(|own| own == root))
             {
-                show_toast(&w, &tr(&lang, "t_error"));
+                show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), root.display()));
                 return;
             }
             let dir = root.join(layout::FOLDER).join(&slug);

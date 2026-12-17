@@ -1,17 +1,17 @@
 // oxycash-rs - remote.rs
 // The places a profile is synchronised to: the main service (WebDAV or Dropbox) and WebDAV 2.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use reqwest::blocking::Client;
 
-use crate::config::{Config, DavProfile, dav_filename, dav_marker_filename};
+use crate::config::{Config, DavProfile, dav_filename, dav_marker_filename, old_folder};
 use crate::dropbox::{self, Found, Mode};
 use crate::layout;
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::webdav::{
-    dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename, dav_write,
-    dav_write_index, dav_write_marker, log_dav,
+    dav_adopt_folder, dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename,
+    dav_write, dav_write_index, dav_write_marker, log_dav,
 };
 use crate::years;
 
@@ -44,6 +44,9 @@ fn forget(key: &(String, String)) {
         seen.remove(key);
     }
 }
+
+/// The servers whose data folder is known to have its current name.
+static ADOPTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 #[derive(Debug, PartialEq)]
 pub enum Written {
@@ -100,9 +103,32 @@ impl Target {
     /// Tells apart the places a reference copy can come from.
     pub fn key(&self) -> String {
         match self {
-            Target::Dav(dp) => format!("{} {} {}", dp.dav_url, dp.dav_user, dp.folder),
-            Target::Dropbox { token, folder, .. } => format!("{token} {folder}"),
+            Target::Dav(dp) => format!("{} {} {}", dp.dav_url, dp.dav_user, old_folder(&dp.folder)),
+            Target::Dropbox { token, folder, .. } => format!("{token} {}", old_folder(folder)),
         }
+    }
+
+    /// Rename the folder of an earlier version. Nothing may be written there before.
+    pub fn adopt(&self, client: &Client, cfg: &Config) -> Result<(), String> {
+        let key = self.key();
+        if ADOPTED.lock().is_ok_and(|adopted| adopted.contains(&key)) {
+            return Ok(());
+        }
+        match self {
+            Target::Dav(dp) => dav_adopt_folder(client, dp, &old_folder(&dp.folder), cfg)?,
+            Target::Dropbox { token, folder, .. } => dropbox::adopt(
+                &dropbox::Api::default(),
+                client,
+                token,
+                &old_folder(folder),
+                folder,
+            )
+            .map_err(|e| format!("dropbox: {e}"))?,
+        }
+        if let Ok(mut adopted) = ADOPTED.lock() {
+            adopted.insert(key);
+        }
+        Ok(())
     }
 
     fn doc(&self) -> &str {

@@ -72,7 +72,9 @@ fn backup_on_exit(cfg: &Config, shown: &[(String, String)]) {
                 && let Some(c) = &client
             {
                 for target in cfg.targets(&doc) {
-                    target.backup(c, &json, cfg);
+                    if target.adopt(c, cfg).is_ok() {
+                        target.backup(c, &json, cfg);
+                    }
                 }
             }
         }
@@ -84,6 +86,7 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
     let servers: Vec<_> = cfg
         .targets(&cfg.active)
         .into_iter()
+        .filter(|target| target.adopt(client, cfg).is_ok())
         .filter_map(|target| {
             target
                 .read_index(client, cfg)

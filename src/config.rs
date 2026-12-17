@@ -76,7 +76,7 @@ pub struct Config {
     // Replaces WebDAV1 as the main service when set
     #[serde(default)]
     pub dropbox_token: String,
-    // Where the main service keeps `oxycash_config`, empty for its root
+    // Where the main service keeps `oxycash`, empty for its root
     #[serde(default)]
     pub folder: String,
     #[serde(default = "default_true")]
@@ -109,7 +109,9 @@ pub struct Config {
     pub master_key: String,
 }
 
-pub const DAV_FOLDER: &str = "oxycash_config";
+pub const DAV_FOLDER: &str = "oxycash";
+/// The name used before 3.0.0, renamed on first use.
+const OLD_DAV_FOLDER: &str = "oxycash_config";
 
 /// A relative path without empty, `.` or `..` parts.
 pub fn clean_folder(input: &str) -> String {
@@ -155,7 +157,7 @@ fn url_folders(url: &str) -> Vec<String> {
 pub fn folder_within(url: &str, chosen: &str) -> String {
     let folder = clean_folder(chosen);
     let mut parts: Vec<&str> = folder.split('/').collect();
-    if parts.last() == Some(&DAV_FOLDER) {
+    if matches!(parts.last(), Some(&DAV_FOLDER | &OLD_DAV_FOLDER)) {
         parts.pop();
     }
     let base = url_folders(url);
@@ -178,16 +180,23 @@ pub fn cloud_path(url: &str, folder: &str, in_use: bool) -> String {
     parts.join("/")
 }
 
-/// `oxycash_config` inside the chosen folder.
+/// `oxycash` inside the chosen folder.
 fn data_folder(chosen: &str) -> String {
     let folder = clean_folder(chosen);
-    if folder.split('/').next_back() == Some(DAV_FOLDER) {
-        folder
-    } else if folder.is_empty() {
-        DAV_FOLDER.into()
-    } else {
-        format!("{folder}/{DAV_FOLDER}")
+    let mut parts: Vec<&str> = folder.split('/').filter(|p| !p.is_empty()).collect();
+    if matches!(parts.last(), Some(&DAV_FOLDER | &OLD_DAV_FOLDER)) {
+        parts.pop();
     }
+    parts.push(DAV_FOLDER);
+    parts.join("/")
+}
+
+/// Where a data folder was before 3.0.0.
+pub fn old_folder(folder: &str) -> String {
+    folder.strip_suffix(DAV_FOLDER).map_or_else(
+        || folder.to_string(),
+        |parent| format!("{parent}{OLD_DAV_FOLDER}"),
+    )
 }
 
 fn default_slug() -> String {
@@ -348,7 +357,7 @@ pub fn set_android_data_dir(path: PathBuf) {
 #[cfg(not(target_os = "android"))]
 const CONFIG_FILE: &str = "config.json";
 
-/// `oxycash_config` next to the executable when it is writable (portable use),
+/// `oxycash` next to the executable when it is writable (portable use),
 /// otherwise the user's data directory (Flatpak, Program Files).
 /// The Microsoft Store package uses the documents folder, which outlives the app.
 #[cfg(not(target_os = "android"))]
@@ -358,7 +367,13 @@ pub fn app_dir() -> PathBuf {
         let portable = std::env::current_exe()
             .ok()
             .filter(|exe| !in_app_bundle(exe))
-            .and_then(|exe| exe.parent().map(|p| p.join("oxycash_config")));
+            .and_then(|exe| {
+                let parent = exe.parent()?;
+                Some(renamed_folder(
+                    parent.join(OLD_DAV_FOLDER),
+                    parent.join(DAV_FOLDER),
+                ))
+            });
         if let Some(dir) = portable.filter(|dir| is_writable(dir)) {
             return dir;
         }
@@ -367,7 +382,9 @@ pub fn app_dir() -> PathBuf {
             .join("oxycash");
         match dirs::document_dir() {
             Some(documents) if is_store_package() => {
-                move_to_documents(&local, documents.join("Oxycash"))
+                // Only the case changes, which this file system accepts
+                let _ = std::fs::rename(documents.join("Oxycash"), documents.join(DAV_FOLDER));
+                move_to_documents(&local, documents.join(DAV_FOLDER))
             }
             _ => local,
         }
@@ -380,6 +397,17 @@ fn is_store_package() -> bool {
     cfg!(windows)
         && std::env::current_exe()
             .is_ok_and(|exe| exe.components().any(|c| c.as_os_str() == "WindowsApps"))
+}
+
+/// Give a data folder its new name, and stay in the old one if that cannot be done.
+#[cfg(not(target_os = "android"))]
+fn renamed_folder(old: PathBuf, new: PathBuf) -> PathBuf {
+    let pending = old.join(CONFIG_FILE).exists() && !new.join(CONFIG_FILE).exists();
+    if pending && std::fs::rename(&old, &new).is_err() {
+        old
+    } else {
+        new
+    }
 }
 
 /// Copy once what earlier versions kept in `old`, and stay there if that cannot be done.
@@ -699,10 +727,28 @@ mod tests {
             folder: "Budget".into(),
             ..Config::default()
         };
-        assert_eq!(cfg.dav_profile("a").folder, "Budget/oxycash_config");
-        assert_eq!(data_folder("x/oxycash_config/"), "x/oxycash_config");
+        assert_eq!(cfg.dav_profile("a").folder, "Budget/oxycash");
+        assert_eq!(data_folder("x/oxycash_config/"), "x/oxycash");
+        assert_eq!(old_folder("x/oxycash"), "x/oxycash_config");
         assert_eq!(cfg.dav2_profile("a").folder, DAV_FOLDER);
         assert_eq!(Config::default().dav_profile("a").folder, DAV_FOLDER);
+    }
+
+    #[test]
+    fn the_old_data_folder_is_renamed_once() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash_name_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (old, new) = (dir.join("oxycash_config"), dir.join("oxycash"));
+        std::fs::create_dir_all(&old)?;
+        std::fs::write(old.join("config.json"), "old")?;
+        assert_eq!(renamed_folder(old.clone(), new.clone()), new);
+        assert!(!old.exists());
+        std::fs::create_dir_all(&old)?;
+        std::fs::write(old.join("config.json"), "stale")?;
+        assert_eq!(renamed_folder(old.clone(), new.clone()), new);
+        assert_eq!(std::fs::read_to_string(new.join("config.json"))?, "old");
+        assert!(old.exists());
+        std::fs::remove_dir_all(dir)
     }
 
     #[test]
@@ -715,15 +761,12 @@ mod tests {
             folder_within("https://x/remote.php/dav/files/me", "me"),
             "me"
         );
-        assert_eq!(
-            cloud_path(url, "My Money", false),
-            "My Money/oxycash_config"
-        );
+        assert_eq!(cloud_path(url, "My Money", false), "My Money/oxycash");
         assert_eq!(
             cloud_path(url, "My Money", true),
-            "My Money/My Money/oxycash_config"
+            "My Money/My Money/oxycash"
         );
-        assert_eq!(cloud_path("", "", false), "oxycash_config");
+        assert_eq!(cloud_path("", "", false), "oxycash");
     }
 
     #[test]

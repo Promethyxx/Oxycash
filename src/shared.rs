@@ -125,7 +125,7 @@ fn reconcile(base: Option<&str>, local: &str, remote: &str, loading: bool) -> Op
     combine(base.unwrap_or_default(), local, remote)
 }
 
-fn mirror(client: &Client, cfg: &Config, mirrors: &[Target], json: &str, ts: u64) {
+fn mirror(client: &Client, cfg: &Config, mirrors: &[&Target], json: &str, ts: u64) {
     for target in mirrors {
         let known = match target.read(client, json) {
             Ok(Some(found)) => Some(found.tags),
@@ -155,6 +155,17 @@ pub fn sync_data(
     else {
         return Err(SyncError::Unreachable);
     };
+    let mirrors: Vec<&Target> = mirrors
+        .iter()
+        .filter(|target| target.adopt(client, cfg).is_ok())
+        .collect();
+    if let Err(e) = primary.adopt(client, cfg) {
+        log_once(cfg, &format!("sync: {e}"));
+        if !loading {
+            mirror(client, cfg, &mirrors, local, ts);
+        }
+        return Err(SyncError::from_read(&e));
+    }
     let base = read_base(cfg, slug, key);
     let done = |merged: String| {
         Ok(Synced {
@@ -172,7 +183,7 @@ pub fn sync_data(
             Err(e) => {
                 log_once(cfg, &format!("sync: {e}"));
                 if !loading {
-                    mirror(client, cfg, mirrors, local, ts);
+                    mirror(client, cfg, &mirrors, local, ts);
                 }
                 return Err(SyncError::from_read(&e));
             }
@@ -205,7 +216,7 @@ pub fn sync_data(
                 if cfg.backup_webdav {
                     primary.backup(client, &merged, cfg);
                 }
-                mirror(client, cfg, mirrors, &merged, ts);
+                mirror(client, cfg, &mirrors, &merged, ts);
                 if same(&merged, local) {
                     write_base(cfg, slug, key, &merged);
                 }
@@ -255,9 +266,17 @@ mod tests {
         let mut words = head.split_whitespace();
         let method = words.next().unwrap_or_default();
         let path = words.next().unwrap_or_default();
-        let name = path.split("oxycash_config/").nth(1).unwrap_or_default();
+        let name = path.split("oxycash/").nth(1).unwrap_or_default();
         let conditional = head.to_lowercase().contains("if-match");
         match (method, puts) {
+            ("PROPFIND", _) if path.ends_with("/oxycash_config/") && files.contains_key("old") => {
+                ("207 Multi-Status", String::new())
+            }
+            ("PROPFIND", _) => ("404 Not Found", String::new()),
+            ("MOVE", _) => {
+                files.remove("old");
+                ("201 Created", String::new())
+            }
             ("GET", _) => match files.get(name) {
                 Some(text) => ("200 OK\r\nETag: \"v1\"", text.clone()),
                 None => ("404 Not Found", String::new()),
@@ -355,6 +374,19 @@ mod tests {
 
     fn puts(requests: &[String]) -> usize {
         requests.iter().filter(|r| r.starts_with("PUT")).count()
+    }
+
+    #[test]
+    fn the_old_folder_is_moved_before_anything_is_written() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut files = stored(THEIRS);
+        files.insert("old".into(), String::new());
+        let done = exchange("adopt", files, Puts::Accepted)?;
+        assert!(done.synced.is_ok());
+        let first = |method: &str| done.requests.iter().position(|r| r.starts_with(method));
+        assert!(first("MOVE").is_some() && first("MOVE") < first("GET"));
+        assert!(!done.files.contains_key("old"));
+        Ok(())
     }
 
     #[test]
