@@ -2,6 +2,7 @@
 // Profile & Config structs, file-system paths, config I/O, local backup, slugify.
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::crypt;
 use crate::profiles::ProfileEntry;
@@ -448,9 +449,17 @@ fn unlock_passwords(cfg: &mut Config) {
     }
 }
 
+static VAULT_REFUSED: AtomicBool = AtomicBool::new(false);
+
+/// True when the last save had to leave a password unencrypted in the config file.
+pub fn vault_refused() -> bool {
+    VAULT_REFUSED.load(Ordering::Relaxed)
+}
+
 /// The config as written to disk. A password stays in it only if the vault refused it.
 fn lock_passwords(cfg: &Config) -> Config {
     let mut stored = cfg.clone();
+    let mut refused = false;
     for (account, password) in [
         (secrets::DAV, &mut stored.dav_pass),
         (secrets::DAV2, &mut stored.dav2_pass),
@@ -461,9 +470,13 @@ fn lock_passwords(cfg: &Config) -> Config {
         }
         match secrets::save(account, password) {
             Ok(()) => password.clear(),
-            Err(e) => crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}")),
+            Err(e) => {
+                crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
+                refused = true;
+            }
         }
     }
+    VAULT_REFUSED.store(refused, Ordering::Relaxed);
     stored
 }
 

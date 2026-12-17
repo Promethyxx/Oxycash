@@ -12,6 +12,27 @@ const UA: &str = "Oxycash-rs/0.1";
 
 // ── HTTP client ───────────────────────────────────────────────────────────────
 
+/// A budget or an index is a few kilobytes: anything beyond this is an attack or a mistake.
+const MAX_REMOTE_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_LOG_BYTES: u64 = 1024 * 1024;
+
+/// Read the body of a response, refusing oversized ones.
+pub fn limited_text(response: reqwest::blocking::Response) -> Result<String, String> {
+    read_limited(response, MAX_REMOTE_BYTES)
+}
+
+fn read_limited(body: impl std::io::Read, max: u64) -> Result<String, String> {
+    use std::io::Read;
+    let mut text = String::new();
+    body.take(max + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| format!("body err: {e}"))?;
+    if text.len() as u64 > max {
+        return Err("response too large".to_string());
+    }
+    Ok(text)
+}
+
 pub fn make_client() -> Result<reqwest::blocking::Client, String> {
     let builder = reqwest::blocking::Client::builder()
         .user_agent(UA)
@@ -35,6 +56,23 @@ pub fn make_client() -> Result<reqwest::blocking::Client, String> {
 
 // ── URL helpers ───────────────────────────────────────────────────────────────
 
+/// Plain HTTP would send the password unencrypted. Only the local machine is allowed.
+pub fn plain_http(url: &str) -> bool {
+    let url = url.trim();
+    if !url.to_ascii_lowercase().starts_with("http://") {
+        return false;
+    }
+    let host = url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(String::from));
+    !host.is_some_and(|host| {
+        host == "localhost"
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    })
+}
+
 fn normalise_base(url: &str) -> String {
     let base = if url.ends_with('/') {
         url.to_string()
@@ -51,6 +89,9 @@ fn normalise_base(url: &str) -> String {
 fn root_url(dp: &DavProfile) -> Option<String> {
     let url = dp.dav_url.trim();
     if url.is_empty() || dp.dav_user.trim().is_empty() || dp.dav_pass.trim().is_empty() {
+        return None;
+    }
+    if plain_http(url) {
         return None;
     }
     Some(normalise_base(url))
@@ -100,6 +141,10 @@ pub fn log_dav(cfg: &Config, msg: &str) {
         .to_string();
     let line = format!("[{}] {}\n", ts, msg);
     let _ = std::fs::create_dir_all(base_dir(cfg));
+    // One rotation keeps the log from growing forever
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_LOG_BYTES) {
+        let _ = std::fs::rename(&path, path.with_extension("log.1"));
+    }
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -119,6 +164,7 @@ pub fn dav_test_http(
 ) -> (bool, String) {
     let url = match dav_full_url(dp) {
         Some(u) => u,
+        None if plain_http(&dp.dav_url) => return (false, tr(lang, "t_dav_http")),
         None => return (false, tr(lang, "t_dav_missing")),
     };
     let auth = auth_header(&dp.dav_user, &dp.dav_pass);
@@ -237,7 +283,7 @@ pub fn dav_read(
                 .and_then(|h| h.to_str().ok())
                 .filter(|tag| !tag.starts_with("W/"))
                 .map(str::to_string);
-            let text = response.text().map_err(|e| format!("GET body err: {e}"))?;
+            let text = limited_text(response).map_err(|e| format!("GET {e}"))?;
             Ok(Some((text, version)))
         }
         // 409: the folder itself is missing
@@ -384,8 +430,7 @@ pub fn dav_read_index(
         .map_err(|e| log_dav(cfg, &format!("profiles: GET err: {}", e)))?;
     match resp.status().as_u16() {
         200 => {
-            let text = resp
-                .text()
+            let text = limited_text(resp)
                 .map_err(|e| log_dav(cfg, &format!("profiles: body err: {}", e)))?;
             parse_index(&text)
                 .map(Some)
@@ -555,5 +600,21 @@ mod tests {
                 "https://cloud.example.com/dav/Apps/My%20budget%231/",
             ]
         );
+    }
+
+    #[test]
+    fn an_oversized_body_is_refused_not_truncated() {
+        assert_eq!(read_limited("abcd".as_bytes(), 4), Ok("abcd".to_string()));
+        assert!(read_limited("abcde".as_bytes(), 4).is_err());
+    }
+
+    #[test]
+    fn plain_http_is_only_accepted_on_the_local_machine() {
+        assert!(plain_http("http://cloud.example.com/dav"));
+        assert!(plain_http(" HTTP://192.168.1.2/dav"));
+        assert!(!plain_http("http://127.0.0.1:8080/dav"));
+        assert!(!plain_http("http://localhost/dav"));
+        assert!(!plain_http("https://cloud.example.com/dav"));
+        assert!(!plain_http("cloud.example.com/dav"));
     }
 }

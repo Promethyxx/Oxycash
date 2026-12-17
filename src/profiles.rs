@@ -2,8 +2,18 @@
 // Profile list shared between devices through `oxycash_profiles.json`.
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, Profile};
+use crate::config::{Config, Profile, slugify};
 use crate::model::{AppData, apply_recurring};
+
+/// Slugs from a server end up in file names and URLs: rewrite them, drop the empty ones.
+fn sane_entry(entry: &ProfileEntry) -> Option<ProfileEntry> {
+    let sane = |slug: &str| Some(slugify(slug)).filter(|s| !s.is_empty());
+    Some(ProfileEntry {
+        slug: sane(&entry.slug)?,
+        renamed_to: entry.renamed_to.as_deref().and_then(sane),
+        ..entry.clone()
+    })
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProfileEntry {
@@ -106,8 +116,9 @@ impl ProfileSync {
         if drop_default {
             local.retain(|e| !is_untouched_default(e));
         }
+        let remote: Vec<ProfileEntry> = remote.iter().filter_map(sane_entry).collect();
         Self {
-            entries: merge(&local, remote),
+            entries: merge(&local, &remote),
             drop_default,
         }
     }
@@ -272,5 +283,21 @@ mod tests {
         let mut data = AppData::new_empty();
         data.debts.push(Default::default());
         assert!(!is_empty_data(&data.to_json()));
+    }
+
+    #[test]
+    fn slugs_from_the_server_are_rewritten_or_dropped() {
+        let long = "ก".repeat(40);
+        let entry = |slug: &str, updated| ProfileEntry {
+            slug: slug.into(),
+            name: "Name".into(),
+            updated,
+            deleted: false,
+            renamed_to: None,
+        };
+        let remote = [entry("../../escape", 1), entry("///", 2), entry(&long, 3)];
+        let mut device = cfg(&[("perso", "Perso", 0)]);
+        ProfileSync::new(&device.entries(), &remote, false).apply(&mut device);
+        assert_eq!(slugs(&device), ["perso", "escape", long.as_str()]);
     }
 }

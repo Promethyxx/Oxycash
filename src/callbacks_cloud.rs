@@ -191,7 +191,12 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let server = if provider == NEXTCLOUD {
                 let Some(server) = nextcloud::normalize_server(&w.get_cloud_server()) else {
                     let lang = lock(&state).storage.cfg.lang.clone();
-                    show_toast(&w, &tr(&lang, "t_dav_missing"));
+                    let key = if crate::webdav::plain_http(&w.get_cloud_server()) {
+                        "t_dav_http"
+                    } else {
+                        "t_dav_missing"
+                    };
+                    show_toast(&w, &tr(&lang, key));
                     return;
                 };
                 server

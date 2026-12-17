@@ -5,6 +5,8 @@ use reqwest::blocking::Client;
 use serde::Deserialize;
 use url::Url;
 
+use crate::webdav::{limited_text, plain_http};
+
 const USER_AGENT: &str = "Oxycash";
 
 #[derive(Debug, Deserialize)]
@@ -32,6 +34,7 @@ fn web_url(raw: &str) -> Option<Url> {
     Url::parse(raw)
         .ok()
         .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
+        .filter(|u| !plain_http(u.as_str()))
 }
 
 pub fn normalize_server(input: &str) -> Option<String> {
@@ -81,7 +84,8 @@ pub fn start(client: &Client, server: &str) -> Result<Login, String> {
     if !resp.status().is_success() {
         return Err(format!("HTTP {}", resp.status()));
     }
-    let login: Login = resp.json().map_err(|e| e.to_string())?;
+    let text = limited_text(resp)?;
+    let login: Login = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     if web_url(&login.login).is_none() || web_url(&login.poll.endpoint).is_none() {
         return Err("invalid server answer".to_string());
     }
@@ -102,7 +106,12 @@ pub fn poll(client: &Client, poll: &Poll) -> Result<Option<Credentials>, String>
         .map_err(|e| e.to_string())?;
     match resp.status() {
         StatusCode::NOT_FOUND => Ok(None),
-        s if s.is_success() => resp.json().map(Some).map_err(|e| e.to_string()),
+        s if s.is_success() => {
+            let text = limited_text(resp)?;
+            serde_json::from_str(&text)
+                .map(Some)
+                .map_err(|e| e.to_string())
+        }
         s => Err(format!("HTTP {s}")),
     }
 }
@@ -122,6 +131,7 @@ mod tests {
             Some("https://x.org/nc")
         );
         assert_eq!(normalize_server("ftp://x.org"), None);
+        assert_eq!(normalize_server("http://x.org"), None);
         assert_eq!(normalize_server("  "), None);
     }
 

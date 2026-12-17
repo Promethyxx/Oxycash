@@ -3,6 +3,7 @@
 use reqwest::blocking::{Client, Response};
 
 use crate::oauth::{self, PORT, Provider};
+use crate::webdav::limited_text;
 
 const APP_KEY: &str = "99lsep38ihwb6g7";
 
@@ -82,7 +83,7 @@ pub fn download(
         .get("Dropbox-API-Result")
         .and_then(|h| serde_json::from_slice::<serde_json::Value>(h.as_bytes()).ok())
         .and_then(|v| Some(v.get("rev")?.as_str()?.to_string()));
-    let text = response.text().map_err(|e| e.to_string())?;
+    let text = limited_text(response)?;
     if status.is_success() {
         Ok(Some((text, revision)))
     } else if status.as_u16() == 409 && text.contains("not_found") {
