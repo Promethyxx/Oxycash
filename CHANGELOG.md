@@ -1,4 +1,4 @@
-## [2.1.0] - 2026-12-17
+## [2.1.1] - 2026-12-17
 
 ### 🚀 Features
 
@@ -9,6 +9,7 @@
 
 - *(nav)* Apply the picked month or year before closing the list
 - *(security)* Require https for sync and harden password, server input and log handling
+- *(data)* Reset every year behind a confirmation and import a profile folder as a new profile
 
 ### 📚 Documentation
 
@@ -20,6 +21,7 @@
 - Bump version to 1.13.2
 - Bump version to 1.14.0
 - Bump version to 2.0.0
+- Bump version to 2.1.0
 ## [1.13.1] - 2026-12-16
 
 ### 🚀 Features
