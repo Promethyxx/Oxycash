@@ -1,4 +1,8 @@
-## [1.14.0] - 2026-12-17
+## [2.0.0] - 2026-12-17
+
+### 🚀 Features
+
+- *(storage)* [**breaking**] Keep each profile as a folder with one file per month
 
 ### 🐛 Bug Fixes
 
@@ -13,6 +17,7 @@
 ### ⚙️ Miscellaneous Tasks
 
 - Bump version to 1.13.2
+- Bump version to 1.14.0
 ## [1.13.1] - 2026-12-16
 
 ### 🚀 Features
