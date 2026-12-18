@@ -1,13 +1,21 @@
-## [unreleased]
+## [3.3.0] - 2026-12-18
 
 ### 🚀 Features
 
 - *(tabs)* Keep the visible tabs per profile
 - *(tutorial)* Add a per-profile tutorial with a setting to show it again
+- *(oauth)* Keep the refresh token a service issues
+- *(onedrive)* Sync through the app folder of a OneDrive
+- *(settings)* Add OneDrive to the cloud services
+
+### 📚 Documentation
+
+- Mention OneDrive sync
 
 ### ⚙️ Miscellaneous Tasks
 
 - Bump version to 3.2.0
+- Bump version to 3.3.0
 ## [3.1.1] - 2026-12-17
 
 ### 🚜 Refactor
