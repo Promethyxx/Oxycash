@@ -1,5 +1,5 @@
 // oxycash-rs - callbacks_cloud.rs
-// Browser sign-in to Nextcloud and Dropbox.
+// Browser sign-in to Nextcloud, Dropbox and OneDrive.
 use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -11,11 +11,12 @@ use crate::push::push_settings;
 use crate::state::{AppState, lock};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client};
-use crate::{AppWindow, Details, dropbox, nextcloud, oauth, sync};
+use crate::{AppWindow, Details, dropbox, nextcloud, oauth, onedrive, sync};
 
 pub const NEXTCLOUD: i32 = 0;
 pub const DROPBOX: i32 = 1;
 pub const WEBDAV: i32 = 2;
+pub const ONEDRIVE: i32 = 3;
 
 const GIVE_UP_AFTER: Duration = Duration::from_secs(10 * 60);
 const POLL_EVERY: Duration = Duration::from_secs(2);
@@ -30,6 +31,7 @@ enum Connected {
         pass: String,
     },
     Dropbox(String),
+    OneDrive(String),
 }
 
 #[cfg(not(target_os = "android"))]
@@ -121,6 +123,18 @@ fn sign_in_dropbox(attempt: u64) -> Result<Option<Connected>, String> {
     Ok(Some(Connected::Dropbox(token)))
 }
 
+fn sign_in_onedrive(attempt: u64) -> Result<Option<Connected>, String> {
+    let client = make_client()?;
+    let api = onedrive::Api::default();
+    let login = oauth::start(&api.provider)?;
+    open_browser(&login.url)?;
+    let Some(code) = login.wait(GIVE_UP_AFTER, || cancelled(attempt))? else {
+        return Ok(None);
+    };
+    let token = login.finish(&api.provider, &client, &code)?;
+    Ok(Some(Connected::OneDrive(token)))
+}
+
 fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
     let mut st = lock(state);
     // The data found on the service replaces what is on screen.
@@ -136,9 +150,17 @@ fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
                 url
             };
             st.storage.save_dropbox_token("");
+            st.storage.save_onedrive_token("");
             st.storage.save_dav_config(&url, &user, &pass);
         }
-        Connected::Dropbox(token) => st.storage.save_dropbox_token(&token),
+        Connected::Dropbox(token) => {
+            st.storage.save_onedrive_token("");
+            st.storage.save_dropbox_token(&token);
+        }
+        Connected::OneDrive(token) => {
+            st.storage.save_dropbox_token("");
+            st.storage.save_onedrive_token(&token);
+        }
     }
     reload(w, state, st);
 }
@@ -211,10 +233,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let state = state.clone();
             let weak = w.as_weak();
             std::thread::spawn(move || {
-                let result = if provider == DROPBOX {
-                    sign_in_dropbox(attempt)
-                } else {
-                    sign_in_nextcloud(&server, attempt)
+                let result = match provider {
+                    DROPBOX => sign_in_dropbox(attempt),
+                    ONEDRIVE => sign_in_onedrive(attempt),
+                    _ => sign_in_nextcloud(&server, attempt),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(w) = weak.upgrade() else { return };
@@ -249,6 +271,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let Some(w) = weak.upgrade() else { return };
             let mut st = lock(&state);
             st.storage.save_dropbox_token("");
+            st.storage.save_onedrive_token("");
             st.storage.load();
             let lang = st.storage.cfg.lang.clone();
             w.set_sync_status(status_str(st.storage.status()).into());

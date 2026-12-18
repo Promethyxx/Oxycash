@@ -328,15 +328,16 @@ export component SettingsView inherits Rectangle {
     in property <string>     data-dir-display: "";
     in property <string>     backup-dir-display: "";
 
-    // Main cloud service: 0 Nextcloud, 1 Dropbox, 2 WebDAV
+    // Main cloud service: 0 Nextcloud, 1 Dropbox, 2 WebDAV, 3 OneDrive
     in-out property <int>    cloud-provider: 0;
     in-out property <string> cloud-server: "";
     in-out property <string> cloud-folder: "";
     in property <bool>       cloud-waiting: false;
     in property <bool>       nextcloud-connected: false;
     in property <bool>       dropbox-connected: false;
+    in property <bool>       onedrive-connected: false;
 
-    property <[string]> cloud-names: ["Nextcloud", "Dropbox", "WebDAV"];
+    property <[string]> cloud-names: ["Nextcloud", "Dropbox", "WebDAV", "OneDrive"];
 
     callback cloud-connect();
     callback cloud-save-folder();
@@ -500,6 +501,7 @@ export component SettingsView inherits Rectangle {
             choices: [
                 { code: "0", name: "Nextcloud" },
                 { code: "1", name: "Dropbox" },
+                { code: "3", name: "OneDrive" },
                 { code: "2", name: "WebDAV" },
             ];
             current: root.cloud-provider;
@@ -520,15 +522,16 @@ export component SettingsView inherits Rectangle {
                 value <=> root.cloud-folder;
             }
             Text {
-                text: "→ " + (root.cloud-provider == 1 ? "Dropbox/" : "")
-                    + Details.cloud-path(root.cloud-provider == 1 ? "" : root.dav-url,
+                text: "→ " + (root.cloud-provider == 1 ? "Dropbox/" : root.cloud-provider == 3 ? "OneDrive/Apps/" : "")
+                    + Details.cloud-path(root.cloud-provider == 1 || root.cloud-provider == 3 ? "" : root.dav-url,
                         root.cloud-folder, root.cloud-folder == Details.saved-folder);
                 font-size: 12px + Palette.font-offset;
                 color: Palette.text3;
                 wrap: word-wrap;
             }
             if (root.cloud-provider == 0 && root.nextcloud-connected)
-                || (root.cloud-provider == 1 && root.dropbox-connected) : Text {
+                || (root.cloud-provider == 1 && root.dropbox-connected)
+                || (root.cloud-provider == 3 && root.onedrive-connected) : Text {
                 text: "✅ " + I18n.cfg-connected;
                 font-size: 14px + Palette.font-offset;
                 color: Palette.teal;
@@ -548,7 +551,8 @@ export component SettingsView inherits Rectangle {
                     clicked => { root.cloud-connect(); }
                 }
                 if (root.cloud-provider == 0 && root.nextcloud-connected)
-                    || (root.cloud-provider == 1 && root.dropbox-connected) : ActionBtn {
+                    || (root.cloud-provider == 1 && root.dropbox-connected)
+                    || (root.cloud-provider == 3 && root.onedrive-connected) : ActionBtn {
                     label: I18n.cfg-save;
                     bg-color: Palette.teal; text-color: #1a1a1a;
                     clicked => { root.cloud-save-folder(); }
@@ -558,7 +562,8 @@ export component SettingsView inherits Rectangle {
                     bg-color: Palette.card; text-color: Palette.text2;
                     clicked => { root.clear-dav(); }
                 }
-                if root.cloud-provider == 1 && root.dropbox-connected : ActionBtn {
+                if (root.cloud-provider == 1 && root.dropbox-connected)
+                    || (root.cloud-provider == 3 && root.onedrive-connected) : ActionBtn {
                     label: I18n.cfg-clear;
                     bg-color: Palette.card; text-color: Palette.text2;
                     clicked => { root.cloud-disconnect(); }

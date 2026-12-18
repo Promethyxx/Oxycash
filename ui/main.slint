@@ -222,6 +222,7 @@ export component AppWindow inherits Window {
     in-out property <bool>   cloud-waiting:  false;
     in property <bool>       nextcloud-connected: false;
     in property <bool>       dropbox-connected:   false;
+    in property <bool>       onedrive-connected:  false;
     callback cloud-connect();
     callback cloud-disconnect();
     in property <string>    currency:        "CHF";
@@ -667,6 +668,7 @@ export component AppWindow inherits Window {
                 cloud-waiting:       root.cloud-waiting;
                 nextcloud-connected: root.nextcloud-connected;
                 dropbox-connected:   root.dropbox-connected;
+                onedrive-connected:  root.onedrive-connected;
                 cloud-connect    => { root.cloud-connect(); }
                 cloud-disconnect => { root.cloud-disconnect(); }
                 dav-url   <=>  settings-dav-url;

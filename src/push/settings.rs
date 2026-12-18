@@ -122,6 +122,8 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     let nextcloud_server = nextcloud::server_of(&cfg.dav_url);
     let (provider, name) = if cfg.has_dropbox() {
         (callbacks_cloud::DROPBOX, "Dropbox")
+    } else if cfg.has_onedrive() {
+        (callbacks_cloud::ONEDRIVE, "OneDrive")
     } else if nextcloud_server.is_some() {
         (callbacks_cloud::NEXTCLOUD, "Nextcloud")
     } else if cfg.has_dav() {
@@ -135,8 +137,10 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_cloud_name(name.into());
     window.set_cloud_server(nextcloud_server.unwrap_or_default().into());
     window.set_dropbox_connected(cfg.has_dropbox());
-    window
-        .set_nextcloud_connected(!cfg.has_dropbox() && cfg.has_dav() && nextcloud_server.is_some());
+    window.set_onedrive_connected(!cfg.has_dropbox() && cfg.has_onedrive());
+    window.set_nextcloud_connected(
+        !cfg.has_dropbox() && !cfg.has_onedrive() && cfg.has_dav() && nextcloud_server.is_some(),
+    );
 
     let prof = state.storage.active_profile();
     window.set_settings_currency_edit(cfg.currency.clone().into());
