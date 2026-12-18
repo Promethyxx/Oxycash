@@ -3,6 +3,11 @@
 ### 🚀 Features
 
 - *(tabs)* Keep the visible tabs per profile
+- *(tutorial)* Add a per-profile tutorial with a setting to show it again
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 3.2.0
 ## [3.1.1] - 2026-12-17
 
 ### 🚜 Refactor

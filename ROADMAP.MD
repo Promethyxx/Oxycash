@@ -10,11 +10,9 @@
 #### feat:
 - Automatic deduction of prices announced by Oxyshop
 - Credit card
-- Demonstration mode
 - Import from CSV, OFX and XLSX
 - Oxyshop ↔ Oxycash link
 - Shares tracking
-- Tutorial
 
 ### 🔵 LATER
 #### ci:
