@@ -92,7 +92,10 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
     let value = |key: &str| data.get(key).cloned().unwrap_or_else(|| json!([]));
     if year == BASE_YEAR {
         let (slug, _) = years::split_doc(doc);
-        let config = json!({ "name": slug, "categories": value("categories") });
+        let mut config = json!({ "name": slug, "categories": value("categories") });
+        if let Some(tabs) = data.get("tabs") {
+            config["tabs"] = tabs.clone();
+        }
         add(CONFIG.to_string(), &config)?;
         for (name, key) in SHARED {
             add(name.to_string(), &value(key))?;
@@ -124,10 +127,12 @@ pub fn join(doc: &str, files: &Files) -> Option<String> {
     }
     let mut data = Map::new();
     if year == BASE_YEAR {
-        if let Some(categories) =
-            parse(CONFIG)?.and_then(|mut v| v.get_mut("categories").map(Value::take))
-        {
-            data.insert("categories".to_string(), categories);
+        if let Some(mut config) = parse(CONFIG)? {
+            for key in ["categories", "tabs"] {
+                if let Some(value) = config.get_mut(key).map(Value::take) {
+                    data.insert(key.to_string(), value);
+                }
+            }
         }
         for (name, key) in SHARED {
             if let Some(value) = parse(name)? {
@@ -456,6 +461,18 @@ mod tests {
         assert!(!names("home-2027").contains(&CONFIG.to_string()));
         assert!(names("home-2027").contains(&"2027/rabais.json".to_string()));
         assert_eq!(join("home", &Files::new()), None);
+    }
+
+    #[test]
+    fn the_tabs_of_a_profile_survive_being_split() {
+        let mut data = budget();
+        data.tabs = Some(crate::model::Tabs {
+            charts: false,
+            ..Default::default()
+        });
+        let files = split("home", &data.to_json()).unwrap_or_default();
+        let back = join("home", &files).and_then(|json| AppData::from_json(&json).ok());
+        assert_eq!(back.and_then(|d| d.tabs), data.tabs);
     }
 
     #[test]

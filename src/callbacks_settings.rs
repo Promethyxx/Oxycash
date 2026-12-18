@@ -561,17 +561,18 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let state_ref = state.clone();
         window.on_set_tab_visible(move |name, val| {
             let mut st = lock(&state_ref);
+            let tabs = st.storage.data.tabs.get_or_insert_with(Default::default);
             match name.as_str() {
-                "debts" => st.storage.cfg.show_debts = val,
-                "savings" => st.storage.cfg.show_savings = val,
-                "expenses" => st.storage.cfg.show_expenses = val,
-                "projection" => st.storage.cfg.show_projection = val,
-                "rebates" => st.storage.cfg.show_rebates = val,
-                "categories" => st.storage.cfg.show_categories = val,
-                "charts" => st.storage.cfg.show_charts = val,
+                "debts" => tabs.debts = val,
+                "savings" => tabs.savings = val,
+                "expenses" => tabs.expenses = val,
+                "projection" => tabs.projection = val,
+                "rebates" => tabs.rebates = val,
+                "categories" => tabs.categories = val,
+                "charts" => tabs.charts = val,
                 _ => return,
             }
-            save_config(&st.storage.cfg);
+            st.storage.save();
         });
     }
 

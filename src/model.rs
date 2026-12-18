@@ -521,6 +521,43 @@ fn default_projection_columns() -> Vec<ProjectionColumn> {
     ]
 }
 
+fn visible() -> bool {
+    true
+}
+
+/// Which tabs a profile shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tabs {
+    #[serde(default = "visible")]
+    pub debts: bool,
+    #[serde(default = "visible")]
+    pub savings: bool,
+    #[serde(default = "visible")]
+    pub expenses: bool,
+    #[serde(default = "visible")]
+    pub projection: bool,
+    #[serde(default = "visible")]
+    pub rebates: bool,
+    #[serde(default = "visible")]
+    pub categories: bool,
+    #[serde(default = "visible")]
+    pub charts: bool,
+}
+
+impl Default for Tabs {
+    fn default() -> Self {
+        Self {
+            debts: true,
+            savings: true,
+            expenses: true,
+            projection: true,
+            rebates: true,
+            categories: true,
+            charts: true,
+        }
+    }
+}
+
 // --- AppData (root)
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppData {
@@ -542,6 +579,9 @@ pub struct AppData {
     pub categories: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rebates: Vec<Rebate>,
+    /// Unset in a profile written before the tabs became per profile
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<Tabs>,
     /// Paid on each debt during the other years
     #[serde(skip)]
     pub paid_elsewhere: HashMap<String, Money>,

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::crypt;
+use crate::model::Tabs;
 use crate::profiles::ProfileEntry;
 use crate::remote::Target;
 use crate::secrets;
@@ -265,6 +266,19 @@ impl Default for Config {
 }
 
 impl Config {
+    /// The tabs shown before they became a setting of each profile.
+    pub fn legacy_tabs(&self) -> Tabs {
+        Tabs {
+            debts: self.show_debts,
+            savings: self.show_savings,
+            expenses: self.show_expenses,
+            projection: self.show_projection,
+            rebates: self.show_rebates,
+            categories: self.show_categories,
+            charts: self.show_charts,
+        }
+    }
+
     pub fn has_dav(&self) -> bool {
         !self.dav_url.trim().is_empty()
             && !self.dav_user.trim().is_empty()

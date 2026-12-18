@@ -138,13 +138,14 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_settings_data_dir_display(state.storage.data_dir_display().into());
     window.set_settings_backup_dir_display(state.storage.backup_dir_display().into());
     window.set_settings_data_dir_edit(cfg.data_dir.clone().into());
-    window.set_show_debts(cfg.show_debts);
-    window.set_show_savings(cfg.show_savings);
-    window.set_show_expenses(cfg.show_expenses);
-    window.set_show_projection(cfg.show_projection);
-    window.set_show_rebates(cfg.show_rebates);
-    window.set_show_categories(cfg.show_categories);
-    window.set_show_charts(cfg.show_charts);
+    let tabs = state.storage.data.tabs.clone().unwrap_or_default();
+    window.set_show_debts(tabs.debts);
+    window.set_show_savings(tabs.savings);
+    window.set_show_expenses(tabs.expenses);
+    window.set_show_projection(tabs.projection);
+    window.set_show_rebates(tabs.rebates);
+    window.set_show_categories(tabs.categories);
+    window.set_show_charts(tabs.charts);
     if crate::config::vault_refused() {
         window.set_settings_dav_status(i18n::tr(&cfg.lang, "t_vault_failed").into());
     }

@@ -459,6 +459,9 @@ impl Storage {
                 .unwrap_or_else(|| self.start_year(&slug, year));
             self.data.set_year_part(content);
         }
+        if self.data.tabs.is_none() {
+            self.data.tabs = Some(self.cfg.legacy_tabs());
+        }
         apply_recurring(&mut self.data);
         self.refresh_paid_elsewhere();
     }
@@ -483,6 +486,7 @@ impl Storage {
             &format!("load: no data for '{}', starting empty", slug),
         );
         let mut data = AppData::new_empty();
+        data.tabs = Some(Default::default());
         apply_recurring(&mut data);
         let dir = base_dir(&self.cfg);
         if let Err(e) = std::fs::create_dir_all(&dir) {
