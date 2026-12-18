@@ -1,8 +1,21 @@
+## [unreleased]
+
+### 🚀 Features
+
+- *(tabs)* Keep the visible tabs per profile
 ## [3.1.1] - 2026-12-17
 
 ### 🚜 Refactor
 
 - *(ui)* Remove the duplicate category manager from settings
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 3.1.1
+
+### 💼 Other
+
+- Raise the minimum Rust version to 1.100
 ## [3.1.0] - 2026-12-17
 
 ### 🚀 Features
