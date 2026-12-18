@@ -582,6 +582,9 @@ pub struct AppData {
     /// Unset in a profile written before the tabs became per profile
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tabs: Option<Tabs>,
+    /// Whether the tutorial opens with the profile, shown while unset
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tutorial: Option<bool>,
     /// Paid on each debt during the other years
     #[serde(skip)]
     pub paid_elsewhere: HashMap<String, Money>,

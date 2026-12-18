@@ -42,6 +42,16 @@ pub fn push_currencies(window: &AppWindow, state: &AppState) {
     window.set_settings_currencies(ModelRc::new(VecModel::from(currencies)));
 }
 
+/// Open the tutorial of the active profile unless it asked not to see it again.
+pub fn show_tutorial_if_due(window: &AppWindow, state: &AppState) {
+    let hidden = state.storage.data.tutorial == Some(false);
+    window.set_tutorial_hide(hidden);
+    if !hidden {
+        window.set_tutorial_step(0);
+        window.set_tutorial_open(true);
+    }
+}
+
 pub fn push_settings(window: &AppWindow, state: &AppState) {
     let cfg = &state.storage.cfg;
     let active_slug = &cfg.active;
@@ -146,6 +156,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_show_rebates(tabs.rebates);
     window.set_show_categories(tabs.categories);
     window.set_show_charts(tabs.charts);
+    window.set_tutorial_hide(state.storage.data.tutorial == Some(false));
     if crate::config::vault_refused() {
         window.set_settings_dav_status(i18n::tr(&cfg.lang, "t_vault_failed").into());
     }

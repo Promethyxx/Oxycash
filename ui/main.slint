@@ -8,6 +8,7 @@ import { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar,
 export { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, PieSlice, CategoryRow, RebateRow }
 import { RebatesView } from "rebates_view.slint";
 import { LockView } from "lock_view.slint";
+import { TutorialView } from "tutorial_view.slint";
 import { MonthView, LineItem, PaymentItem, RegisterEntry } from "month_view.slint";
 import { SettingsView, ProfileItem, Choice } from "settings.slint";
 import { ChartsView }   from "charts_view.slint";
@@ -398,6 +399,10 @@ export component AppWindow inherits Window {
     callback set-backup-webdav(bool);
     callback set-data-dir(string);
     callback set-tab-visible(string, bool);
+    in-out property <bool> tutorial-open: false;
+    in-out property <int>  tutorial-step: 0;
+    in-out property <bool> tutorial-hide: false;
+    callback tutorial-closed(bool);
 
     if !AppLock.locked : VerticalLayout {
         spacing: 0px;
@@ -711,6 +716,7 @@ export component AppWindow inherits Window {
                 show-categories <=> root.show-categories;
                 show-charts <=> root.show-charts;
                 set-tab-visible(n, v) => { root.set-tab-visible(n, v); }
+                show-tutorial => { root.tutorial-step = 0; root.tutorial-open = true; }
             }
 
             if syncing : TouchArea { }
@@ -724,6 +730,15 @@ export component AppWindow inherits Window {
         width:   240px;
         x:       (parent.width - self.width) / 2;
         y:       parent.height - 60px;
+    }
+
+    if tutorial-open : TutorialView {
+        step <=> root.tutorial-step;
+        hide <=> root.tutorial-hide;
+        closed(h) => {
+            root.tutorial-open = false;
+            root.tutorial-closed(h);
+        }
     }
 
     if AppLock.locked : LockView {}

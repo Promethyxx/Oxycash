@@ -19,5 +19,5 @@ pub use month::{push_details, push_month, push_register};
 pub use projection::push_projection;
 pub use rebates::{FREQUENCIES, bills, push_rebates};
 pub use savings::push_savings;
-pub use settings::{push_currencies, push_settings};
+pub use settings::{push_currencies, push_settings, show_tutorial_if_due};
 pub use translations::push_i18n;

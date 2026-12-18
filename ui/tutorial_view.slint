@@ -1,0 +1,101 @@
+// oxycash-rs - ui/tutorial_view.slint
+
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+
+export component TutorialView inherits Rectangle {
+    in-out property <int> step: 0;
+    in-out property <bool> hide: false;
+    callback closed(bool);
+
+    property <int> last: 4;
+    property <[string]> titles: [I18n.tut-1-title, I18n.tut-2-title, I18n.tut-3-title, I18n.tut-4-title, I18n.tut-5-title];
+    property <[string]> bodies: [I18n.tut-1-body, I18n.tut-2-body, I18n.tut-3-body, I18n.tut-4-body, I18n.tut-5-body];
+
+    background: #000000aa;
+    TouchArea { }
+
+    Rectangle {
+        width: min(parent.width - 32px, 420px);
+        height: content.preferred-height + 32px;
+        border-radius: 14px;
+        background: Palette.card;
+        border-width: 1px;
+        border-color: Palette.card-border;
+
+        content := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: root.titles[root.step];
+                font-size: 20px + Palette.font-offset;
+                font-weight: 700;
+                color: Palette.text;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.bodies[root.step];
+                font-size: 15px + Palette.font-offset;
+                color: Palette.text2;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                for i in 5 : Rectangle {
+                    width: 8px; height: 8px; border-radius: 4px;
+                    background: i == root.step ? Palette.gold : Palette.card-border;
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    width: 22px; height: 22px; border-radius: 5px;
+                    border-width: 2px;
+                    border-color: Palette.gold;
+                    background: root.hide ? Palette.gold : transparent;
+                    TouchArea { clicked => { root.hide = !root.hide; } }
+                    Text { visible: root.hide; text: "✓"; color: #1a1a1a; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Text {
+                    text: I18n.tut-dont-show;
+                    font-size: 14px + Palette.font-offset;
+                    color: Palette.text;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    TouchArea { clicked => { root.hide = !root.hide; } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    height: 38px; border-radius: 8px;
+                    background: Palette.card-border;
+                    visible: root.step > 0;
+                    TouchArea { enabled: root.step > 0; clicked => { root.step -= 1; } }
+                    Text { text: I18n.tut-back; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Rectangle {
+                    height: 38px; border-radius: 8px;
+                    background: Palette.gold;
+                    TouchArea {
+                        clicked => {
+                            if (root.step < root.last) {
+                                root.step += 1;
+                            } else {
+                                root.closed(root.hide);
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.step < root.last ? I18n.tut-next : I18n.tut-done;
+                        font-size: 14px + Palette.font-offset; font-weight: 600; color: #1a1a1a;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

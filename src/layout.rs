@@ -93,8 +93,10 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
     if year == BASE_YEAR {
         let (slug, _) = years::split_doc(doc);
         let mut config = json!({ "name": slug, "categories": value("categories") });
-        if let Some(tabs) = data.get("tabs") {
-            config["tabs"] = tabs.clone();
+        for key in ["tabs", "tutorial"] {
+            if let Some(value) = data.get(key) {
+                config[key] = value.clone();
+            }
         }
         add(CONFIG.to_string(), &config)?;
         for (name, key) in SHARED {
@@ -128,7 +130,7 @@ pub fn join(doc: &str, files: &Files) -> Option<String> {
     let mut data = Map::new();
     if year == BASE_YEAR {
         if let Some(mut config) = parse(CONFIG)? {
-            for key in ["categories", "tabs"] {
+            for key in ["categories", "tabs", "tutorial"] {
                 if let Some(value) = config.get_mut(key).map(Value::take) {
                     data.insert(key.to_string(), value);
                 }
@@ -470,9 +472,11 @@ mod tests {
             charts: false,
             ..Default::default()
         });
+        data.tutorial = Some(false);
         let files = split("home", &data.to_json()).unwrap_or_default();
         let back = join("home", &files).and_then(|json| AppData::from_json(&json).ok());
-        assert_eq!(back.and_then(|d| d.tabs), data.tabs);
+        assert_eq!(back.as_ref().and_then(|d| d.tabs.clone()), data.tabs);
+        assert_eq!(back.and_then(|d| d.tutorial), Some(false));
     }
 
     #[test]

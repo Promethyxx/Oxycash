@@ -364,6 +364,7 @@ export component SettingsView inherits Rectangle {
     callback set-backup-webdav(bool);
     callback set-data-dir(string);
     callback set-tab-visible(string, bool);
+    callback show-tutorial();
 
     scroller := Flickable {
     content-width: self.width;
@@ -818,6 +819,16 @@ export component SettingsView inherits Rectangle {
             Toggle { on-color: Palette.gold; label: I18n.tab-rebates; value <=> root.show-rebates; changed(v) => { root.set-tab-visible("rebates", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-categories; value <=> root.show-categories; changed(v) => { root.set-tab-visible("categories", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible("charts", v); } }
+        }
+
+        // ── Tutorial ─────────────────────────
+        Card {
+            title: "🎓  " + I18n.tut-title.to-uppercase();
+            caps: true;
+            HorizontalLayout {
+                alignment: start;
+                ActionBtn { label: I18n.cfg-tutorial; clicked => { root.show-tutorial(); } }
+            }
         }
 
         // ── Import / Export ──────────────────

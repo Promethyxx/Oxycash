@@ -97,6 +97,7 @@ fn run() -> Result<(), slint::PlatformError> {
         push_projection(&window, &st);
         push::push_rebates(&window, &st);
         push_settings(&window, &st);
+        push::show_tutorial_if_due(&window, &st);
         Details::get(&window).set_inline_category(cfg!(not(target_os = "android")));
         callbacks_details::start(&window, &st);
         apply_theme(&window, true);

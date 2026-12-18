@@ -437,9 +437,19 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if i < st.storage.cfg.profiles.len() {
                 let slug = st.storage.cfg.profiles[i].slug.clone();
                 st.storage.switch_profile(&slug);
+                crate::push::show_tutorial_if_due(&w, &st);
                 drop(st);
                 sync::refresh(&w, &state_ref, None);
             }
+        });
+    }
+
+    {
+        let state_ref = state.clone();
+        window.on_tutorial_closed(move |hide| {
+            let mut st = lock(&state_ref);
+            st.storage.data.tutorial = Some(!hide);
+            st.storage.save();
         });
     }
 
