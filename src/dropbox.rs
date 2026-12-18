@@ -22,6 +22,7 @@ impl Default for Api {
                 client_id: APP_KEY.into(),
                 redirect: format!("http://localhost:{PORT}/"),
                 query: vec![("token_access_type", "offline")],
+                vault: None,
             },
             rpc_url: "https://api.dropboxapi.com/2/files".into(),
             content_url: "https://content.dropboxapi.com/2/files".into(),
