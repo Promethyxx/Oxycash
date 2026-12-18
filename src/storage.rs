@@ -399,9 +399,9 @@ impl Storage {
         save_config(&self.cfg);
     }
 
-    /// Dropbox does not use the address, so its folder is left alone.
+    /// Dropbox and OneDrive do not use the address, so their folder is left alone.
     pub fn drop_repeated_folder(&mut self) {
-        if !self.cfg.has_dropbox() {
+        if !self.cfg.has_dropbox() && !self.cfg.has_onedrive() {
             self.cfg.folder = folder_within(&self.cfg.dav_url, &self.cfg.folder);
             save_config(&self.cfg);
         }
@@ -428,6 +428,15 @@ impl Storage {
         self.cfg.dropbox_token = token.to_string();
         if token.is_empty() {
             forget_password(&self.cfg, secrets::DROPBOX);
+        }
+        save_config(&self.cfg);
+    }
+
+    /// An empty token signs out of OneDrive.
+    pub fn save_onedrive_token(&mut self, token: &str) {
+        self.cfg.onedrive_token = token.to_string();
+        if token.is_empty() {
+            forget_password(&self.cfg, secrets::ONEDRIVE);
         }
         save_config(&self.cfg);
     }

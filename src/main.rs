@@ -25,6 +25,7 @@ mod money;
 mod nextcloud;
 mod notify;
 mod oauth;
+mod onedrive;
 mod profiles;
 mod push;
 mod rebates;

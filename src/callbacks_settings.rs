@@ -43,6 +43,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let user: String = w.get_settings_dav_user().into();
             let pass: String = w.get_settings_dav_pass().into();
             st.storage.save_dropbox_token("");
+            st.storage.save_onedrive_token("");
             st.storage.save_folder(&w.get_cloud_folder());
             st.storage.save_dav_config(&url, &user, &pass);
             w.set_settings_dav_status(tr(&st.storage.cfg.lang, "t_connecting").into());

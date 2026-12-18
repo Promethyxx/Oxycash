@@ -1,5 +1,5 @@
 // oxycash-rs - remote.rs
-// The places a profile is synchronised to: the main service (WebDAV or Dropbox) and WebDAV 2.
+// The places a profile is synchronised to: the main service (WebDAV, Dropbox or OneDrive) and WebDAV 2.
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
@@ -10,6 +10,7 @@ use crate::config::{
 };
 use crate::dropbox::{self, Found, Mode};
 use crate::layout;
+use crate::onedrive;
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::webdav::{
     dav_adopt_folder, dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename,
@@ -64,6 +65,11 @@ pub enum Target {
         slug: String,
         folder: String,
     },
+    OneDrive {
+        token: String,
+        slug: String,
+        folder: String,
+    },
 }
 
 fn put(client: &Client, token: &str, name: &str, body: &str, cfg: &Config) -> bool {
@@ -98,6 +104,38 @@ fn get(client: &Client, token: &str, name: &str) -> Result<Option<String>, Strin
     Ok(found.map(|(text, _)| text))
 }
 
+fn onedrive_put(client: &Client, token: &str, name: &str, body: &str, cfg: &Config) -> bool {
+    let api = onedrive::Api::default();
+    match onedrive::upload(&api, client, token, name, body) {
+        Ok(()) => true,
+        Err(e) => {
+            log_dav(cfg, &format!("onedrive: upload {name} failed: {e}"));
+            false
+        }
+    }
+}
+
+fn prune_onedrive(client: &Client, token: &str, folder: &str, doc: &str, cfg: &Config) {
+    let api = onedrive::Api::default();
+    let names = match onedrive::list(&api, client, token, folder) {
+        Ok(names) => names,
+        Err(e) => {
+            log_dav(cfg, &format!("onedrive: list {folder} failed: {e}"));
+            return;
+        }
+    };
+    for name in excess_backups(names, doc) {
+        if let Err(e) = onedrive::delete(&api, client, token, &format!("{folder}/{name}")) {
+            log_dav(cfg, &format!("onedrive: delete {name} failed: {e}"));
+        }
+    }
+}
+
+fn onedrive_get(client: &Client, token: &str, name: &str) -> Result<Option<String>, String> {
+    let found = onedrive::download(&onedrive::Api::default(), client, token, name)?;
+    Ok(found.map(|(text, _)| text))
+}
+
 fn inside(folder: &str, name: &str) -> String {
     if folder.is_empty() {
         name.to_string()
@@ -122,7 +160,9 @@ impl Target {
     pub fn key(&self) -> String {
         match self {
             Target::Dav(dp) => format!("{} {} {}", dp.dav_url, dp.dav_user, old_folder(&dp.folder)),
-            Target::Dropbox { token, folder, .. } => format!("{token} {}", old_folder(folder)),
+            Target::Dropbox { token, folder, .. } | Target::OneDrive { token, folder, .. } => {
+                format!("{token} {}", old_folder(folder))
+            }
         }
     }
 
@@ -142,6 +182,8 @@ impl Target {
                 folder,
             )
             .map_err(|e| format!("dropbox: {e}"))?,
+            // OneDrive was added after the folder was renamed
+            Target::OneDrive { .. } => {}
         }
         if let Ok(mut adopted) = ADOPTED.lock() {
             adopted.insert(key);
@@ -152,7 +194,7 @@ impl Target {
     fn doc(&self) -> &str {
         match self {
             Target::Dav(dp) => &dp.slug,
-            Target::Dropbox { slug, .. } => slug,
+            Target::Dropbox { slug, .. } | Target::OneDrive { slug, .. } => slug,
         }
     }
 
@@ -166,6 +208,13 @@ impl Target {
                 &inside(folder, path),
             )
             .map_err(|e| format!("dropbox: {e}")),
+            Target::OneDrive { token, folder, .. } => onedrive::download(
+                &onedrive::Api::default(),
+                client,
+                token,
+                &inside(folder, path),
+            )
+            .map_err(|e| format!("onedrive: {e}")),
         }
     }
 
@@ -192,6 +241,23 @@ impl Target {
                     Ok(false) => Written::Conflict,
                     Err(e) => {
                         log_dav(cfg, &format!("dropbox: upload {name} failed: {e}"));
+                        Written::Failed
+                    }
+                }
+            }
+            Target::OneDrive { token, folder, .. } => {
+                let mode = match expect {
+                    Expect::Any => Mode::Overwrite,
+                    Expect::Absent => Mode::Add,
+                    Expect::Version(revision) => Mode::Update(revision),
+                };
+                let name = inside(folder, path);
+                let api = onedrive::Api::default();
+                match onedrive::replace(&api, client, token, &name, body, mode) {
+                    Ok(true) => Written::Done,
+                    Ok(false) => Written::Conflict,
+                    Err(e) => {
+                        log_dav(cfg, &format!("onedrive: upload {name} failed: {e}"));
                         Written::Failed
                     }
                 }
@@ -329,6 +395,19 @@ impl Target {
                     cfg,
                 );
             }
+            Target::OneDrive {
+                token,
+                slug,
+                folder,
+            } => {
+                onedrive_put(
+                    client,
+                    token,
+                    &inside(folder, &dav_marker_filename(slug)),
+                    &marker_body(slug, ts),
+                    cfg,
+                );
+            }
         }
     }
 
@@ -344,6 +423,16 @@ impl Target {
                 let name = format!("backup/oxycash_{slug}_{ts}.json");
                 put(client, token, &inside(folder, &name), json, cfg);
                 prune_dropbox(client, token, &inside(folder, "backup"), slug, cfg);
+            }
+            Target::OneDrive {
+                token,
+                slug,
+                folder,
+            } => {
+                let ts = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S");
+                let name = format!("backup/oxycash_{slug}_{ts}.json");
+                onedrive_put(client, token, &inside(folder, &name), json, cfg);
+                prune_onedrive(client, token, &inside(folder, "backup"), slug, cfg);
             }
         }
     }
@@ -366,6 +455,16 @@ impl Target {
                     None => Ok(None),
                 }
             }
+            Target::OneDrive { token, folder, .. } => {
+                let text = onedrive_get(client, token, &inside(folder, INDEX))
+                    .map_err(|e| log_dav(cfg, &format!("profiles: onedrive: {e}")))?;
+                match text {
+                    Some(text) => parse_index(&text)
+                        .map(Some)
+                        .ok_or_else(|| log_dav(cfg, "profiles: parse err")),
+                    None => Ok(None),
+                }
+            }
         }
     }
 
@@ -376,6 +475,9 @@ impl Target {
             }
             Target::Dropbox { token, folder, .. } => {
                 put(client, token, &inside(folder, INDEX), json, cfg);
+            }
+            Target::OneDrive { token, folder, .. } => {
+                onedrive_put(client, token, &inside(folder, INDEX), json, cfg);
             }
         }
     }
@@ -393,6 +495,13 @@ impl Target {
                 let (from, to) = (inside(folder, &from), inside(folder, &to));
                 if let Err(e) = dropbox::rename(&api, client, token, &from, &to) {
                     log_dav(cfg, &format!("dropbox: move {from} failed: {e}"));
+                }
+            }
+            Target::OneDrive { token, folder, .. } => {
+                let api = onedrive::Api::default();
+                let (from, to) = (inside(folder, &from), inside(folder, &to));
+                if let Err(e) = onedrive::rename(&api, client, token, &from, &to) {
+                    log_dav(cfg, &format!("onedrive: move {from} failed: {e}"));
                 }
             }
         }
@@ -422,6 +531,29 @@ impl Target {
                     });
                     if let Err(e) = moved {
                         log_dav(cfg, &format!("dropbox: move {from} failed: {e}"));
+                    }
+                }
+            }
+            Target::OneDrive {
+                token,
+                slug,
+                folder,
+            } => {
+                let api = onedrive::Api::default();
+                for (from, to) in [
+                    (dav_filename(slug), dav_filename(new_slug)),
+                    (dav_marker_filename(slug), dav_marker_filename(new_slug)),
+                ] {
+                    let (from, to) = (inside(folder, &from), inside(folder, &to));
+                    let moved = onedrive_get(client, token, &from).and_then(|found| match found {
+                        Some(text) => {
+                            onedrive::upload(&api, client, token, &to, &text)?;
+                            onedrive::delete(&api, client, token, &from)
+                        }
+                        None => Ok(()),
+                    });
+                    if let Err(e) = moved {
+                        log_dav(cfg, &format!("onedrive: move {from} failed: {e}"));
                     }
                 }
             }
@@ -455,5 +587,19 @@ mod tests {
             [Target::Dropbox { .. }, Target::Dav(_)]
         ));
         assert!(Config::default().targets("x").is_empty());
+    }
+
+    #[test]
+    fn onedrive_replaces_the_main_webdav_unless_dropbox_is_set() {
+        let mut cfg = Config {
+            dav_url: "https://a".into(),
+            dav_user: "u".into(),
+            dav_pass: "p".into(),
+            onedrive_token: "t".into(),
+            ..Config::default()
+        };
+        assert!(matches!(cfg.targets("x")[..], [Target::OneDrive { .. }]));
+        cfg.dropbox_token = "t".into();
+        assert!(matches!(cfg.targets("x")[..], [Target::Dropbox { .. }]));
     }
 }
