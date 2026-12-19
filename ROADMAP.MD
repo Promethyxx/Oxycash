@@ -7,7 +7,6 @@
 - WinGet release
 #### feat:
 - Automatic deduction of prices announced by Oxyshop
-- Credit card
 - Import from CSV, OFX and XLSX
 - Oxyshop ↔ Oxycash link
 - Shares tracking
