@@ -152,20 +152,50 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
     graphs.set_income_slices(pie_slices(income_parts, currency));
 }
 
+/// The share of each total in hundredths of a percent, adding up to exactly 100.
+pub(super) fn percent_labels(totals: &[Money]) -> Vec<String> {
+    let grand: f64 = totals.iter().map(|t| t.to_f64()).sum();
+    if grand <= 0.0 {
+        return vec!["0.00%".to_string(); totals.len()];
+    }
+    let exact: Vec<f64> = totals
+        .iter()
+        .map(|t| t.to_f64() / grand * 10_000.0)
+        .collect();
+    let mut units: Vec<i64> = exact.iter().map(|e| e.floor() as i64).collect();
+    let mut missing = 10_000 - units.iter().sum::<i64>();
+    let mut order: Vec<usize> = (0..exact.len()).collect();
+    order.sort_by(|&a, &b| (exact[b].fract()).total_cmp(&exact[a].fract()));
+    for i in order {
+        if missing <= 0 {
+            break;
+        }
+        units[i] += 1;
+        missing -= 1;
+    }
+    units
+        .iter()
+        .map(|u| format!("{}.{:02}%", u / 100, u % 100))
+        .collect()
+}
+
 /// The slices of a pie, drawn in the order given.
 fn pie_slices(parts: Vec<(String, Money, slint::Color)>, currency: &str) -> ModelRc<PieSlice> {
     let grand: Money = parts.iter().map(|(_, total, _)| *total).sum();
+    let totals: Vec<Money> = parts.iter().map(|(_, total, _)| *total).collect();
+    let labels = percent_labels(&totals);
     let mut start = 0.0_f64;
     let slices: Vec<PieSlice> = parts
         .into_iter()
-        .map(|(label, total, color)| {
+        .zip(labels)
+        .map(|((label, total, color), percent)| {
             let share = total.to_f64() / grand.to_f64();
             let path = pie_path(start, share);
             start += share;
             PieSlice {
                 label: label.into(),
                 amount: format!("{} {}", fmt(total), currency).into(),
-                percent: format!("{:.1}%", share * 100.0).into(),
+                percent: percent.into(),
                 color,
                 path: path.into(),
             }
@@ -363,6 +393,21 @@ mod tests {
             .map(|(name, total)| (name, total.to_f64()))
             .collect();
         assert_eq!(rows, [("salary".into(), 100.0), ("home".into(), 30.0)]);
+    }
+
+    #[test]
+    fn percentages_add_up_to_exactly_one_hundred() {
+        let totals: Vec<Money> = [536.0, 208.0, 60.0, 60.0, 41.0, 36.0, 36.0, 17.0, 6.0, 2.0]
+            .into_iter()
+            .map(Money::from)
+            .collect();
+        let labels = percent_labels(&totals);
+        let sum: f64 = labels
+            .iter()
+            .filter_map(|l| l.trim_end_matches('%').parse::<f64>().ok())
+            .sum();
+        assert!((sum - 100.0).abs() < 1e-9, "{labels:?}");
+        assert_eq!(percent_labels(&[Money::ZERO]), ["0.00%"]);
     }
 
     #[test]

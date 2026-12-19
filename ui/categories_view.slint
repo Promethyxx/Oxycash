@@ -37,7 +37,7 @@ export component CategoriesView inherits Flickable {
                 if row.id == "" : Text { text: row.label; font-size: 15px + Palette.font-offset; font-weight: 600; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
                 Text { text: row.count; font-size: 13px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
                 Text { text: row.amount; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.text; vertical-alignment: center; }
-                Text { text: row.percent; font-size: 13px + Palette.font-offset; color: Palette.text2; vertical-alignment: center; min-width: 48px; horizontal-alignment: right; }
+                Text { text: row.percent; font-size: 13px + Palette.font-offset; color: Palette.text2; vertical-alignment: center; min-width: 58px; horizontal-alignment: right; }
                 Rectangle {
                     width: 28px;
                     if row.removable : TouchArea { clicked => { Details.delete-category(row.id); } }
