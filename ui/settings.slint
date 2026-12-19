@@ -328,7 +328,7 @@ export component SettingsView inherits Rectangle {
     in property <string>     data-dir-display: "";
     in property <string>     backup-dir-display: "";
 
-    // Main cloud service: 0 Nextcloud, 1 Dropbox, 2 WebDAV, 3 OneDrive
+    // Main cloud service: 0 Nextcloud, 1 Dropbox, 2 WebDAV, 3 OneDrive, 4 Google Drive
     in-out property <int>    cloud-provider: 0;
     in-out property <string> cloud-server: "";
     in-out property <string> cloud-folder: "";
@@ -336,8 +336,9 @@ export component SettingsView inherits Rectangle {
     in property <bool>       nextcloud-connected: false;
     in property <bool>       dropbox-connected: false;
     in property <bool>       onedrive-connected: false;
+    in property <bool>       google-connected: false;
 
-    property <[string]> cloud-names: ["Nextcloud", "Dropbox", "WebDAV", "OneDrive"];
+    property <[string]> cloud-names: ["Nextcloud", "Dropbox", "WebDAV", "OneDrive", "Google Drive"];
 
     callback cloud-connect();
     callback cloud-save-folder();
@@ -502,6 +503,7 @@ export component SettingsView inherits Rectangle {
                 { code: "0", name: "Nextcloud" },
                 { code: "1", name: "Dropbox" },
                 { code: "3", name: "OneDrive" },
+                { code: "4", name: "Google Drive" },
                 { code: "2", name: "WebDAV" },
             ];
             current: root.cloud-provider;
@@ -522,8 +524,8 @@ export component SettingsView inherits Rectangle {
                 value <=> root.cloud-folder;
             }
             Text {
-                text: "→ " + (root.cloud-provider == 1 ? "Dropbox/" : root.cloud-provider == 3 ? "OneDrive/Apps/" : "")
-                    + Details.cloud-path(root.cloud-provider == 1 || root.cloud-provider == 3 ? "" : root.dav-url,
+                text: "→ " + (root.cloud-provider == 1 ? "Dropbox/" : root.cloud-provider == 3 ? "OneDrive/Apps/" : root.cloud-provider == 4 ? "Google Drive (app data)/" : "")
+                    + Details.cloud-path(root.cloud-provider == 1 || root.cloud-provider == 3 || root.cloud-provider == 4 ? "" : root.dav-url,
                         root.cloud-folder, root.cloud-folder == Details.saved-folder);
                 font-size: 12px + Palette.font-offset;
                 color: Palette.text3;
@@ -531,7 +533,8 @@ export component SettingsView inherits Rectangle {
             }
             if (root.cloud-provider == 0 && root.nextcloud-connected)
                 || (root.cloud-provider == 1 && root.dropbox-connected)
-                || (root.cloud-provider == 3 && root.onedrive-connected) : Text {
+                || (root.cloud-provider == 3 && root.onedrive-connected)
+                || (root.cloud-provider == 4 && root.google-connected) : Text {
                 text: "✅ " + I18n.cfg-connected;
                 font-size: 14px + Palette.font-offset;
                 color: Palette.teal;
@@ -552,7 +555,8 @@ export component SettingsView inherits Rectangle {
                 }
                 if (root.cloud-provider == 0 && root.nextcloud-connected)
                     || (root.cloud-provider == 1 && root.dropbox-connected)
-                    || (root.cloud-provider == 3 && root.onedrive-connected) : ActionBtn {
+                    || (root.cloud-provider == 3 && root.onedrive-connected)
+                    || (root.cloud-provider == 4 && root.google-connected) : ActionBtn {
                     label: I18n.cfg-save;
                     bg-color: Palette.teal; text-color: #1a1a1a;
                     clicked => { root.cloud-save-folder(); }
@@ -563,7 +567,8 @@ export component SettingsView inherits Rectangle {
                     clicked => { root.clear-dav(); }
                 }
                 if (root.cloud-provider == 1 && root.dropbox-connected)
-                    || (root.cloud-provider == 3 && root.onedrive-connected) : ActionBtn {
+                    || (root.cloud-provider == 3 && root.onedrive-connected)
+                    || (root.cloud-provider == 4 && root.google-connected) : ActionBtn {
                     label: I18n.cfg-clear;
                     bg-color: Palette.card; text-color: Palette.text2;
                     clicked => { root.cloud-disconnect(); }

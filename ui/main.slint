@@ -223,6 +223,7 @@ export component AppWindow inherits Window {
     in property <bool>       nextcloud-connected: false;
     in property <bool>       dropbox-connected:   false;
     in property <bool>       onedrive-connected:  false;
+    in property <bool>       google-connected:    false;
     callback cloud-connect();
     callback cloud-disconnect();
     in property <string>    currency:        "CHF";
@@ -669,6 +670,7 @@ export component AppWindow inherits Window {
                 nextcloud-connected: root.nextcloud-connected;
                 dropbox-connected:   root.dropbox-connected;
                 onedrive-connected:  root.onedrive-connected;
+                google-connected:    root.google-connected;
                 cloud-connect    => { root.cloud-connect(); }
                 cloud-disconnect => { root.cloud-disconnect(); }
                 dav-url   <=>  settings-dav-url;

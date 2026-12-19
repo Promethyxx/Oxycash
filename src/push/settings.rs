@@ -124,6 +124,8 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
         (callbacks_cloud::DROPBOX, "Dropbox")
     } else if cfg.has_onedrive() {
         (callbacks_cloud::ONEDRIVE, "OneDrive")
+    } else if cfg.has_google() {
+        (callbacks_cloud::GOOGLE, "Google Drive")
     } else if nextcloud_server.is_some() {
         (callbacks_cloud::NEXTCLOUD, "Nextcloud")
     } else if cfg.has_dav() {
@@ -138,8 +140,13 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_cloud_server(nextcloud_server.unwrap_or_default().into());
     window.set_dropbox_connected(cfg.has_dropbox());
     window.set_onedrive_connected(!cfg.has_dropbox() && cfg.has_onedrive());
+    window.set_google_connected(!cfg.has_dropbox() && !cfg.has_onedrive() && cfg.has_google());
     window.set_nextcloud_connected(
-        !cfg.has_dropbox() && !cfg.has_onedrive() && cfg.has_dav() && nextcloud_server.is_some(),
+        !cfg.has_dropbox()
+            && !cfg.has_onedrive()
+            && !cfg.has_google()
+            && cfg.has_dav()
+            && nextcloud_server.is_some(),
     );
 
     let prof = state.storage.active_profile();

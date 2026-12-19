@@ -1,5 +1,5 @@
 // oxycash-rs - callbacks_cloud.rs
-// Browser sign-in to Nextcloud, Dropbox and OneDrive.
+// Browser sign-in to Nextcloud, Dropbox, OneDrive and Google Drive.
 use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -11,12 +11,13 @@ use crate::push::push_settings;
 use crate::state::{AppState, lock};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client};
-use crate::{AppWindow, Details, dropbox, nextcloud, oauth, onedrive, sync};
+use crate::{AppWindow, Details, dropbox, google, nextcloud, oauth, onedrive, sync};
 
 pub const NEXTCLOUD: i32 = 0;
 pub const DROPBOX: i32 = 1;
 pub const WEBDAV: i32 = 2;
 pub const ONEDRIVE: i32 = 3;
+pub const GOOGLE: i32 = 4;
 
 const GIVE_UP_AFTER: Duration = Duration::from_secs(10 * 60);
 const POLL_EVERY: Duration = Duration::from_secs(2);
@@ -32,6 +33,7 @@ enum Connected {
     },
     Dropbox(String),
     OneDrive(String),
+    Google(String),
 }
 
 #[cfg(not(target_os = "android"))]
@@ -135,6 +137,18 @@ fn sign_in_onedrive(attempt: u64) -> Result<Option<Connected>, String> {
     Ok(Some(Connected::OneDrive(token)))
 }
 
+fn sign_in_google(attempt: u64) -> Result<Option<Connected>, String> {
+    let client = make_client()?;
+    let api = google::Api::default();
+    let login = oauth::start(&api.provider)?;
+    open_browser(&login.url)?;
+    let Some(code) = login.wait(GIVE_UP_AFTER, || cancelled(attempt))? else {
+        return Ok(None);
+    };
+    let token = login.finish(&api.provider, &client, &code)?;
+    Ok(Some(Connected::Google(token)))
+}
+
 fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
     let mut st = lock(state);
     // The data found on the service replaces what is on screen.
@@ -151,15 +165,23 @@ fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
             };
             st.storage.save_dropbox_token("");
             st.storage.save_onedrive_token("");
+            st.storage.save_google_token("");
             st.storage.save_dav_config(&url, &user, &pass);
         }
         Connected::Dropbox(token) => {
             st.storage.save_onedrive_token("");
+            st.storage.save_google_token("");
             st.storage.save_dropbox_token(&token);
         }
         Connected::OneDrive(token) => {
             st.storage.save_dropbox_token("");
+            st.storage.save_google_token("");
             st.storage.save_onedrive_token(&token);
+        }
+        Connected::Google(token) => {
+            st.storage.save_dropbox_token("");
+            st.storage.save_onedrive_token("");
+            st.storage.save_google_token(&token);
         }
     }
     reload(w, state, st);
@@ -236,6 +258,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 let result = match provider {
                     DROPBOX => sign_in_dropbox(attempt),
                     ONEDRIVE => sign_in_onedrive(attempt),
+                    GOOGLE => sign_in_google(attempt),
                     _ => sign_in_nextcloud(&server, attempt),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
@@ -272,6 +295,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mut st = lock(&state);
             st.storage.save_dropbox_token("");
             st.storage.save_onedrive_token("");
+            st.storage.save_google_token("");
             st.storage.load();
             let lang = st.storage.cfg.lang.clone();
             w.set_sync_status(status_str(st.storage.status()).into());
