@@ -20,6 +20,7 @@ impl Default for Api {
                 authorize_url: "https://www.dropbox.com/oauth2/authorize".into(),
                 token_url: "https://api.dropboxapi.com/oauth2/token".into(),
                 client_id: APP_KEY.into(),
+                client_secret: None,
                 redirect: format!("http://localhost:{PORT}/"),
                 query: vec![("token_access_type", "offline")],
                 vault: None,

@@ -22,6 +22,7 @@ impl Default for Api {
                     .into(),
                 token_url: "https://login.microsoftonline.com/common/oauth2/v2.0/token".into(),
                 client_id: CLIENT_ID.into(),
+                client_secret: None,
                 redirect: format!("http://localhost:{PORT}/"),
                 query: vec![("scope", "Files.ReadWrite.AppFolder offline_access")],
                 vault: Some(secrets::ONEDRIVE),

@@ -34,6 +34,8 @@ pub struct Provider {
     pub authorize_url: String,
     pub token_url: String,
     pub client_id: String,
+    /// Sent with the sign-in for services that want one even from an app everyone can read.
+    pub client_secret: Option<String>,
     pub redirect: String,
     pub query: Vec<(&'static str, &'static str)>,
     /// Vault account that keeps the refresh token when the service replaces it.
@@ -203,10 +205,13 @@ fn token_request(
     client: &Client,
     fields: &[(&str, &str)],
 ) -> Result<serde_json::Value, String> {
-    let body = form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(fields)
-        .append_pair("client_id", &provider.client_id)
-        .finish();
+    let mut form = form_urlencoded::Serializer::new(String::new());
+    form.extend_pairs(fields)
+        .append_pair("client_id", &provider.client_id);
+    if let Some(secret) = &provider.client_secret {
+        form.append_pair("client_secret", secret);
+    }
+    let body = form.finish();
     let response = client
         .post(&provider.token_url)
         .header("Content-Type", "application/x-www-form-urlencoded")
@@ -307,6 +312,7 @@ mod tests {
             authorize_url: "https://example.com/authorize".into(),
             token_url: String::new(),
             client_id: "id".into(),
+            client_secret: None,
             redirect: format!("http://localhost:{PORT}/"),
             query: vec![("scope", "files")],
             vault: None,
