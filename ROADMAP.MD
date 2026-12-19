@@ -1,17 +1,17 @@
 ## Roadmap
 
 ### 🟢 IN PROGRESS
+
 ### 🟡 NEXT
 #### chore:
-- Add languages: Arabic, Egyptian Arabic, Iranian Persian, Urdu
 - WinGet release
 #### feat:
-- Automatic deduction of prices announced by Oxyshop
 - Import from CSV, OFX and XLSX
-- Oxyshop ↔ Oxycash link
 - Shares tracking
 
 ### 🔵 LATER
 #### ci:
 - Automate WinGet updates through CI
+#### chore:
+- Add languages: Arabic, Egyptian Arabic, Iranian Persian, Urdu
 ---
