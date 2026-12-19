@@ -20,6 +20,11 @@ export struct DebtItem {
     date: string,
     receivable: bool,
     card: bool,
+    rate: float,
+    fee: float,
+    show-rate: bool,
+    show-fee: bool,
+    charges: string,
     show-pursuit: bool,
     show-neg: bool,
     show-status: bool,
@@ -440,6 +445,21 @@ component DebtCard inherits Rectangle {
                     }
                 }
 
+                if root.fields-open : HorizontalLayout {
+                    spacing: 4px;
+                    for chip[i] in [I18n.deb-rate, I18n.deb-fee] : Rectangle {
+                        property <bool> on: i == 0 ? debt.show-rate : debt.show-fee;
+                        horizontal-stretch: 1;
+                        height: 28px;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: on ? Palette.teal : Palette.card-border;
+                        background: on ? Palette.teal.with-alpha(0.2) : transparent;
+                        TouchArea { clicked => { root.update-field(debt.idx, "extra:" + (i == 0 ? "rate" : "fee"), on ? "0" : "1"); } }
+                        Text { text: chip; font-size: 13px + Palette.font-offset; font-weight: 600; color: on ? Palette.teal : Palette.text2; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                    }
+                }
+
                 if debt.show-pursuit : HorizontalLayout {
                     spacing: 6px;
                 Text { text: I18n.deb-pursuit; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
@@ -481,6 +501,55 @@ component DebtCard inherits Rectangle {
                         changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "balance-ok", self.text); } }
                     }
                 }
+                }
+                if debt.show-rate : HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: I18n.deb-rate; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 130px; overflow: elide; }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 28px;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: Palette.card-border;
+                        background: #00000020;
+                        TextInput {
+                            text: debt.rate;
+                            font-size: 14px + Palette.font-offset;
+                            color: Palette.amber;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            input-type: decimal;
+                            accepted => { root.update-field(debt.idx, "rate", self.text); }
+                            changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "rate", self.text); } }
+                        }
+                    }
+                }
+                if debt.show-fee : HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: I18n.deb-fee; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 130px; overflow: elide; }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 28px;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: Palette.card-border;
+                        background: #00000020;
+                        TextInput {
+                            text: debt.fee;
+                            font-size: 14px + Palette.font-offset;
+                            color: Palette.amber;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            input-type: decimal;
+                            accepted => { root.update-field(debt.idx, "fee", self.text); }
+                            changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "fee", self.text); } }
+                        }
+                    }
+                }
+                if debt.charges != "" : HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: I18n.deb-charges; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: debt.charges; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.amber; vertical-alignment: center; }
                 }
                 if debt.show-status : HorizontalLayout {
                     spacing: 6px;

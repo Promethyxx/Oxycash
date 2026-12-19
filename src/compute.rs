@@ -157,6 +157,63 @@ pub fn debt_stats(data: &AppData, id: &str) -> DebtStats {
     s
 }
 
+pub struct DebtCharges {
+    pub months: [Money; 12],
+    pub total: Money,
+}
+
+/// Interest and fees added to a debt, month after month, from the month following the first one
+/// that holds a payment (or the current month when none does). Payments, planned or made, lower
+/// what is left before the next month is charged.
+pub fn debt_charges(data: &AppData, debt: &Debt, current: usize) -> DebtCharges {
+    let mut out = DebtCharges {
+        months: [Money::ZERO; 12],
+        total: Money::ZERO,
+    };
+    if debt.id.is_empty() || (debt.rate <= 0.0 && debt.fee.is_zero()) {
+        return out;
+    }
+    let mut flow = [Money::ZERO; 12];
+    for (mi, key) in MONTHS.iter().enumerate() {
+        let Some(m) = data.months.get(*key) else {
+            continue;
+        };
+        for lines in [&m.income, &m.withdrawals, &m.fixed, &m.variables] {
+            for l in lines
+                .iter()
+                .filter(|l| l.debt_id.as_deref() == Some(debt.id.as_str()))
+            {
+                flow[mi] += l.budget_total().max(l.paid());
+            }
+        }
+    }
+    let first = flow
+        .iter()
+        .position(|f| *f > Money::ZERO)
+        .unwrap_or(current.min(MONTHS.len() - 1));
+    let base = if debt.balance_ok > Money::ZERO {
+        debt.balance_ok
+    } else {
+        debt.balance
+    };
+    let mut left = base
+        - data
+            .paid_elsewhere
+            .get(&debt.id)
+            .copied()
+            .unwrap_or_default();
+    for (mi, spent) in flow.iter().enumerate() {
+        if mi > first && left > Money::ZERO {
+            let charge = Money::from(left.to_f64() * debt.rate / 1200.0) + debt.fee;
+            out.months[mi] = charge;
+            out.total += charge;
+            left += charge;
+        }
+        left -= *spent;
+    }
+    out
+}
+
 pub fn debt_month_amounts(data: &AppData, id: &str) -> [Money; 12] {
     let mut out = [Money::ZERO; 12];
     if id.is_empty() {
@@ -334,7 +391,7 @@ pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
             } else {
                 d.balance
             };
-            let left = target - paid;
+            let left = target + debt_charges(data, d, MONTHS.len() - 1).total - paid;
             if left <= Money::ZERO {
                 return None;
             }
@@ -349,6 +406,8 @@ pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
                 date: d.date.clone(),
                 receivable: d.receivable,
                 kind: d.kind.clone(),
+                rate: d.rate,
+                fee: d.fee,
                 extras: d.extras.clone(),
                 notes: d.notes.clone(),
             })
@@ -538,6 +597,41 @@ mod tests {
             "missing",
             ""
         ));
+    }
+
+    #[test]
+    fn a_debt_without_rate_or_fee_never_changes() {
+        let mut data = AppData::new_empty();
+        data.debts.push(Debt {
+            id: "d1".into(),
+            balance: 1000.0.into(),
+            ..Debt::default()
+        });
+        assert!(debt_charges(&data, &data.debts[0], 0).total.is_zero());
+    }
+
+    #[test]
+    fn interest_and_fees_are_added_until_the_debt_is_paid() {
+        let mut data = AppData::new_empty();
+        data.debts.push(Debt {
+            id: "d1".into(),
+            balance: 1200.0.into(),
+            rate: 12.0,
+            fee: 5.0.into(),
+            ..Debt::default()
+        });
+        if let Some(month) = data.months.get_mut("JAN") {
+            month.variables.push(Line {
+                bank: 200.0.into(),
+                debt_id: Some("d1".into()),
+                ..Line::new("Card")
+            });
+        }
+        let charges = debt_charges(&data, &data.debts[0], 0);
+        assert_eq!(charges.months[0], Money::ZERO);
+        assert_eq!(charges.months[1].to_f64(), 15.0);
+        assert_eq!(charges.months[2].to_f64(), 15.15);
+        assert!(charges.total > Money::from(100.0));
     }
 
     #[test]

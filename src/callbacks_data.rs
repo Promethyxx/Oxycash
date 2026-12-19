@@ -48,6 +48,16 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
                 }
             }
             "status" => d.status = v,
+            "rate" => {
+                if let Some(n) = money::parse_number(&v) {
+                    d.rate = n.max(0.0);
+                }
+            }
+            "fee" => {
+                if let Some(n) = money::parse(&v) {
+                    d.fee = n.max(Money::ZERO);
+                }
+            }
             "kind" => {
                 d.kind = if v == "1" {
                     KIND_CREDIT_CARD.to_string()
@@ -67,6 +77,8 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
                         "pursuit" => d.pursuit.clear(),
                         "balance-ok" => d.balance_ok = Money::ZERO,
                         "status" => d.status.clear(),
+                        "rate" => d.rate = 0.0,
+                        "fee" => d.fee = Money::ZERO,
                         _ => {}
                     }
                 }

@@ -31,6 +31,10 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+fn is_zero_rate(rate: &f64) -> bool {
+    *rate == 0.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Payment {
     pub date: String, // YYYY-MM-DD
@@ -325,6 +329,12 @@ pub struct Debt {
     /// Empty for a plain debt, `credit_card` for a card
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub kind: String,
+    /// Yearly interest in percent, charged each month on what is left
+    #[serde(default, skip_serializing_if = "is_zero_rate")]
+    pub rate: f64,
+    /// Charged each month while something is left
+    #[serde(default, skip_serializing_if = "Money::is_zero")]
+    pub fee: Money,
     /// Optional built-in fields turned on for this debt
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<String>,

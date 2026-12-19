@@ -1,8 +1,8 @@
 // oxycash-rs - push/debts.rs
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::compute::{debt_month_amounts, debt_stats};
-use crate::model::{KIND_CREDIT_CARD, fmt};
+use crate::compute::{debt_charges, debt_month_amounts, debt_stats};
+use crate::model::{KIND_CREDIT_CARD, MONTHS, detect_budget_month, fmt};
 use crate::money::Money;
 use crate::state::AppState;
 use crate::{AppWindow, DebtItem, NoteItem};
@@ -38,6 +38,10 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
     window.set_debts_has_receivable(has_receivable);
     window.set_debts_settled(settled);
 
+    let current = MONTHS
+        .iter()
+        .position(|&m| m == detect_budget_month(state.storage.cfg.month_start))
+        .unwrap_or(0);
     let items: Vec<DebtItem> = debts
         .iter()
         .enumerate()
@@ -58,7 +62,8 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
             } else {
                 d.balance
             };
-            let left = target - ds.paid;
+            let charges = debt_charges(&state.storage.data, d, current);
+            let left = target + charges.total - ds.paid;
             let cleared = ds.paid > Money::ZERO && left <= Money::ZERO;
             let level = if ds.planned > Money::ZERO || cleared {
                 2
@@ -79,6 +84,15 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
                 card: d.kind == KIND_CREDIT_CARD,
                 show_pursuit: d.extras.iter().any(|k| k == "pursuit") || !d.pursuit.is_empty(),
                 show_neg: d.extras.iter().any(|k| k == "balance-ok") || d.balance_ok > Money::ZERO,
+                rate: d.rate as f32,
+                fee: d.fee.to_f32(),
+                show_rate: d.extras.iter().any(|k| k == "rate") || d.rate > 0.0,
+                show_fee: d.extras.iter().any(|k| k == "fee") || !d.fee.is_zero(),
+                charges: if charges.total > Money::ZERO {
+                    fmt(charges.total).into()
+                } else {
+                    SharedString::default()
+                },
                 show_status: d.extras.iter().any(|k| k == "status") || !d.status.is_empty(),
                 notes: ModelRc::new(VecModel::from(
                     d.notes
