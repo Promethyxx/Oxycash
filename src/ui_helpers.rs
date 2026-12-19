@@ -2,7 +2,7 @@
 // Slint model builders, color/theme helpers, toast, tab↔month-key conversions, status_str.
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
-use crate::model::{Line, fmt};
+use crate::model::{Category, Line, fmt};
 use crate::money::Money;
 use crate::storage::SyncStatus;
 use crate::theme::{DARK, LIGHT};
@@ -10,7 +10,7 @@ use crate::{AppWindow, LineItem, Palette, PaymentItem, Tab};
 
 // ── Slint model builders ──────────────────────────────────────────────────────
 
-pub fn make_line_items(lines: &[Line]) -> ModelRc<LineItem> {
+pub fn make_line_items(lines: &[Line], categories: &[Category]) -> ModelRc<LineItem> {
     let items: Vec<LineItem> = lines
         .iter()
         .enumerate()
@@ -33,7 +33,12 @@ pub fn make_line_items(lines: &[Line]) -> ModelRc<LineItem> {
                 has_debt: l.debt_id.is_some(),
                 due: l.due.as_str().into(),
                 doc_number: l.doc_number.as_str().into(),
-                category: l.category.as_str().into(),
+                category: categories
+                    .iter()
+                    .find(|c| c.id == l.category)
+                    .map_or("", |c| c.name.as_str())
+                    .into(),
+                category_id: l.category.as_str().into(),
             }
         })
         .collect();

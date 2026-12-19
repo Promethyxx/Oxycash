@@ -20,6 +20,7 @@ pub fn push_categories(window: &AppWindow, state: &AppState) {
     let rows: Vec<CategoryRow> = stats
         .iter()
         .map(|s| CategoryRow {
+            id: s.id.clone().into(),
             name: s.name.clone().into(),
             label: category_label(lang, &s.name).into(),
             amount: format!("{} {}", fmt(s.total), currency).into(),
@@ -30,8 +31,8 @@ pub fn push_categories(window: &AppWindow, state: &AppState) {
             }
             .into(),
             count: i32::try_from(s.count).unwrap_or(i32::MAX),
-            color: category_color(data, &s.name),
-            removable: !s.name.is_empty(),
+            color: category_color(data, &s.id),
+            removable: !s.id.is_empty(),
         })
         .collect();
     Graphs::get(window).set_category_rows(ModelRc::new(VecModel::from(rows)));

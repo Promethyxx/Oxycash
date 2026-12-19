@@ -138,7 +138,7 @@ pub fn push_charts(window: &AppWindow, state: &AppState) {
     let expense_parts = by_total
         .into_iter()
         .map(|s| {
-            let color = category_color(data, &s.name);
+            let color = category_color(data, &s.id);
             (category_label(lang, &s.name), s.total, color)
         })
         .collect();
@@ -178,12 +178,11 @@ fn pie_slices(parts: Vec<(String, Money, slint::Color)>, currency: &str) -> Mode
 fn income_totals(data: &AppData) -> Vec<(String, Money)> {
     let mut by_name: BTreeMap<&str, Money> = BTreeMap::new();
     for line in data.months.values().flat_map(|m| &m.income) {
-        let name = if line.category.is_empty() {
-            &line.name
-        } else {
-            &line.category
+        let name = match data.category_name(&line.category) {
+            "" => line.name.as_str(),
+            category => category,
         };
-        *by_name.entry(name.as_str()).or_default() += line.budget_total().max(line.paid());
+        *by_name.entry(name).or_default() += line.budget_total().max(line.paid());
     }
     let mut totals: Vec<(String, Money)> = by_name
         .into_iter()
@@ -195,6 +194,7 @@ fn income_totals(data: &AppData) -> Vec<(String, Money)> {
 }
 
 pub(super) struct CategoryStat {
+    pub id: String,
     pub name: String,
     pub total: Money,
     pub count: usize,
@@ -210,7 +210,7 @@ pub(super) fn category_label(lang: &str, name: &str) -> String {
 
 /// Fixed and variable expenses of the year per category: every known category, then the uncategorized ones.
 pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
-    let mut by_name: BTreeMap<&str, (Money, usize)> = BTreeMap::new();
+    let mut by_id: BTreeMap<&str, (Money, usize)> = BTreeMap::new();
     for line in data
         .months
         .values()
@@ -220,31 +220,34 @@ pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
         if spent.is_zero() {
             continue;
         }
-        let entry = by_name.entry(line.category.as_str()).or_default();
+        let id = if data.categories.iter().any(|c| c.id == line.category) {
+            line.category.as_str()
+        } else {
+            ""
+        };
+        let entry = by_id.entry(id).or_default();
         entry.0 += spent;
         entry.1 += 1;
     }
     let mut stats: Vec<CategoryStat> = data
         .categories
         .iter()
-        .map(|name| {
-            let (total, count) = by_name.remove(name.as_str()).unwrap_or_default();
+        .map(|category| {
+            let (total, count) = by_id.remove(category.id.as_str()).unwrap_or_default();
             CategoryStat {
-                name: name.clone(),
+                id: category.id.clone(),
+                name: category.name.clone(),
                 total,
                 count,
             }
         })
         .collect();
-    stats.extend(
-        by_name
-            .into_iter()
-            .map(|(name, (total, count))| CategoryStat {
-                name: name.to_string(),
-                total,
-                count,
-            }),
-    );
+    stats.extend(by_id.into_iter().map(|(id, (total, count))| CategoryStat {
+        id: id.to_string(),
+        name: String::new(),
+        total,
+        count,
+    }));
     stats
 }
 
@@ -261,10 +264,10 @@ const CATEGORY_COLORS: [(u8, u8, u8); 10] = [
     (0x8F, 0xB8, 0xA8),
 ];
 
-pub(super) fn category_color(data: &AppData, name: &str) -> slint::Color {
+pub(super) fn category_color(data: &AppData, id: &str) -> slint::Color {
     data.categories
         .iter()
-        .position(|c| c == name)
+        .position(|c| c.id == id)
         .map_or(slint::Color::from_rgb_u8(0x8A, 0x86, 0x80), palette_color)
 }
 
@@ -308,6 +311,7 @@ mod tests {
     fn stats_list_every_category_and_the_uncategorized_spending() {
         let mut data = AppData::new_empty();
         data.categories = vec!["food".into(), "home".into()];
+        let food = data.categories[0].id.clone();
         let line = |category: &str, bank: f64| Line {
             bank: bank.into(),
             category: category.into(),
@@ -316,7 +320,7 @@ mod tests {
         data.months.insert(
             "JAN".into(),
             Month {
-                variables: vec![line("food", 30.0), line("food", 20.0), line("", 10.0)],
+                variables: vec![line(&food, 30.0), line(&food, 20.0), line("", 10.0)],
                 ..Default::default()
             },
         );
@@ -331,6 +335,8 @@ mod tests {
     #[test]
     fn income_is_grouped_by_category_then_by_name() {
         let mut data = AppData::new_empty();
+        data.categories = vec!["home".into()];
+        let home = data.categories[0].id.clone();
         let line = |name: &str, category: &str, bank: f64| Line {
             bank: bank.into(),
             category: category.into(),
@@ -341,8 +347,8 @@ mod tests {
             Month {
                 income: vec![
                     line("salary", "", 100.0),
-                    line("rent", "home", 20.0),
-                    line("parking", "home", 10.0),
+                    line("rent", &home, 20.0),
+                    line("parking", &home, 10.0),
                     line("empty", "", 0.0),
                 ],
                 ..Default::default()

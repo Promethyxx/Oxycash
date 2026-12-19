@@ -174,14 +174,10 @@ pub fn register(window: &AppWindow, state: &Shared) {
             let Some(w) = ww.upgrade() else {
                 return;
             };
-            let name = name.trim().to_string();
             let mut st = lock(&state_ref);
-            let categories = &mut st.storage.data.categories;
-            if name.is_empty() || categories.contains(&name) {
+            if !st.storage.data.add_category(&name) {
                 return;
             }
-            categories.push(name);
-            categories.sort_by_key(|c| c.to_lowercase());
             st.storage.save();
             push_details(&w, &st);
             push_categories(&w, &st);
@@ -190,26 +186,30 @@ pub fn register(window: &AppWindow, state: &Shared) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        details.on_delete_category(move |name| {
+        details.on_rename_category(move |id, name| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
-            let data = &mut st.storage.data;
-            data.categories.retain(|c| c != name.as_str());
-            for month in data.months.values_mut() {
-                for lines in [
-                    &mut month.income,
-                    &mut month.withdrawals,
-                    &mut month.fixed,
-                    &mut month.variables,
-                ] {
-                    for line in lines.iter_mut().filter(|l| l.category == name.as_str()) {
-                        line.category.clear();
-                    }
-                }
+            if st.storage.data.rename_category(&id, &name) {
+                st.storage.save();
             }
+            push_details(&w, &st);
+            push_month(&w, &st);
+            push_categories(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        details.on_delete_category(move |id| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            st.storage.data.delete_category(&id);
             st.storage.save();
+            push_details(&w, &st);
             push_month(&w, &st);
             push_categories(&w, &st);
         });

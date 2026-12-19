@@ -2,6 +2,7 @@
 // Direct mapping of core/model.py
 use crate::money::Money;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -75,6 +76,78 @@ pub struct Line {
     /// Set on the income line a refund creates
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rebate_id: String,
+}
+
+const CATEGORY_PREFIX: &str = "c_";
+
+fn category_id_from(seed: &str) -> String {
+    let digest = Sha256::digest(seed.as_bytes());
+    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("{CATEGORY_PREFIX}{hex}")
+}
+
+fn is_category_id(text: &str) -> bool {
+    text.strip_prefix(CATEGORY_PREFIX).is_some_and(|hex| {
+        hex.len() == 16 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+/// A category of expenses. Lines point to it by `id`, so it can be renamed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "CategoryRepr")]
+pub struct Category {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CategoryRepr {
+    Name(String),
+    Full {
+        #[serde(default)]
+        id: String,
+        name: String,
+    },
+}
+
+impl From<CategoryRepr> for Category {
+    fn from(repr: CategoryRepr) -> Self {
+        match repr {
+            CategoryRepr::Full { id, name } if is_category_id(&id) => Self { id, name },
+            CategoryRepr::Full { name, .. } | CategoryRepr::Name(name) => Self::legacy(name),
+        }
+    }
+}
+
+impl Category {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            id: category_id_from(&new_id()),
+            name: name.into(),
+        }
+    }
+
+    /// The categories written before they had an identifier get one made from their name,
+    /// so that every file and every device agrees on it.
+    fn legacy(name: String) -> Self {
+        Self {
+            id: category_id_from(&format!("category:{name}")),
+            name,
+        }
+    }
+}
+
+impl From<&str> for Category {
+    fn from(name: &str) -> Self {
+        Self::new(name)
+    }
+}
+
+impl PartialEq<&str> for Category {
+    fn eq(&self, other: &&str) -> bool {
+        self.name == *other
+    }
 }
 
 /// A discount or refund on the bills carrying a name.
@@ -576,7 +649,7 @@ pub struct AppData {
     #[serde(rename = "viabilite")]
     pub projection: ProjectionConfig,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub categories: Vec<String>,
+    pub categories: Vec<Category>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rebates: Vec<Rebate>,
     /// Unset in a profile written before the tabs became per profile
@@ -648,7 +721,74 @@ impl AppData {
     }
 
     pub fn from_json(s: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(s)
+        let mut data: Self = serde_json::from_str(s)?;
+        data.normalize_categories();
+        Ok(data)
+    }
+
+    fn lines_mut(&mut self) -> impl Iterator<Item = &mut Line> {
+        self.months
+            .values_mut()
+            .flat_map(|month| {
+                [
+                    &mut month.income,
+                    &mut month.withdrawals,
+                    &mut month.fixed,
+                    &mut month.variables,
+                ]
+            })
+            .flatten()
+    }
+
+    /// Lines written before categories had an identifier hold the name of their category.
+    fn normalize_categories(&mut self) {
+        for line in self.lines_mut() {
+            if !line.category.is_empty() && !is_category_id(&line.category) {
+                line.category = Category::legacy(std::mem::take(&mut line.category)).id;
+            }
+        }
+    }
+
+    /// The name of a category, empty when there is none.
+    pub fn category_name(&self, id: &str) -> &str {
+        self.categories
+            .iter()
+            .find(|c| c.id == id)
+            .map_or("", |c| c.name.as_str())
+    }
+
+    fn sort_categories(&mut self) {
+        self.categories.sort_by_key(|c| c.name.to_lowercase());
+    }
+
+    pub fn add_category(&mut self, name: &str) -> bool {
+        let name = name.trim();
+        if name.is_empty() || self.categories.iter().any(|c| c.name == name) {
+            return false;
+        }
+        self.categories.push(Category::new(name));
+        self.sort_categories();
+        true
+    }
+
+    pub fn rename_category(&mut self, id: &str, name: &str) -> bool {
+        let name = name.trim();
+        if name.is_empty() || self.categories.iter().any(|c| c.id != id && c.name == name) {
+            return false;
+        }
+        let Some(category) = self.categories.iter_mut().find(|c| c.id == id) else {
+            return false;
+        };
+        category.name = name.to_string();
+        self.sort_categories();
+        true
+    }
+
+    pub fn delete_category(&mut self, id: &str) {
+        self.categories.retain(|c| c.id != id);
+        for line in self.lines_mut().filter(|l| l.category == id) {
+            line.category.clear();
+        }
     }
 }
 
@@ -883,6 +1023,51 @@ mod tests {
         assert!(saved.contains("\"creancier\"") && saved.contains("\"fixes\""));
         assert!(saved.contains("\"ponctuels\""));
         Ok(())
+    }
+
+    #[test]
+    fn named_categories_are_given_a_stable_identifier() -> Result<(), serde_json::Error> {
+        let json = r#"{"months":{"JAN":{"name":"January","variables":[{"name":"Bread","category":"food"}]}},"categories":["food","home"]}"#;
+        let mut data = AppData::from_json(json)?;
+        let id = data.categories[0].id.clone();
+        assert_eq!(data.months["JAN"].variables[0].category, id);
+        assert_eq!(data.category_name(&id), "food");
+
+        assert!(data.rename_category(&id, "groceries"));
+        assert_eq!(data.category_name(&data.months["JAN"].variables[0].category), "groceries");
+
+        let again = AppData::from_json(&data.to_json())?;
+        assert_eq!(again.categories, data.categories);
+        assert_eq!(again.months["JAN"].variables[0].category, id);
+        Ok(())
+    }
+
+    #[test]
+    fn a_category_cannot_take_the_name_of_another() {
+        let mut data = AppData::new_empty();
+        assert!(data.add_category("food"));
+        assert!(!data.add_category("food"));
+        assert!(data.add_category("home"));
+        let home = data.categories[1].id.clone();
+        assert!(!data.rename_category(&home, "food"));
+        assert!(!data.rename_category(&home, "  "));
+        assert!(data.rename_category(&home, "home"));
+    }
+
+    #[test]
+    fn deleting_a_category_clears_it_from_the_lines() {
+        let mut data = AppData::new_empty();
+        data.add_category("food");
+        let id = data.categories[0].id.clone();
+        if let Some(month) = data.months.get_mut("JAN") {
+            month.variables.push(Line {
+                category: id.clone(),
+                ..Line::new("Bread")
+            });
+        }
+        data.delete_category(&id);
+        assert!(data.categories.is_empty());
+        assert!(data.months["JAN"].variables[0].category.is_empty());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 // oxycash-rs - push/month.rs
-use slint::{Global, ModelRc, SharedString, VecModel};
+use slint::{Global, ModelRc, VecModel};
 
 use crate::compute::compute_summary;
 use crate::i18n;
@@ -8,7 +8,7 @@ use crate::money::Money;
 use crate::reminders;
 use crate::state::AppState;
 use crate::ui_helpers::{color_for, make_bool_model, make_line_items, make_payment_items};
-use crate::{AppLock, AppWindow, Details, RegisterEntry, ReminderItem};
+use crate::{AppLock, AppWindow, CategoryItem, Details, RegisterEntry, ReminderItem};
 
 #[cfg(target_os = "android")]
 fn push_widget(state: &AppState) -> Result<(), String> {
@@ -116,10 +116,10 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
     window.set_sections_open(make_bool_model(&state.sections_open));
 
     // Lines + payments per section
-    window.set_sec0_lines(make_line_items(&m.income));
-    window.set_sec1_lines(make_line_items(&m.withdrawals));
-    window.set_sec2_lines(make_line_items(&m.fixed));
-    window.set_sec3_lines(make_line_items(&m.variables));
+    window.set_sec0_lines(make_line_items(&m.income, &state.storage.data.categories));
+    window.set_sec1_lines(make_line_items(&m.withdrawals, &state.storage.data.categories));
+    window.set_sec2_lines(make_line_items(&m.fixed, &state.storage.data.categories));
+    window.set_sec3_lines(make_line_items(&m.variables, &state.storage.data.categories));
 
     window.set_sec0_payments(make_payment_items(&m.income));
     window.set_sec1_payments(make_payment_items(&m.withdrawals));
@@ -147,12 +147,15 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
 pub fn push_details(window: &AppWindow, state: &AppState) {
     let cfg = &state.storage.cfg;
     let details = Details::get(window);
-    let categories: Vec<SharedString> = state
+    let categories: Vec<CategoryItem> = state
         .storage
         .data
         .categories
         .iter()
-        .map(SharedString::from)
+        .map(|c| CategoryItem {
+            id: c.id.as_str().into(),
+            name: c.name.as_str().into(),
+        })
         .collect();
     details.set_categories(ModelRc::new(VecModel::from(categories)));
     details.set_reminder_days(cfg.reminder_days as i32);

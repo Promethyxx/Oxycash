@@ -9,7 +9,7 @@ export struct LineItem {
     name: string, bank: float, cash: float, paid: string, remaining: string,
     remaining-val: float, idx: int, has-recurring: bool, recurring-freq: int,
     checked: bool, has-debt: bool,
-    due: string, doc-number: string, category: string,
+    due: string, doc-number: string, category: string, category-id: string,
 }
 export struct PaymentItem { date: string, amount: float, idx: int, }
 export struct RegisterEntry { date: string, label: string, section: string, amount: float, }
@@ -113,8 +113,9 @@ component LineDetails inherits VerticalLayout {
     property <bool> picking: false;
     property <string> due: line.due;
     property <string> doc: line.doc-number;
-    property <string> category: line.category;
-    function save() { Details.save(root.sec-idx, root.line.idx, root.due, root.doc, root.category); }
+    property <string> category-id: line.category-id;
+    property <string> category-name: line.category;
+    function save() { Details.save(root.sec-idx, root.line.idx, root.due, root.doc, root.category-id); }
     spacing: 6px;
 
     Rectangle { height: 28px;
@@ -127,18 +128,18 @@ component LineDetails inherits VerticalLayout {
         Text { text: I18n.det-category; font-size: 14px + Palette.font-offset; color: Palette.text3; }
         Rectangle { height: 32px; border-radius: 6px; border-width: 1px; border-color: root.picking ? Palette.gold : Palette.card-border;
             TouchArea { clicked => { root.picking = !root.picking; } }
-            Text { x: 8px; height: parent.height; text: (root.category == "" ? I18n.det-none : root.category) + (root.picking ? "  ▲" : "  ▼");
+            Text { x: 8px; height: parent.height; text: (root.category-id == "" ? I18n.det-none : root.category-name) + (root.picking ? "  ▲" : "  ▼");
                 font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; }
         }
         if root.picking : VerticalLayout { spacing: 2px;
             Rectangle { height: 28px;
-                TouchArea { clicked => { root.category = ""; root.picking = false; } }
+                TouchArea { clicked => { root.category-id = ""; root.category-name = ""; root.picking = false; } }
                 Text { x: 16px; height: parent.height; text: I18n.det-none; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
             }
-            for name in Details.categories : Rectangle { height: 28px;
-                TouchArea { clicked => { root.category = name; root.picking = false; } }
-                Text { x: 16px; height: parent.height; text: name; font-size: 14px + Palette.font-offset;
-                    color: name == root.category ? Palette.gold : Palette.text; vertical-alignment: center; }
+            for item in Details.categories : Rectangle { height: 28px;
+                TouchArea { clicked => { root.category-id = item.id; root.category-name = item.name; root.picking = false; } }
+                Text { x: 16px; height: parent.height; text: item.name; font-size: 14px + Palette.font-offset;
+                    color: item.id == root.category-id ? Palette.gold : Palette.text; vertical-alignment: center; }
             }
         }
         Rectangle { height: 34px; border-radius: 8px; background: Palette.gold;

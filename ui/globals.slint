@@ -4,10 +4,11 @@ export struct ReminderItem { name: string, due: string, amount: string, overdue:
 export struct MonthBar { label: string, income: float, expense: float }
 export struct CategoryBar { label: string, amount: string, share: float }
 export struct PieSlice { label: string, amount: string, percent: string, color: color, path: string }
-export struct CategoryRow { name: string, label: string, amount: string, percent: string, count: int, color: color, removable: bool }
+export struct CategoryItem { id: string, name: string }
+export struct CategoryRow { id: string, name: string, label: string, amount: string, percent: string, count: int, color: color, removable: bool }
 
 export global Details {
-    in property <[string]> categories;
+    in property <[CategoryItem]> categories;
     in property <bool> inline-category;
     in property <string> saved-folder;
     pure callback cloud-path(string, string, bool) -> string;
@@ -17,6 +18,7 @@ export global Details {
     in-out property <bool> notify-enabled: true;
     callback save(int, int, string, string, string);
     callback add-category(string);
+    callback rename-category(string, string);
     callback delete-category(string);
     callback set-reminder-days(int);
     callback set-reminder-hour(int);
