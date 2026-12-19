@@ -1,4 +1,4 @@
-## [3.4.0] - 2026-12-18
+## [3.5.0] - 2026-12-19
 
 ### 🚀 Features
 
@@ -7,15 +7,20 @@
 - *(oauth)* Keep the refresh token a service issues
 - *(onedrive)* Sync through the app folder of a OneDrive
 - *(settings)* Add OneDrive to the cloud services
+- *(oauth)* Send an optional client secret with the token request
+- *(google)* Sync profiles to the app data folder of Google Drive
+- *(settings)* Add Google Drive sign-in to the cloud picker
 
 ### 📚 Documentation
 
 - Mention OneDrive sync
+- Mention Google Drive sync
 
 ### ⚙️ Miscellaneous Tasks
 
 - Bump version to 3.2.0
 - Bump version to 3.3.0
+- Bump version to 3.4.0.
 ## [3.1.1] - 2026-12-17
 
 ### 🚜 Refactor
@@ -328,4 +333,3 @@
 - Replace chrono with jiff
 - Bump action-gh-release to v3
 - Use NDK 30 for Android build
-## [Latest] - 2026-03-19
