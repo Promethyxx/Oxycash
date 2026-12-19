@@ -1,5 +1,5 @@
 // oxycash-rs - remote.rs
-// The places a profile is synchronised to: the main service (WebDAV, Dropbox or OneDrive) and WebDAV 2.
+// The places a profile is synchronised to: the main service (WebDAV, Dropbox, OneDrive or Google Drive) and WebDAV 2.
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
@@ -9,6 +9,7 @@ use crate::config::{
     Config, DavProfile, dav_filename, dav_marker_filename, excess_backups, old_folder,
 };
 use crate::dropbox::{self, Found, Mode};
+use crate::google;
 use crate::layout;
 use crate::onedrive;
 use crate::profiles::{ProfileEntry, parse_index};
@@ -66,6 +67,11 @@ pub enum Target {
         folder: String,
     },
     OneDrive {
+        token: String,
+        slug: String,
+        folder: String,
+    },
+    Google {
         token: String,
         slug: String,
         folder: String,
@@ -136,6 +142,38 @@ fn onedrive_get(client: &Client, token: &str, name: &str) -> Result<Option<Strin
     Ok(found.map(|(text, _)| text))
 }
 
+fn google_put(client: &Client, token: &str, name: &str, body: &str, cfg: &Config) -> bool {
+    let api = google::Api::default();
+    match google::upload(&api, client, token, name, body) {
+        Ok(()) => true,
+        Err(e) => {
+            log_dav(cfg, &format!("google: upload {name} failed: {e}"));
+            false
+        }
+    }
+}
+
+fn prune_google(client: &Client, token: &str, folder: &str, doc: &str, cfg: &Config) {
+    let api = google::Api::default();
+    let names = match google::list(&api, client, token, folder) {
+        Ok(names) => names,
+        Err(e) => {
+            log_dav(cfg, &format!("google: list {folder} failed: {e}"));
+            return;
+        }
+    };
+    for name in excess_backups(names, doc) {
+        if let Err(e) = google::delete(&api, client, token, &format!("{folder}/{name}")) {
+            log_dav(cfg, &format!("google: delete {name} failed: {e}"));
+        }
+    }
+}
+
+fn google_get(client: &Client, token: &str, name: &str) -> Result<Option<String>, String> {
+    let found = google::download(&google::Api::default(), client, token, name)?;
+    Ok(found.map(|(text, _)| text))
+}
+
 fn inside(folder: &str, name: &str) -> String {
     if folder.is_empty() {
         name.to_string()
@@ -160,7 +198,9 @@ impl Target {
     pub fn key(&self) -> String {
         match self {
             Target::Dav(dp) => format!("{} {} {}", dp.dav_url, dp.dav_user, old_folder(&dp.folder)),
-            Target::Dropbox { token, folder, .. } | Target::OneDrive { token, folder, .. } => {
+            Target::Dropbox { token, folder, .. }
+            | Target::OneDrive { token, folder, .. }
+            | Target::Google { token, folder, .. } => {
                 format!("{token} {}", old_folder(folder))
             }
         }
@@ -182,8 +222,8 @@ impl Target {
                 folder,
             )
             .map_err(|e| format!("dropbox: {e}"))?,
-            // OneDrive was added after the folder was renamed
-            Target::OneDrive { .. } => {}
+            // OneDrive and Google Drive were added after the folder was renamed
+            Target::OneDrive { .. } | Target::Google { .. } => {}
         }
         if let Ok(mut adopted) = ADOPTED.lock() {
             adopted.insert(key);
@@ -194,7 +234,9 @@ impl Target {
     fn doc(&self) -> &str {
         match self {
             Target::Dav(dp) => &dp.slug,
-            Target::Dropbox { slug, .. } | Target::OneDrive { slug, .. } => slug,
+            Target::Dropbox { slug, .. }
+            | Target::OneDrive { slug, .. }
+            | Target::Google { slug, .. } => slug,
         }
     }
 
@@ -215,6 +257,13 @@ impl Target {
                 &inside(folder, path),
             )
             .map_err(|e| format!("onedrive: {e}")),
+            Target::Google { token, folder, .. } => google::download(
+                &google::Api::default(),
+                client,
+                token,
+                &inside(folder, path),
+            )
+            .map_err(|e| format!("google: {e}")),
         }
     }
 
@@ -258,6 +307,23 @@ impl Target {
                     Ok(false) => Written::Conflict,
                     Err(e) => {
                         log_dav(cfg, &format!("onedrive: upload {name} failed: {e}"));
+                        Written::Failed
+                    }
+                }
+            }
+            Target::Google { token, folder, .. } => {
+                let mode = match expect {
+                    Expect::Any => Mode::Overwrite,
+                    Expect::Absent => Mode::Add,
+                    Expect::Version(revision) => Mode::Update(revision),
+                };
+                let name = inside(folder, path);
+                let api = google::Api::default();
+                match google::replace(&api, client, token, &name, body, mode) {
+                    Ok(true) => Written::Done,
+                    Ok(false) => Written::Conflict,
+                    Err(e) => {
+                        log_dav(cfg, &format!("google: upload {name} failed: {e}"));
                         Written::Failed
                     }
                 }
@@ -408,6 +474,19 @@ impl Target {
                     cfg,
                 );
             }
+            Target::Google {
+                token,
+                slug,
+                folder,
+            } => {
+                google_put(
+                    client,
+                    token,
+                    &inside(folder, &dav_marker_filename(slug)),
+                    &marker_body(slug, ts),
+                    cfg,
+                );
+            }
         }
     }
 
@@ -433,6 +512,16 @@ impl Target {
                 let name = format!("backup/oxycash_{slug}_{ts}.json");
                 onedrive_put(client, token, &inside(folder, &name), json, cfg);
                 prune_onedrive(client, token, &inside(folder, "backup"), slug, cfg);
+            }
+            Target::Google {
+                token,
+                slug,
+                folder,
+            } => {
+                let ts = jiff::ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S");
+                let name = format!("backup/oxycash_{slug}_{ts}.json");
+                google_put(client, token, &inside(folder, &name), json, cfg);
+                prune_google(client, token, &inside(folder, "backup"), slug, cfg);
             }
         }
     }
@@ -465,6 +554,16 @@ impl Target {
                     None => Ok(None),
                 }
             }
+            Target::Google { token, folder, .. } => {
+                let text = google_get(client, token, &inside(folder, INDEX))
+                    .map_err(|e| log_dav(cfg, &format!("profiles: google: {e}")))?;
+                match text {
+                    Some(text) => parse_index(&text)
+                        .map(Some)
+                        .ok_or_else(|| log_dav(cfg, "profiles: parse err")),
+                    None => Ok(None),
+                }
+            }
         }
     }
 
@@ -478,6 +577,9 @@ impl Target {
             }
             Target::OneDrive { token, folder, .. } => {
                 onedrive_put(client, token, &inside(folder, INDEX), json, cfg);
+            }
+            Target::Google { token, folder, .. } => {
+                google_put(client, token, &inside(folder, INDEX), json, cfg);
             }
         }
     }
@@ -502,6 +604,13 @@ impl Target {
                 let (from, to) = (inside(folder, &from), inside(folder, &to));
                 if let Err(e) = onedrive::rename(&api, client, token, &from, &to) {
                     log_dav(cfg, &format!("onedrive: move {from} failed: {e}"));
+                }
+            }
+            Target::Google { token, folder, .. } => {
+                let api = google::Api::default();
+                let (from, to) = (inside(folder, &from), inside(folder, &to));
+                if let Err(e) = google::rename(&api, client, token, &from, &to) {
+                    log_dav(cfg, &format!("google: move {from} failed: {e}"));
                 }
             }
         }
@@ -557,6 +666,29 @@ impl Target {
                     }
                 }
             }
+            Target::Google {
+                token,
+                slug,
+                folder,
+            } => {
+                let api = google::Api::default();
+                for (from, to) in [
+                    (dav_filename(slug), dav_filename(new_slug)),
+                    (dav_marker_filename(slug), dav_marker_filename(new_slug)),
+                ] {
+                    let (from, to) = (inside(folder, &from), inside(folder, &to));
+                    let moved = google_get(client, token, &from).and_then(|found| match found {
+                        Some(text) => {
+                            google::upload(&api, client, token, &to, &text)?;
+                            google::delete(&api, client, token, &from)
+                        }
+                        None => Ok(()),
+                    });
+                    if let Err(e) = moved {
+                        log_dav(cfg, &format!("google: move {from} failed: {e}"));
+                    }
+                }
+            }
         }
     }
 }
@@ -601,5 +733,19 @@ mod tests {
         assert!(matches!(cfg.targets("x")[..], [Target::OneDrive { .. }]));
         cfg.dropbox_token = "t".into();
         assert!(matches!(cfg.targets("x")[..], [Target::Dropbox { .. }]));
+    }
+
+    #[test]
+    fn google_comes_after_onedrive_and_replaces_the_main_webdav() {
+        let mut cfg = Config {
+            dav_url: "https://a".into(),
+            dav_user: "u".into(),
+            dav_pass: "p".into(),
+            google_token: "t".into(),
+            ..Config::default()
+        };
+        assert!(matches!(cfg.targets("x")[..], [Target::Google { .. }]));
+        cfg.onedrive_token = "t".into();
+        assert!(matches!(cfg.targets("x")[..], [Target::OneDrive { .. }]));
     }
 }

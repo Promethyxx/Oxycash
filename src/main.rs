@@ -17,6 +17,7 @@ mod config;
 mod crypt;
 mod dropbox;
 mod fonts;
+mod google;
 mod i18n;
 mod layout;
 mod merge;

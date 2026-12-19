@@ -80,6 +80,9 @@ pub struct Config {
     // Replaces WebDAV1 as the main service when set, unless Dropbox is
     #[serde(default)]
     pub onedrive_token: String,
+    // Replaces WebDAV1 as the main service when set, unless Dropbox or OneDrive is
+    #[serde(default)]
+    pub google_token: String,
     // Where the main service keeps `oxycash`, empty for its root
     #[serde(default)]
     pub folder: String,
@@ -252,6 +255,7 @@ impl Default for Config {
             dav2_enabled: false,
             dropbox_token: String::new(),
             onedrive_token: String::new(),
+            google_token: String::new(),
             folder: String::new(),
             show_debts: true,
             show_savings: true,
@@ -304,6 +308,10 @@ impl Config {
         !self.onedrive_token.is_empty()
     }
 
+    pub fn has_google(&self) -> bool {
+        !self.google_token.is_empty()
+    }
+
     /// Where a profile is synchronised: the main service first, then WebDAV 2.
     pub fn targets(&self, slug: &str) -> Vec<Target> {
         let mut targets = Vec::new();
@@ -316,6 +324,12 @@ impl Config {
         } else if self.has_onedrive() {
             targets.push(Target::OneDrive {
                 token: self.onedrive_token.clone(),
+                slug: slug.to_string(),
+                folder: data_folder(&self.folder),
+            });
+        } else if self.has_google() {
+            targets.push(Target::Google {
+                token: self.google_token.clone(),
                 slug: slug.to_string(),
                 folder: data_folder(&self.folder),
             });
@@ -555,13 +569,15 @@ fn unlock_passwords(cfg: &mut Config) {
     let legacy = !cfg.dav_pass.is_empty()
         || !cfg.dav2_pass.is_empty()
         || !cfg.dropbox_token.is_empty()
-        || !cfg.onedrive_token.is_empty();
+        || !cfg.onedrive_token.is_empty()
+        || !cfg.google_token.is_empty();
     let log = cfg.clone();
     for (account, password) in [
         (secrets::DAV, &mut cfg.dav_pass),
         (secrets::DAV2, &mut cfg.dav2_pass),
         (secrets::DROPBOX, &mut cfg.dropbox_token),
         (secrets::ONEDRIVE, &mut cfg.onedrive_token),
+        (secrets::GOOGLE, &mut cfg.google_token),
     ] {
         if !password.is_empty() {
             continue;
@@ -594,6 +610,7 @@ fn lock_passwords(cfg: &Config) -> Config {
         (secrets::DAV2, &mut stored.dav2_pass),
         (secrets::DROPBOX, &mut stored.dropbox_token),
         (secrets::ONEDRIVE, &mut stored.onedrive_token),
+        (secrets::GOOGLE, &mut stored.google_token),
     ] {
         if password.is_empty() {
             continue;

@@ -399,9 +399,9 @@ impl Storage {
         save_config(&self.cfg);
     }
 
-    /// Dropbox and OneDrive do not use the address, so their folder is left alone.
+    /// Dropbox, OneDrive and Google Drive do not use the address, so their folder is left alone.
     pub fn drop_repeated_folder(&mut self) {
-        if !self.cfg.has_dropbox() && !self.cfg.has_onedrive() {
+        if !self.cfg.has_dropbox() && !self.cfg.has_onedrive() && !self.cfg.has_google() {
             self.cfg.folder = folder_within(&self.cfg.dav_url, &self.cfg.folder);
             save_config(&self.cfg);
         }
@@ -437,6 +437,15 @@ impl Storage {
         self.cfg.onedrive_token = token.to_string();
         if token.is_empty() {
             forget_password(&self.cfg, secrets::ONEDRIVE);
+        }
+        save_config(&self.cfg);
+    }
+
+    /// An empty token signs out of Google Drive.
+    pub fn save_google_token(&mut self, token: &str) {
+        self.cfg.google_token = token.to_string();
+        if token.is_empty() {
+            forget_password(&self.cfg, secrets::GOOGLE);
         }
         save_config(&self.cfg);
     }
