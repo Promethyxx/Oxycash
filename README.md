@@ -37,7 +37,7 @@ Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 - 27 languages
 - Tabs you can show or hide
 - Light and dark themes, adjustable font size
-- Local JSON storage, with optional synchronization through Nextcloud, Dropbox, OneDrive or WebDAV (kDrive...)
+- Local JSON storage, with optional synchronization through Nextcloud, Dropbox, OneDrive, Google Drive or WebDAV (kDrive...)
 
 ## Quick Start
 
