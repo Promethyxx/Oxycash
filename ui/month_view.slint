@@ -218,9 +218,31 @@ component LineRow inherits Rectangle {
                         preferred-width: 0px;
                         accepted => { root.update-name(sec-idx, line.idx, self.text); }
                     }
-                    if Details.inline-category : Text { text: line.category; font-size: 13px + Palette.font-offset;
-                        color: Palette.text3; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; overflow: elide;
-                        horizontal-alignment: left; vertical-alignment: center;
+                    if Details.inline-category : Rectangle { horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+                        TouchArea { clicked => { category-popup.show(); } }
+                        Text { width: parent.width; text: line.category == "" ? "–" : line.category; font-size: 13px + Palette.font-offset;
+                            color: Palette.text3; overflow: elide;
+                            horizontal-alignment: left; vertical-alignment: center;
+                        }
+                        category-popup := PopupWindow {
+                            x: 0px; y: parent.height; width: max(parent.width, 180px);
+                            height: min(240px, (Details.categories.length + 1) * 28px + 8px);
+                            Rectangle { background: Palette.card; border-width: 1px; border-color: Palette.gold; border-radius: 6px;
+                                Flickable {
+                                    VerticalLayout { padding: 4px; spacing: 0px;
+                                        Rectangle { height: 28px;
+                                            TouchArea { clicked => { Details.set-line-category(sec-idx, line.idx, ""); } }
+                                            Text { x: 8px; height: parent.height; text: I18n.det-none; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                                        }
+                                        for item in Details.categories : Rectangle { height: 28px;
+                                            TouchArea { clicked => { Details.set-line-category(sec-idx, line.idx, item.id); } }
+                                            Text { x: 8px; height: parent.height; text: item.name; font-size: 14px + Palette.font-offset;
+                                                color: item.id == line.category-id ? Palette.gold : Palette.text; vertical-alignment: center; overflow: elide; }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     Rectangle { width: 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;

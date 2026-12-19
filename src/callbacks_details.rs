@@ -6,7 +6,7 @@ use crate::applock;
 use crate::config::save_config;
 use crate::crypt;
 use crate::i18n::tr;
-use crate::model::{MONTHS, parse_due, shift_due};
+use crate::model::{Line, MONTHS, parse_due, shift_due};
 use crate::notify;
 use crate::push::{push_categories, push_details, push_month};
 use crate::state::{AppState, Shared, lock};
@@ -117,6 +117,24 @@ fn section_key(si: i32) -> &'static str {
     }
 }
 
+/// Run `apply` on the later occurrences of a recurring line, with their distance in months.
+fn each_later(st: &mut AppState, si: i32, name: &str, mut apply: impl FnMut(&mut Line, i32)) {
+    let source = MONTHS
+        .iter()
+        .position(|&m| m == st.current_month.as_str())
+        .unwrap_or(0);
+    for (index, key) in MONTHS.iter().enumerate().skip(source + 1) {
+        let Some(month) = st.storage.data.months.get_mut(*key) else {
+            continue;
+        };
+        for other in month.section_mut(section_key(si)) {
+            if other.name == name && other.recurring.is_some() {
+                apply(other, (index - source) as i32);
+            }
+        }
+    }
+}
+
 /// Store the details of a line and hand the due day and category to its later occurrences.
 fn set_details(st: &mut AppState, si: i32, li: i32, due: String, doc: &str, category: &str) {
     let Some(line) = st.line_mut(si, li) else {
@@ -129,21 +147,25 @@ fn set_details(st: &mut AppState, si: i32, li: i32, due: String, doc: &str, cate
         return;
     }
     let name = line.name.clone();
-    let source = MONTHS
-        .iter()
-        .position(|&m| m == st.current_month.as_str())
-        .unwrap_or(0);
-    for (index, key) in MONTHS.iter().enumerate().skip(source + 1) {
-        let Some(month) = st.storage.data.months.get_mut(*key) else {
-            continue;
-        };
-        for other in month.section_mut(section_key(si)) {
-            if other.name == name && other.recurring.is_some() {
-                other.due = shift_due(&due, (index - source) as i32);
-                other.category = category.to_string();
-            }
-        }
+    each_later(st, si, &name, |other, months| {
+        other.due = shift_due(&due, months);
+        other.category = category.to_string();
+    });
+}
+
+/// Store the category of a line and hand it to its later occurrences.
+fn set_category(st: &mut AppState, si: i32, li: i32, category: &str) {
+    let Some(line) = st.line_mut(si, li) else {
+        return;
+    };
+    line.category = category.to_string();
+    if line.recurring.is_none() {
+        return;
     }
+    let name = line.name.clone();
+    each_later(st, si, &name, |other, _| {
+        other.category = category.to_string();
+    });
 }
 
 pub fn register(window: &AppWindow, state: &Shared) {
@@ -165,6 +187,20 @@ pub fn register(window: &AppWindow, state: &Shared) {
             st.storage.save();
             push_month(&w, &st);
             show_toast(&w, &tr(&lang, "t_saved"));
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        details.on_set_line_category(move |si, li, category| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            set_category(&mut st, si, li, &category);
+            st.storage.save();
+            push_month(&w, &st);
+            push_categories(&w, &st);
         });
     }
     {

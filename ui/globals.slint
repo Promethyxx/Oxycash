@@ -17,6 +17,7 @@ export global Details {
     in property <int> reminder-hour: 9;
     in-out property <bool> notify-enabled: true;
     callback save(int, int, string, string, string);
+    callback set-line-category(int, int, string);
     callback add-category(string);
     callback rename-category(string, string);
     callback delete-category(string);
