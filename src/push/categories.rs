@@ -32,7 +32,8 @@ pub fn push_categories(window: &AppWindow, state: &AppState) {
             .into(),
             count: i32::try_from(s.count).unwrap_or(i32::MAX),
             color: category_color(data, &s.id),
-            removable: !s.id.is_empty(),
+            locked: s.locked,
+            removable: !s.id.is_empty() && !s.locked,
         })
         .collect();
     Graphs::get(window).set_category_rows(ModelRc::new(VecModel::from(rows)));

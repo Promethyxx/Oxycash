@@ -31,10 +31,10 @@ export component CategoriesView inherits Flickable {
                 spacing: 10px;
 
                 Rectangle { width: 12px; height: 12px; y: (parent.height - self.height) / 2; border-radius: 6px; background: row.color; }
-                if row.removable : TextInput { text: row.name; font-size: 15px + Palette.font-offset; font-weight: 600; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; min-width: 40px; single-line: true;
+                if row.id != "" : TextInput { text: row.name; font-size: 15px + Palette.font-offset; font-weight: 600; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; min-width: 40px; single-line: true;
                     accepted => { Details.rename-category(row.id, self.text); }
                 }
-                if !row.removable : Text { text: row.label; font-size: 15px + Palette.font-offset; font-weight: 600; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
+                if row.id == "" : Text { text: row.label; font-size: 15px + Palette.font-offset; font-weight: 600; color: Palette.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
                 Text { text: row.count; font-size: 13px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
                 Text { text: row.amount; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.text; vertical-alignment: center; }
                 Text { text: row.percent; font-size: 13px + Palette.font-offset; color: Palette.text2; vertical-alignment: center; min-width: 48px; horizontal-alignment: right; }

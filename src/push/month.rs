@@ -117,9 +117,15 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
 
     // Lines + payments per section
     window.set_sec0_lines(make_line_items(&m.income, &state.storage.data.categories));
-    window.set_sec1_lines(make_line_items(&m.withdrawals, &state.storage.data.categories));
+    window.set_sec1_lines(make_line_items(
+        &m.withdrawals,
+        &state.storage.data.categories,
+    ));
     window.set_sec2_lines(make_line_items(&m.fixed, &state.storage.data.categories));
-    window.set_sec3_lines(make_line_items(&m.variables, &state.storage.data.categories));
+    window.set_sec3_lines(make_line_items(
+        &m.variables,
+        &state.storage.data.categories,
+    ));
 
     window.set_sec0_payments(make_payment_items(&m.income));
     window.set_sec1_payments(make_payment_items(&m.withdrawals));

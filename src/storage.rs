@@ -480,6 +480,9 @@ impl Storage {
         if self.data.tabs.is_none() {
             self.data.tabs = Some(self.cfg.legacy_tabs());
         }
+        let lang = self.cfg.lang.clone();
+        self.data
+            .prepare_categories(|key| crate::i18n::tr(&lang, key));
         apply_recurring(&mut self.data);
         self.refresh_paid_elsewhere();
     }
@@ -991,6 +994,8 @@ mod year_tests {
 
     #[test]
     fn each_year_keeps_its_months_and_shares_the_rest() {
+        let has_category =
+            |data: &AppData, name: &str| data.categories.iter().any(|c| c.name == name);
         let dir = std::env::temp_dir().join(format!("oxycash-years-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut storage = Storage {
@@ -1053,14 +1058,14 @@ mod year_tests {
         storage.cfg.year = BASE_YEAR;
         storage.load();
         assert_eq!(fixed(&storage.data), [("rent".to_string(), 100.0.into())]);
-        assert_eq!(storage.data.categories, ["home"]);
+        assert!(has_category(&storage.data, "home"));
 
         let exported = storage
             .export_json("default", 2027)
             .and_then(|json| AppData::from_json(&json).ok())
             .unwrap_or_default();
         assert_eq!(fixed(&exported).len(), 2);
-        assert_eq!(exported.categories, ["home"]);
+        assert!(has_category(&exported, "home"));
         assert!(storage.export_json("default", 2030).is_none());
 
         // A whole profile becomes a new one
@@ -1077,7 +1082,7 @@ mod year_tests {
             .and_then(|json| AppData::from_json(&json).ok())
             .unwrap_or_default();
         assert_eq!(fixed(&copy).len(), 2);
-        assert_eq!(copy.categories, ["home"]);
+        assert!(has_category(&copy, "home"));
 
         // A single year goes into another profile without replacing its lists
         let club = storage.add_profile("club");
@@ -1094,7 +1099,7 @@ mod year_tests {
             .and_then(|json| AppData::from_json(&json).ok())
             .unwrap_or_default();
         assert_eq!(fixed(&imported).len(), 2);
-        assert_eq!(imported.categories, ["club"]);
+        assert!(has_category(&imported, "club"));
         assert_eq!(imported.debts.len(), 1);
 
         let _ = std::fs::remove_dir_all(&dir);

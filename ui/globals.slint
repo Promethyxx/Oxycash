@@ -5,7 +5,7 @@ export struct MonthBar { label: string, income: float, expense: float }
 export struct CategoryBar { label: string, amount: string, share: float }
 export struct PieSlice { label: string, amount: string, percent: string, color: color, path: string }
 export struct CategoryItem { id: string, name: string }
-export struct CategoryRow { id: string, name: string, label: string, amount: string, percent: string, count: int, color: color, removable: bool }
+export struct CategoryRow { id: string, name: string, label: string, amount: string, percent: string, count: int, color: color, locked: bool, removable: bool }
 
 export global Details {
     in property <[CategoryItem]> categories;

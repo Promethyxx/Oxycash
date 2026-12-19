@@ -196,6 +196,7 @@ fn income_totals(data: &AppData) -> Vec<(String, Money)> {
 pub(super) struct CategoryStat {
     pub id: String,
     pub name: String,
+    pub locked: bool,
     pub total: Money,
     pub count: usize,
 }
@@ -237,6 +238,7 @@ pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
             CategoryStat {
                 id: category.id.clone(),
                 name: category.name.clone(),
+                locked: category.locked(),
                 total,
                 count,
             }
@@ -245,6 +247,7 @@ pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
     stats.extend(by_id.into_iter().map(|(id, (total, count))| CategoryStat {
         id: id.to_string(),
         name: String::new(),
+        locked: false,
         total,
         count,
     }));

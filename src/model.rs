@@ -88,9 +88,33 @@ fn category_id_from(seed: &str) -> String {
 
 fn is_category_id(text: &str) -> bool {
     text.strip_prefix(CATEGORY_PREFIX).is_some_and(|hex| {
-        hex.len() == 16 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        hex.len() == 16
+            && hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     })
 }
+
+pub const KIND_DEBT: &str = "debt";
+pub const KIND_CREDIT_CARD: &str = "credit_card";
+
+/// The categories every profile has and cannot delete, with the translation of their first name.
+const LOCKED: [(&str, &str); 2] = [
+    (KIND_DEBT, "cat_debt"),
+    (KIND_CREDIT_CARD, "cat_credit_card"),
+];
+
+/// The categories a profile starts with, deletable, as translation keys.
+const DEFAULT_CATEGORIES: [&str; 8] = [
+    "cat_housing",
+    "cat_food",
+    "cat_transport",
+    "cat_health",
+    "cat_leisure",
+    "cat_subscriptions",
+    "cat_insurance",
+    "cat_taxes",
+];
 
 /// A category of expenses. Lines point to it by `id`, so it can be renamed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -98,6 +122,9 @@ fn is_category_id(text: &str) -> bool {
 pub struct Category {
     pub id: String,
     pub name: String,
+    /// Set on the categories that cannot be deleted
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
 }
 
 #[derive(Deserialize)]
@@ -108,14 +135,20 @@ enum CategoryRepr {
         #[serde(default)]
         id: String,
         name: String,
+        #[serde(default)]
+        kind: String,
     },
 }
 
 impl From<CategoryRepr> for Category {
     fn from(repr: CategoryRepr) -> Self {
         match repr {
-            CategoryRepr::Full { id, name } if is_category_id(&id) => Self { id, name },
-            CategoryRepr::Full { name, .. } | CategoryRepr::Name(name) => Self::legacy(name),
+            CategoryRepr::Full { id, name, kind } if is_category_id(&id) => Self { id, name, kind },
+            CategoryRepr::Full { name, kind, .. } => Self {
+                kind,
+                ..Self::legacy(name)
+            },
+            CategoryRepr::Name(name) => Self::legacy(name),
         }
     }
 }
@@ -125,16 +158,27 @@ impl Category {
         Self {
             id: category_id_from(&new_id()),
             name: name.into(),
+            kind: String::new(),
         }
+    }
+
+    /// The identifier depends on `seed` alone, so devices that make it on their own agree.
+    fn seeded(seed: &str, name: String, kind: &str) -> Self {
+        Self {
+            id: category_id_from(seed),
+            name,
+            kind: kind.to_string(),
+        }
+    }
+
+    pub fn locked(&self) -> bool {
+        !self.kind.is_empty()
     }
 
     /// The categories written before they had an identifier get one made from their name,
     /// so that every file and every device agrees on it.
     fn legacy(name: String) -> Self {
-        Self {
-            id: category_id_from(&format!("category:{name}")),
-            name,
-        }
+        Self::seeded(&format!("category:{name}"), name, "")
     }
 }
 
@@ -650,6 +694,9 @@ pub struct AppData {
     pub projection: ProjectionConfig,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub categories: Vec<Category>,
+    /// Whether the starting categories were added, so that deleting one is final
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub categories_seeded: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rebates: Vec<Rebate>,
     /// Unset in a profile written before the tabs became per profile
@@ -784,7 +831,43 @@ impl AppData {
         true
     }
 
+    /// Make sure the locked categories exist, and give a new profile its starting categories once.
+    pub fn prepare_categories(&mut self, translate: impl Fn(&str) -> String) {
+        for (kind, key) in LOCKED {
+            if self.categories.iter().any(|c| c.kind == kind) {
+                continue;
+            }
+            let name = translate(key);
+            let same_name =
+                |c: &Category| c.kind.is_empty() && c.name.to_lowercase() == name.to_lowercase();
+            match self.categories.iter_mut().find(|c| same_name(c)) {
+                Some(existing) => existing.kind = kind.to_string(),
+                None => self
+                    .categories
+                    .push(Category::seeded(&format!("kind:{kind}"), name, kind)),
+            }
+        }
+        if !self.categories_seeded {
+            for key in DEFAULT_CATEGORIES {
+                let name = translate(key);
+                if !self
+                    .categories
+                    .iter()
+                    .any(|c| c.name.to_lowercase() == name.to_lowercase())
+                {
+                    self.categories
+                        .push(Category::seeded(&format!("default:{key}"), name, ""));
+                }
+            }
+            self.categories_seeded = true;
+        }
+        self.sort_categories();
+    }
+
     pub fn delete_category(&mut self, id: &str) {
+        if self.categories.iter().any(|c| c.id == id && c.locked()) {
+            return;
+        }
         self.categories.retain(|c| c.id != id);
         for line in self.lines_mut().filter(|l| l.category == id) {
             line.category.clear();
@@ -1034,7 +1117,10 @@ mod tests {
         assert_eq!(data.category_name(&id), "food");
 
         assert!(data.rename_category(&id, "groceries"));
-        assert_eq!(data.category_name(&data.months["JAN"].variables[0].category), "groceries");
+        assert_eq!(
+            data.category_name(&data.months["JAN"].variables[0].category),
+            "groceries"
+        );
 
         let again = AppData::from_json(&data.to_json())?;
         assert_eq!(again.categories, data.categories);
@@ -1068,6 +1154,82 @@ mod tests {
         data.delete_category(&id);
         assert!(data.categories.is_empty());
         assert!(data.months["JAN"].variables[0].category.is_empty());
+    }
+
+    fn english(key: &str) -> String {
+        match key {
+            "cat_debt" => "Debt",
+            "cat_credit_card" => "Credit card",
+            "cat_food" => "Food",
+            other => other,
+        }
+        .to_string()
+    }
+
+    #[test]
+    fn locked_categories_are_added_and_kept() {
+        let mut data = AppData::new_empty();
+        data.prepare_categories(english);
+        let debt = data
+            .categories
+            .iter()
+            .find(|c| c.kind == KIND_DEBT)
+            .map(|c| c.id.clone());
+        assert!(debt.is_some());
+        assert!(data.categories.iter().any(|c| c.kind == KIND_CREDIT_CARD));
+
+        let debt = debt.unwrap_or_default();
+        data.delete_category(&debt);
+        assert!(data.categories.iter().any(|c| c.id == debt));
+        assert!(data.rename_category(&debt, "Dette"));
+
+        let before = data.categories.clone();
+        data.prepare_categories(english);
+        assert_eq!(data.categories, before);
+    }
+
+    #[test]
+    fn starting_categories_are_added_once_and_never_replace_yours() {
+        let mut data = AppData::new_empty();
+        data.add_category("Food");
+        data.add_category("Debts");
+        data.prepare_categories(english);
+        assert_eq!(
+            data.categories.iter().filter(|c| c.name == "Food").count(),
+            1
+        );
+        assert!(data.categories.iter().any(|c| c.name == "Debts"));
+        assert!(data.categories.iter().any(|c| c.name == "cat_housing"));
+
+        let housing = data
+            .categories
+            .iter()
+            .find(|c| c.name == "cat_housing")
+            .map(|c| c.id.clone());
+        data.delete_category(&housing.unwrap_or_default());
+        data.prepare_categories(english);
+        assert!(!data.categories.iter().any(|c| c.name == "cat_housing"));
+    }
+
+    #[test]
+    fn a_category_with_the_name_of_a_locked_one_becomes_it() {
+        let mut data = AppData::new_empty();
+        data.add_category("debt");
+        let id = data.categories[0].id.clone();
+        data.prepare_categories(|key| {
+            if key == "cat_debt" {
+                "Debt".into()
+            } else {
+                english(key)
+            }
+        });
+        let debt: Vec<_> = data
+            .categories
+            .iter()
+            .filter(|c| c.kind == KIND_DEBT)
+            .collect();
+        assert_eq!(debt.len(), 1);
+        assert_eq!(debt[0].id, id);
     }
 
     #[test]
