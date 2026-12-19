@@ -2,7 +2,7 @@
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::compute::{debt_month_amounts, debt_stats};
-use crate::model::fmt;
+use crate::model::{KIND_CREDIT_CARD, fmt};
 use crate::money::Money;
 use crate::state::AppState;
 use crate::{AppWindow, DebtItem, NoteItem};
@@ -76,6 +76,7 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
                 status: d.status.clone().into(),
                 date: d.date.clone().into(),
                 receivable: d.receivable,
+                card: d.kind == KIND_CREDIT_CARD,
                 show_pursuit: d.extras.iter().any(|k| k == "pursuit") || !d.pursuit.is_empty(),
                 show_neg: d.extras.iter().any(|k| k == "balance-ok") || d.balance_ok > Money::ZERO,
                 show_status: d.extras.iter().any(|k| k == "status") || !d.status.is_empty(),

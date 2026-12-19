@@ -3,12 +3,13 @@
 use slint::{ComponentHandle, Global};
 
 use crate::applock;
+use crate::compute::{link_line_to_debt, sync_expenses_from_months};
 use crate::config::save_config;
 use crate::crypt;
 use crate::i18n::tr;
-use crate::model::{Line, MONTHS, parse_due, shift_due};
+use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, parse_due, shift_due};
 use crate::notify;
-use crate::push::{push_categories, push_details, push_month};
+use crate::push::{push_categories, push_debts, push_details, push_month};
 use crate::state::{AppState, Shared, lock};
 use crate::sync;
 use crate::ui_helpers::show_toast;
@@ -197,9 +198,46 @@ pub fn register(window: &AppWindow, state: &Shared) {
                 return;
             };
             let mut st = lock(&state_ref);
+            let debt_category = st.storage.data.categories.iter().any(|c| {
+                c.id == category.as_str() && (c.kind == KIND_DEBT || c.kind == KIND_CREDIT_CARD)
+            });
+            if !debt_category && let Some(line) = st.line_mut(si, li) {
+                line.debt_id = None;
+            }
             set_category(&mut st, si, li, &category);
+            sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
+            push_debts(&w, &st);
+            push_categories(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        details.on_link_line_debt(move |si, li, debt_id, kind| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            let month = st.current_month.clone();
+            let linked = link_line_to_debt(
+                &mut st.storage.data,
+                &month,
+                section_key(si),
+                li.max(0) as usize,
+                &debt_id,
+                &kind,
+            );
+            if !linked {
+                return;
+            }
+            st.collapse_lines(si.max(0) as usize);
+            st.ensure_expanded();
+            sync_expenses_from_months(&mut st);
+            st.storage.save();
+            push_month(&w, &st);
+            push_debts(&w, &st);
             push_categories(&w, &st);
         });
     }

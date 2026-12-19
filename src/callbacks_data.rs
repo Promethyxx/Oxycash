@@ -10,8 +10,8 @@ use crate::compute::{
 };
 use crate::i18n::tr;
 use crate::model::{
-    Debt, DebtNote, ProjectionColumn, SavingsProject, SavingsRow, debts_from_json, debts_to_json,
-    new_debt_id, savings_from_json, savings_to_json,
+    Debt, DebtNote, KIND_CREDIT_CARD, ProjectionColumn, SavingsProject, SavingsRow,
+    debts_from_json, debts_to_json, new_debt_id, savings_from_json, savings_to_json,
 };
 use crate::money::{self, Money};
 use crate::push::{push_debts, push_month, push_projection, push_savings};
@@ -48,6 +48,13 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
                 }
             }
             "status" => d.status = v,
+            "kind" => {
+                d.kind = if v == "1" {
+                    KIND_CREDIT_CARD.to_string()
+                } else {
+                    String::new()
+                };
+            }
             "date" => d.date = v,
             "note-add" => d.notes.push(DebtNote::default()),
             f if f.starts_with("extra:") => {

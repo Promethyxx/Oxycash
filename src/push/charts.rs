@@ -178,7 +178,7 @@ fn pie_slices(parts: Vec<(String, Money, slint::Color)>, currency: &str) -> Mode
 fn income_totals(data: &AppData) -> Vec<(String, Money)> {
     let mut by_name: BTreeMap<&str, Money> = BTreeMap::new();
     for line in data.months.values().flat_map(|m| &m.income) {
-        let name = match data.category_name(&line.category) {
+        let name = match data.category_name(data.line_category(line)) {
             "" => line.name.as_str(),
             category => category,
         };
@@ -221,8 +221,9 @@ pub(super) fn category_stats(data: &AppData) -> Vec<CategoryStat> {
         if spent.is_zero() {
             continue;
         }
-        let id = if data.categories.iter().any(|c| c.id == line.category) {
-            line.category.as_str()
+        let id = data.line_category(line);
+        let id = if data.categories.iter().any(|c| c.id == id) {
+            id
         } else {
             ""
         };

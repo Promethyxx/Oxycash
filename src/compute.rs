@@ -2,7 +2,9 @@
 // Pure data computations: monthly summary and frais sync.
 use std::collections::HashMap;
 
-use crate::model::{AppData, Debt, ExpenseEntry, Line, MNAMES, MONTHS, Month, new_debt_id};
+use crate::model::{
+    AppData, Debt, ExpenseEntry, KIND_CREDIT_CARD, Line, MNAMES, MONTHS, Month, new_debt_id,
+};
 use crate::money::{Money, split};
 use crate::state::AppState;
 
@@ -346,11 +348,61 @@ pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
                 status: d.status.clone(),
                 date: d.date.clone(),
                 receivable: d.receivable,
+                kind: d.kind.clone(),
                 extras: d.extras.clone(),
                 notes: d.notes.clone(),
             })
         })
         .collect()
+}
+
+/// Make a line pay a debt, the one with `debt_id` or a new one named after the line when it is empty.
+pub fn link_line_to_debt(
+    data: &mut AppData,
+    month: &str,
+    section: &str,
+    index: usize,
+    debt_id: &str,
+    kind: &str,
+) -> bool {
+    let Some(line) = data
+        .months
+        .get(month)
+        .and_then(|m| m.section(section).get(index))
+    else {
+        return false;
+    };
+    let (name, planned) = (line.name.clone(), line.budget_total());
+    let id = if debt_id.is_empty() {
+        let id = new_debt_id(data.debts.len());
+        data.debts.push(Debt {
+            id: id.clone(),
+            creditor: name,
+            balance: planned,
+            kind: if kind == KIND_CREDIT_CARD { kind } else { "" }.to_string(),
+            ..Debt::default()
+        });
+        id
+    } else if data.debts.iter().any(|d| d.id == debt_id) {
+        debt_id.to_string()
+    } else {
+        return false;
+    };
+    if let Some(line) = data
+        .months
+        .get_mut(month)
+        .and_then(|m| m.section_mut(section).get_mut(index))
+    {
+        line.debt_id = Some(id.clone());
+    }
+    let creditor = data
+        .debts
+        .iter()
+        .find(|d| d.id == id)
+        .map(|d| d.creditor.clone())
+        .unwrap_or_default();
+    rename_debt(data, &id, &creditor);
+    true
 }
 
 pub fn rename_debt(data: &mut AppData, id: &str, name: &str) {
@@ -446,6 +498,46 @@ mod tests {
             out.map(|a| (a[0], a[1], a[2], a[3])),
             Some((200.0.into(), 200.0.into(), 100.0.into(), Money::ZERO))
         );
+    }
+
+    #[test]
+    fn a_line_can_be_linked_to_a_new_or_an_existing_debt() {
+        let mut data = AppData::new_empty();
+        if let Some(month) = data.months.get_mut("JAN") {
+            month.variables.push(line(80.0, 20.0, 0.0));
+        }
+        assert!(link_line_to_debt(
+            &mut data,
+            "JAN",
+            "variables",
+            0,
+            "",
+            KIND_CREDIT_CARD
+        ));
+        let debt = &data.debts[0];
+        assert_eq!(debt.creditor, "Rent");
+        assert_eq!(debt.kind, KIND_CREDIT_CARD);
+        assert_eq!(debt.balance.to_f64(), 100.0);
+        let id = debt.id.clone();
+        assert_eq!(
+            data.months["JAN"].variables[0].debt_id.as_deref(),
+            Some(id.as_str())
+        );
+
+        if let Some(month) = data.months.get_mut("FEB") {
+            month.variables.push(Line::new("Other"));
+        }
+        assert!(link_line_to_debt(&mut data, "FEB", "variables", 0, &id, ""));
+        assert_eq!(data.months["FEB"].variables[0].name, "Rent");
+        assert_eq!(data.debts.len(), 1);
+        assert!(!link_line_to_debt(
+            &mut data,
+            "FEB",
+            "variables",
+            0,
+            "missing",
+            ""
+        ));
     }
 
     #[test]

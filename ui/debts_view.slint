@@ -19,6 +19,7 @@ export struct DebtItem {
     status: string,
     date: string,
     receivable: bool,
+    card: bool,
     show-pursuit: bool,
     show-neg: bool,
     show-status: bool,
@@ -123,6 +124,23 @@ component DebtCard inherits Rectangle {
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
+            }
+        }
+
+        if !debt.receivable : Rectangle {
+            height: 26px;
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: debt.card ? Palette.teal : Palette.card-border;
+            background: debt.card ? Palette.teal.with-alpha(0.2) : transparent;
+            TouchArea { clicked => { root.update-field(debt.idx, "kind", debt.card ? "0" : "1"); } }
+            Text {
+                text: I18n.cat-credit-card;
+                font-size: 13px + Palette.font-offset;
+                font-weight: 600;
+                color: debt.card ? Palette.teal : Palette.text2;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
 

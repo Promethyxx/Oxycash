@@ -322,6 +322,9 @@ pub struct Debt {
     /// Money owed to the user instead of by the user
     #[serde(default, skip_serializing_if = "is_false")]
     pub receivable: bool,
+    /// Empty for a plain debt, `credit_card` for a card
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kind: String,
     /// Optional built-in fields turned on for this debt
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<String>,
@@ -794,6 +797,21 @@ impl AppData {
                 line.category = Category::legacy(std::mem::take(&mut line.category)).id;
             }
         }
+    }
+
+    /// The category of a line: a line paying a debt belongs to the category of that debt.
+    pub fn line_category<'a>(&'a self, line: &'a Line) -> &'a str {
+        let Some(id) = line.debt_id.as_deref() else {
+            return &line.category;
+        };
+        let kind = match self.debts.iter().find(|d| d.id == id) {
+            Some(debt) if debt.kind == KIND_CREDIT_CARD => KIND_CREDIT_CARD,
+            _ => KIND_DEBT,
+        };
+        self.categories
+            .iter()
+            .find(|c| c.kind == kind)
+            .map_or(line.category.as_str(), |c| c.id.as_str())
     }
 
     /// The name of a category, empty when there is none.

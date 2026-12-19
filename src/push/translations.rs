@@ -191,6 +191,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_det_doc, "det_doc");
     set!(set_det_category, "det_category");
     set!(set_det_none, "det_none");
+    set!(set_cat_credit_card, "cat_credit_card");
     set!(set_rem_title, "rem_title");
     set!(set_rem_overdue, "rem_overdue");
     set!(set_cfg_reminder, "cfg_reminder");

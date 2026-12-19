@@ -3,12 +3,12 @@ use slint::{Global, ModelRc, VecModel};
 
 use crate::compute::compute_summary;
 use crate::i18n;
-use crate::model::{Line, MONTHS, fmt, fmt_sign};
+use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, fmt, fmt_sign};
 use crate::money::Money;
 use crate::reminders;
 use crate::state::AppState;
 use crate::ui_helpers::{color_for, make_bool_model, make_line_items, make_payment_items};
-use crate::{AppLock, AppWindow, CategoryItem, Details, RegisterEntry, ReminderItem};
+use crate::{AppLock, AppWindow, CategoryItem, DebtChoice, Details, RegisterEntry, ReminderItem};
 
 #[cfg(target_os = "android")]
 fn push_widget(state: &AppState) -> Result<(), String> {
@@ -116,16 +116,10 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
     window.set_sections_open(make_bool_model(&state.sections_open));
 
     // Lines + payments per section
-    window.set_sec0_lines(make_line_items(&m.income, &state.storage.data.categories));
-    window.set_sec1_lines(make_line_items(
-        &m.withdrawals,
-        &state.storage.data.categories,
-    ));
-    window.set_sec2_lines(make_line_items(&m.fixed, &state.storage.data.categories));
-    window.set_sec3_lines(make_line_items(
-        &m.variables,
-        &state.storage.data.categories,
-    ));
+    window.set_sec0_lines(make_line_items(&m.income, &state.storage.data));
+    window.set_sec1_lines(make_line_items(&m.withdrawals, &state.storage.data));
+    window.set_sec2_lines(make_line_items(&m.fixed, &state.storage.data));
+    window.set_sec3_lines(make_line_items(&m.variables, &state.storage.data));
 
     window.set_sec0_payments(make_payment_items(&m.income));
     window.set_sec1_payments(make_payment_items(&m.withdrawals));
@@ -161,8 +155,27 @@ pub fn push_details(window: &AppWindow, state: &AppState) {
         .map(|c| CategoryItem {
             id: c.id.as_str().into(),
             name: c.name.as_str().into(),
+            kind: c.kind.as_str().into(),
         })
         .collect();
+    let choices: Vec<DebtChoice> = state
+        .storage
+        .data
+        .debts
+        .iter()
+        .filter(|d| !d.receivable && !d.id.is_empty())
+        .map(|d| DebtChoice {
+            id: d.id.as_str().into(),
+            name: d.creditor.as_str().into(),
+            kind: if d.kind == KIND_CREDIT_CARD {
+                KIND_CREDIT_CARD
+            } else {
+                KIND_DEBT
+            }
+            .into(),
+        })
+        .collect();
+    details.set_debt_choices(ModelRc::new(VecModel::from(choices)));
     details.set_categories(ModelRc::new(VecModel::from(categories)));
     details.set_reminder_days(cfg.reminder_days as i32);
     details.set_reminder_hour(cfg.reminder_hour as i32);
