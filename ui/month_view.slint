@@ -187,6 +187,65 @@ component SubPanel inherits Rectangle {
     }
 }
 
+component CategoryCell inherits Rectangle {
+    in property <LineItem> line;
+    in property <int> sec-idx;
+    in property <TextHorizontalAlignment> align: left;
+    property <string> debt-kind: "";
+    property <string> debt-kind-name: "";
+    horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; height: 28px;
+
+    TouchArea { clicked => { root.debt-kind = ""; category-popup.show(); } }
+    Text { width: parent.width; height: parent.height; text: line.category == "" ? I18n.det-none : line.category; font-size: 13px + Palette.font-offset;
+        color: line.category == "" ? Palette.text3 : Palette.teal; overflow: elide;
+        horizontal-alignment: root.align; vertical-alignment: center;
+    }
+    category-popup := PopupWindow {
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        x: 0px; y: parent.height; width: max(parent.width, 200px);
+        height: min(240px, (root.debt-kind == "" ? Details.categories.length + 1 : Details.debt-choices.length + 2) * 28px + 8px);
+        Rectangle { background: Palette.card; border-width: 1px; border-color: Palette.gold; border-radius: 6px;
+            Flickable {
+                VerticalLayout { padding: 4px; spacing: 0px;
+                    if root.debt-kind == "" : VerticalLayout {
+                        Rectangle { height: 28px;
+                            TouchArea { clicked => { Details.set-line-category(root.sec-idx, root.line.idx, ""); category-popup.close(); } }
+                            Text { x: 8px; height: parent.height; text: I18n.det-none; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                        }
+                        for item in Details.categories : Rectangle { height: 28px;
+                            TouchArea { clicked => {
+                                if (item.kind == "") {
+                                    Details.set-line-category(root.sec-idx, root.line.idx, item.id);
+                                    category-popup.close();
+                                } else {
+                                    root.debt-kind = item.kind;
+                                    root.debt-kind-name = item.name;
+                                }
+                            } }
+                            Text { x: 8px; height: parent.height; text: item.kind == "" ? item.name : item.name + "  ▸"; font-size: 14px + Palette.font-offset;
+                                color: item.id == root.line.category-id ? Palette.gold : Palette.teal; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                    if root.debt-kind != "" : VerticalLayout {
+                        Rectangle { height: 28px;
+                            TouchArea { clicked => { root.debt-kind = ""; } }
+                            Text { x: 8px; height: parent.height; text: "◂  " + root.debt-kind-name; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                        }
+                        for choice in Details.debt-choices : Rectangle { height: choice.kind == root.debt-kind ? 28px : 0px; visible: choice.kind == root.debt-kind;
+                            TouchArea { clicked => { Details.link-line-debt(root.sec-idx, root.line.idx, choice.id, root.debt-kind); category-popup.close(); } }
+                            Text { x: 8px; height: parent.height; text: choice.name; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; overflow: elide; }
+                        }
+                        Rectangle { height: 28px;
+                            TouchArea { clicked => { Details.link-line-debt(root.sec-idx, root.line.idx, "", root.debt-kind); category-popup.close(); } }
+                            Text { x: 8px; height: parent.height; text: "+ " + root.debt-kind-name; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.teal; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ── Line item row ────────────────────────────────────────────────
 component LineRow inherits Rectangle {
     in property <LineItem> line; in property <string> currency;
@@ -218,59 +277,7 @@ component LineRow inherits Rectangle {
                         preferred-width: 0px;
                         accepted => { root.update-name(sec-idx, line.idx, self.text); }
                     }
-                    if Details.inline-category : cat-cell := Rectangle { horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
-                        property <string> debt-kind: "";
-                        property <string> debt-kind-name: "";
-                        TouchArea { clicked => { cat-cell.debt-kind = ""; category-popup.show(); } }
-                        Text { width: parent.width; text: line.category == "" ? "–" : line.category; font-size: 13px + Palette.font-offset;
-                            color: Palette.text3; overflow: elide;
-                            horizontal-alignment: left; vertical-alignment: center;
-                        }
-                        category-popup := PopupWindow {
-                            close-policy: PopupClosePolicy.close-on-click-outside;
-                            x: 0px; y: parent.height; width: max(parent.width, 200px);
-                            height: min(240px, (cat-cell.debt-kind == "" ? Details.categories.length + 1 : Details.debt-choices.length + 2) * 28px + 8px);
-                            Rectangle { background: Palette.card; border-width: 1px; border-color: Palette.gold; border-radius: 6px;
-                                Flickable {
-                                    VerticalLayout { padding: 4px; spacing: 0px;
-                                        if cat-cell.debt-kind == "" : VerticalLayout {
-                                            Rectangle { height: 28px;
-                                                TouchArea { clicked => { Details.set-line-category(sec-idx, line.idx, ""); category-popup.close(); } }
-                                                Text { x: 8px; height: parent.height; text: I18n.det-none; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
-                                            }
-                                            for item in Details.categories : Rectangle { height: 28px;
-                                                TouchArea { clicked => {
-                                                    if (item.kind == "") {
-                                                        Details.set-line-category(sec-idx, line.idx, item.id);
-                                                        category-popup.close();
-                                                    } else {
-                                                        cat-cell.debt-kind = item.kind;
-                                                        cat-cell.debt-kind-name = item.name;
-                                                    }
-                                                } }
-                                                Text { x: 8px; height: parent.height; text: item.kind == "" ? item.name : item.name + "  ▸"; font-size: 14px + Palette.font-offset;
-                                                    color: item.id == line.category-id ? Palette.gold : Palette.text; vertical-alignment: center; overflow: elide; }
-                                            }
-                                        }
-                                        if cat-cell.debt-kind != "" : VerticalLayout {
-                                            Rectangle { height: 28px;
-                                                TouchArea { clicked => { cat-cell.debt-kind = ""; } }
-                                                Text { x: 8px; height: parent.height; text: "◂  " + cat-cell.debt-kind-name; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
-                                            }
-                                            for choice in Details.debt-choices : Rectangle { height: choice.kind == cat-cell.debt-kind ? 28px : 0px; visible: choice.kind == cat-cell.debt-kind;
-                                                TouchArea { clicked => { Details.link-line-debt(sec-idx, line.idx, choice.id, cat-cell.debt-kind); category-popup.close(); } }
-                                                Text { x: 8px; height: parent.height; text: choice.name; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; overflow: elide; }
-                                            }
-                                            Rectangle { height: 28px;
-                                                TouchArea { clicked => { Details.link-line-debt(sec-idx, line.idx, "", cat-cell.debt-kind); category-popup.close(); } }
-                                                Text { x: 8px; height: parent.height; text: "+ " + cat-cell.debt-kind-name; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.teal; vertical-alignment: center; }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    if Details.inline-category : CategoryCell { line: line; sec-idx: sec-idx; align: left; }
                     Rectangle { width: 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
                         TextInput { text: line.bank; font-size: 14px + Palette.font-offset; color: Palette.blue;
@@ -324,10 +331,7 @@ component LineRow inherits Rectangle {
                         TouchArea { clicked => { root.delete-line(sec-idx, line.idx); } }
                         Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
                     }
-                    Text { text: Details.inline-category ? "" : line.category; font-size: 13px + Palette.font-offset;
-                        color: Palette.text3; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; overflow: elide;
-                        horizontal-alignment: right; vertical-alignment: center;
-                    }
+                    if !Details.inline-category : CategoryCell { line: line; sec-idx: sec-idx; align: right; }
                     if line.due != "" : Text { text: "⏰ " + line.due; font-size: 12px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
                 }
             }
