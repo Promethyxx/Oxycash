@@ -1,5 +1,6 @@
 //! Payment due dates that are overdue or coming up.
 
+use crate::compute::debt_stats;
 use crate::config::Config;
 use crate::i18n::tr;
 use crate::model::{AppData, Line, MONTHS, parse_due};
@@ -12,6 +13,8 @@ pub struct Reminder {
     pub due: String,
     pub amount: Money,
     pub overdue: bool,
+    /// Money still to come in, not to pay out
+    pub incoming: bool,
 }
 
 fn expenses(data: &AppData) -> impl Iterator<Item = &Line> {
@@ -57,11 +60,57 @@ pub fn due_soon(data: &AppData, today: jiff::civil::Date, lead_days: u32) -> Vec
                     Money::ZERO
                 },
                 overdue: date < today,
+                incoming: false,
             })
         })
         .collect();
     found.sort_by(|a, b| a.due.cmp(&b.due));
     found
+}
+
+/// Unpaid invoices owed to the user and due within `lead_days`, the oldest first.
+pub fn invoices_due(data: &AppData, today: jiff::civil::Date, lead_days: u32) -> Vec<Reminder> {
+    let Ok(limit) = today.checked_add(jiff::Span::new().days(i64::from(lead_days))) else {
+        return Vec::new();
+    };
+    let mut found: Vec<Reminder> = data
+        .debts
+        .iter()
+        .filter(|debt| debt.receivable)
+        .filter_map(|debt| {
+            let due = parse_due(&debt.date).filter(|text| !text.is_empty())?;
+            let date: jiff::civil::Date = due.parse().ok()?;
+            let target = if debt.balance_ok > Money::ZERO {
+                debt.balance_ok
+            } else {
+                debt.balance
+            };
+            let left = target - debt_stats(data, &debt.id).paid;
+            (left > Money::ZERO && date <= limit).then(|| Reminder {
+                name: [debt.creditor.as_str(), debt.rep.as_str()]
+                    .iter()
+                    .filter(|part| !part.is_empty())
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                due,
+                amount: left,
+                overdue: date < today,
+                incoming: true,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.due.cmp(&b.due));
+    found
+}
+
+/// The text shown for a reminder, with a plus sign for money to collect.
+pub fn label(name: &str, incoming: bool) -> String {
+    if incoming {
+        format!("+ {name}")
+    } else {
+        name.to_string()
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -78,6 +127,8 @@ pub struct Entry {
     pub name: String,
     pub due: String,
     pub amount: Money,
+    #[serde(default)]
+    pub incoming: bool,
 }
 
 /// Everything a notification needs, readable without opening the data files.
@@ -106,8 +157,13 @@ impl Snapshot {
         let hidden = !cfg.master_hash.is_empty() || !cfg.master_key.is_empty();
         let mut entries: Vec<Entry> = years
             .iter()
-            .flat_map(|data| due_soon(data, jiff::civil::Date::MAX, 0))
+            .flat_map(|data| {
+                let mut all = due_soon(data, jiff::civil::Date::MAX, 0);
+                all.extend(invoices_due(data, jiff::civil::Date::MAX, 0));
+                all
+            })
             .map(|r| Entry {
+                incoming: r.incoming,
                 name: if hidden { String::new() } else { r.name },
                 due: r.due,
                 amount: if hidden { Money::ZERO } else { r.amount },
@@ -143,7 +199,12 @@ impl Snapshot {
                     e.due.clone()
                 } else {
                     let amount = crate::model::fmt(e.amount);
-                    format!("{}  {}  {amount} {}", e.due, e.name, self.currency)
+                    format!(
+                        "{}  {}  {amount} {}",
+                        e.due,
+                        label(&e.name, e.incoming),
+                        self.currency
+                    )
                 }
             })
             .collect();
@@ -244,6 +305,29 @@ mod tests {
             summary,
             [("late", 100.0.into(), true), ("soon", 60.0.into(), false)]
         );
+    }
+
+    #[test]
+    fn unpaid_invoices_join_the_reminders() {
+        let mut data = AppData::new_empty();
+        let debt = |id: &str, due: &str, balance: f64| crate::model::Debt {
+            id: id.into(),
+            creditor: "Acme".into(),
+            rep: id.into(),
+            balance: balance.into(),
+            date: due.into(),
+            receivable: true,
+            ..crate::model::Debt::default()
+        };
+        data.debts = vec![
+            debt("F1", "2026-01-02", 100.0),
+            debt("F2", "2026-03-01", 100.0),
+            debt("F3", "2026-01-12", 0.0),
+        ];
+        let found = invoices_due(&data, jiff::civil::date(2026, 1, 10), 7);
+        let summary: Vec<_> = found.iter().map(|r| (r.name.as_str(), r.overdue)).collect();
+        assert_eq!(summary, [("Acme F1", true)]);
+        assert_eq!(label("Acme F1", true), "+ Acme F1");
     }
 
     #[test]

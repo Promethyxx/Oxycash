@@ -12,7 +12,6 @@
 - PDF report export (income statement, per-category detail, cash report)
 - Import from CSV, OFX and XLSX
 - Shares tracking
-- Accounting mode: invoice reminders and overdue alerts
 - Accounting mode: attachments on entries (receipts, scans, photos)
 
 ### 🔵 LATER

@@ -182,19 +182,23 @@ pub fn push_details(window: &AppWindow, state: &AppState) {
     details.set_notify_enabled(cfg.notify_enabled);
     crate::notify::refresh(&state.storage);
 
-    let reminders: Vec<ReminderItem> = reminders::due_soon(
+    let today = jiff::ZonedDateTime::now().date();
+    let mut due = reminders::due_soon(&state.storage.data, today, cfg.reminder_days);
+    due.extend(reminders::invoices_due(
         &state.storage.data,
-        jiff::ZonedDateTime::now().date(),
+        today,
         cfg.reminder_days,
-    )
-    .into_iter()
-    .map(|r| ReminderItem {
-        name: r.name.into(),
-        due: r.due.into(),
-        amount: format!("{} {}", fmt(r.amount), cfg.currency).into(),
-        overdue: r.overdue,
-    })
-    .collect();
+    ));
+    due.sort_by(|a, b| a.due.cmp(&b.due));
+    let reminders: Vec<ReminderItem> = due
+        .into_iter()
+        .map(|r| ReminderItem {
+            name: reminders::label(&r.name, r.incoming).into(),
+            due: r.due.into(),
+            amount: format!("{} {}", fmt(r.amount), cfg.currency).into(),
+            overdue: r.overdue,
+        })
+        .collect();
     details.set_reminders(ModelRc::new(VecModel::from(reminders)));
 
     AppLock::get(window).set_enabled(!cfg.master_hash.is_empty());
