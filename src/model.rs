@@ -655,6 +655,36 @@ fn visible() -> bool {
     true
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Budget,
+    Accounting,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 2] = [Mode::Budget, Mode::Accounting];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Mode::Budget => "budget",
+            Mode::Accounting => "accounting",
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.code() == code)
+    }
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Mode::Budget => "mode_budget",
+            Mode::Accounting => "mode_accounting",
+        }
+    }
+}
+
 /// Which tabs a profile shows.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tabs {
@@ -715,6 +745,9 @@ pub struct AppData {
     /// Unset in a profile written before the tabs became per profile
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tabs: Option<Tabs>,
+    /// Unset in a profile written before the modes existed, which is a budget
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
     /// Whether the tutorial opens with the profile, shown while unset
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tutorial: Option<bool>,
@@ -774,6 +807,10 @@ impl AppData {
             );
         }
         data
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode.unwrap_or_default()
     }
 
     pub fn to_json(&self) -> String {

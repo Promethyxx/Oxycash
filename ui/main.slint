@@ -311,6 +311,8 @@ export component AppWindow inherits Window {
     in property <string> settings-year;
     in property <[Choice]> settings-profile-choices;
     in property <string> settings-active-slug;
+    in property <[Choice]> settings-mode-choices;
+    in property <string> settings-active-mode: "budget";
     in property <string>        settings-lang: "en";
     in property <string>        settings-dav-status: "";
     in-out property <string>    settings-dav-url:   "";
@@ -395,7 +397,8 @@ export component AppWindow inherits Window {
     callback do-reset();
     callback switch-profile(int);
     callback delete-profile(int);
-    callback add-profile(string);
+    callback add-profile(string, string);
+    callback set-mode(string);
     callback rename-profile(string);
     callback set-backup-local(bool);
     callback set-backup-webdav(bool);
@@ -702,12 +705,15 @@ export component AppWindow inherits Window {
                 year:                   settings-year;
                 profile-choices:        settings-profile-choices;
                 active-slug:            settings-active-slug;
+                mode-choices:           settings-mode-choices;
+                active-mode:            settings-active-mode;
                 do-import(slug, year) => { root.do-import(slug, year); }
                 do-import-folder(slug, year) => { root.do-import-folder(slug, year); }
                 do-reset           => { root.do-reset(); }
                 switch-profile(i)  => { root.switch-profile(i); }
                 delete-profile(i)  => { root.delete-profile(i); }
-                add-profile(name)  => { root.add-profile(name); }
+                add-profile(name, mode)  => { root.add-profile(name, mode); }
+                set-mode(code)     => { root.set-mode(code); }
                 rename-profile(n)  => { root.rename-profile(n); }
                 set-backup-local(v)  => { root.set-backup-local(v); }
                 set-backup-webdav(v) => { root.set-backup-webdav(v); }

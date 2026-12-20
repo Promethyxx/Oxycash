@@ -304,6 +304,9 @@ export component SettingsView inherits Rectangle {
     in property <string> year;
     in property <[Choice]> profile-choices: [];
     in property <string> active-slug;
+    in property <[Choice]> mode-choices: [];
+    in property <string> active-mode: "budget";
+    property <string> new-mode: "budget";
     in property <[Choice]> io-years: [];
     property <string> io-profile;
     property <string> io-year;
@@ -360,7 +363,8 @@ export component SettingsView inherits Rectangle {
     property <bool> confirm-reset;
     callback switch-profile(int);
     callback delete-profile(int);
-    callback add-profile(string);
+    callback add-profile(string, string);
+    callback set-mode(string);
     callback rename-profile(string);
     callback set-backup-local(bool);
     callback set-backup-webdav(bool);
@@ -465,6 +469,23 @@ export component SettingsView inherits Rectangle {
             }
 
             HorizontalLayout {
+                spacing: 6px; height: 30px;
+                for choice in root.mode-choices : Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.new-mode == choice.code ? Palette.teal : Palette.card-border;
+                    TouchArea { clicked => { root.new-mode = choice.code; } }
+                    Text {
+                        text: choice.name;
+                        font-size: 13px + Palette.font-offset;
+                        color: root.new-mode == choice.code ? Palette.teal : Palette.text2;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+            }
+
+            HorizontalLayout {
                 spacing: 6px; height: 36px;
                 Rectangle {
                     horizontal-stretch: 1;
@@ -481,11 +502,19 @@ export component SettingsView inherits Rectangle {
                     label: I18n.cfg-add-profile;
                     bg-color: Palette.teal; text-color: #1a1a1a;
                     clicked => {
-                        root.add-profile(new-name-input.text);
+                        root.add-profile(new-name-input.text, root.new-mode);
                         new-name-input.text = "";
                     }
                 }
             }
+        }
+
+        // ── Mode ─────────────────────────────
+        Picker {
+            title: "📒  " + I18n.cfg-mode.to-uppercase();
+            choices: root.mode-choices;
+            current: root.active-mode;
+            chosen(code) => { root.set-mode(code); }
         }
 
         // ── Language ─────────────────────────

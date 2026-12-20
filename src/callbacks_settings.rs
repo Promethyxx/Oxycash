@@ -8,8 +8,8 @@ use crate::config::{DAV_FOLDER, base_dir, save_config};
 use crate::fonts;
 use crate::i18n::{self, tr};
 use crate::layout;
-use crate::model::AppData;
 use crate::model::detect_budget_month;
+use crate::model::{AppData, Mode};
 use crate::push::push_i18n;
 use crate::push::{
     push_charts, push_currencies, push_debts, push_expenses, push_month, push_projection,
@@ -448,6 +448,20 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
     {
         let state_ref = state.clone();
+        let ww = window.as_weak();
+        window.on_set_mode(move |code| {
+            let (Some(w), Some(mode)) = (ww.upgrade(), Mode::from_code(&code)) else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            st.storage.data.mode = Some(mode);
+            st.storage.save();
+            w.set_settings_active_mode(mode.code().into());
+        });
+    }
+
+    {
+        let state_ref = state.clone();
         window.on_tutorial_closed(move |hide| {
             let mut st = lock(&state_ref);
             st.storage.data.tutorial = Some(!hide);
@@ -478,7 +492,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_add_profile(move |name| {
+        window.on_add_profile(move |name, mode| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
@@ -490,6 +504,8 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             }
             let slug = st.storage.add_profile(n);
             st.storage.switch_profile(&slug);
+            st.storage.data.mode = Some(Mode::from_code(&mode).unwrap_or_default());
+            st.storage.save();
             drop(st);
             sync::refresh(&w, &state_ref, None);
             show_toast(

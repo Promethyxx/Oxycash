@@ -93,7 +93,7 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
     if year == BASE_YEAR {
         let (slug, _) = years::split_doc(doc);
         let mut config = json!({ "name": slug, "categories": value("categories") });
-        for key in ["categories_seeded", "tabs", "tutorial"] {
+        for key in ["categories_seeded", "tabs", "mode", "tutorial"] {
             if let Some(value) = data.get(key) {
                 config[key] = value.clone();
             }
@@ -130,7 +130,13 @@ pub fn join(doc: &str, files: &Files) -> Option<String> {
     let mut data = Map::new();
     if year == BASE_YEAR {
         if let Some(mut config) = parse(CONFIG)? {
-            for key in ["categories", "categories_seeded", "tabs", "tutorial"] {
+            for key in [
+                "categories",
+                "categories_seeded",
+                "tabs",
+                "mode",
+                "tutorial",
+            ] {
                 if let Some(value) = config.get_mut(key).map(Value::take) {
                     data.insert(key.to_string(), value);
                 }
@@ -477,6 +483,15 @@ mod tests {
         let back = join("home", &files).and_then(|json| AppData::from_json(&json).ok());
         assert_eq!(back.as_ref().and_then(|d| d.tabs.clone()), data.tabs);
         assert_eq!(back.and_then(|d| d.tutorial), Some(false));
+    }
+
+    #[test]
+    fn the_mode_of_a_profile_survives_being_split() {
+        let mut data = budget();
+        data.mode = Some(crate::model::Mode::Accounting);
+        let files = split("home", &data.to_json()).unwrap_or_default();
+        let back = join("home", &files).and_then(|json| AppData::from_json(&json).ok());
+        assert_eq!(back.map(|d| d.mode()), Some(crate::model::Mode::Accounting));
     }
 
     #[test]

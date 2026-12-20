@@ -3,6 +3,7 @@ use slint::{Global, ModelRc, SharedString, VecModel};
 
 use super::month::push_details;
 use crate::i18n;
+use crate::model::Mode;
 use crate::state::AppState;
 use crate::years;
 use crate::{AppWindow, Choice, Details, ProfileItem};
@@ -167,6 +168,15 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_show_rebates(tabs.rebates);
     window.set_show_categories(tabs.categories);
     window.set_show_charts(tabs.charts);
+    let modes: Vec<Choice> = Mode::ALL
+        .into_iter()
+        .map(|mode| Choice {
+            code: mode.code().into(),
+            name: i18n::tr(&cfg.lang, mode.label_key()).into(),
+        })
+        .collect();
+    window.set_settings_mode_choices(ModelRc::new(VecModel::from(modes)));
+    window.set_settings_active_mode(state.storage.data.mode().code().into());
     window.set_tutorial_hide(state.storage.data.tutorial == Some(false));
     if crate::config::vault_refused() {
         window.set_settings_dav_status(i18n::tr(&cfg.lang, "t_vault_failed").into());

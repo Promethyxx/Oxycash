@@ -151,6 +151,9 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_use, "cfg_use");
     set!(set_cfg_currency, "cfg_currency");
     set!(set_cfg_month_start, "cfg_month_start");
+    set!(set_cfg_mode, "cfg_mode");
+    set!(set_mode_budget, "mode_budget");
+    set!(set_mode_accounting, "mode_accounting");
     set!(set_cfg_tabs, "cfg_tabs");
     set!(set_cfg_theme, "cfg_theme");
     set!(set_cfg_dark_to_light, "cfg_dark_to_light");
