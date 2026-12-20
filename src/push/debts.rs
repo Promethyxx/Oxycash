@@ -1,7 +1,9 @@
 // oxycash-rs - push/debts.rs
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::compute::{debt_charges, debt_month_amounts, debt_stats, invoice_state};
+use crate::compute::{
+    INVOICE_OVERDUE, debt_charges, debt_month_amounts, debt_stats, invoice_state,
+};
 use crate::model::{KIND_CREDIT_CARD, MONTHS, Mode, detect_budget_month, fmt, parse_due};
 use crate::money::Money;
 use crate::state::AppState;
@@ -44,7 +46,7 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
         .iter()
         .position(|&m| m == detect_budget_month(state.storage.cfg.month_start))
         .unwrap_or(0);
-    let items: Vec<(bool, DebtItem)> = debts
+    let items: Vec<(bool, Money, DebtItem)> = debts
         .iter()
         .enumerate()
         .map(|(i, d)| {
@@ -115,17 +117,23 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
                 state,
                 amounts: ModelRc::new(VecModel::from(amounts)),
             };
-            (d.receivable, item)
+            (d.receivable, left.max(Money::ZERO), item)
         })
         .collect();
     let pick = |wanted: &dyn Fn(bool) -> bool| -> ModelRc<DebtItem> {
         let list: Vec<DebtItem> = items
             .iter()
-            .filter(|(receivable, _)| wanted(*receivable))
-            .map(|(_, item)| item.clone())
+            .filter(|(receivable, _, _)| wanted(*receivable))
+            .map(|(_, _, item)| item.clone())
             .collect();
         ModelRc::new(VecModel::from(list))
     };
     window.set_debts_list(pick(&|receivable| mode == Mode::Budget || !receivable));
     window.set_invoices_list(pick(&|receivable| receivable));
+    let overdue: Money = items
+        .iter()
+        .filter(|(receivable, _, item)| *receivable && item.state == INVOICE_OVERDUE)
+        .map(|(_, left, _)| *left)
+        .sum();
+    window.set_invoices_overdue(fmt(overdue).into());
 }

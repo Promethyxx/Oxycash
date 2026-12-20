@@ -288,6 +288,7 @@ export component AppWindow inherits Window {
     in property <int>        debts-settled:    0;
     in property <[DebtItem]> debts-list:       [];
     in property <[DebtItem]> invoices-list:    [];
+    in property <string>     invoices-overdue: "0";
 
     // Savings properties
     in property <[SavingsEntry]> savings-list: [];
@@ -603,6 +604,7 @@ export component AppWindow inherits Window {
                 currency:   currency;
                 total-owed: debts-total-owed;
                 debts:      invoices-list;
+                overdue:    invoices-overdue;
                 invoice-mode: true;
                 add-invoice        => { root.add-invoice(); }
                 delete-debt(idx)   => { root.delete-debt(idx); }
