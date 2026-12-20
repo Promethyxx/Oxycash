@@ -28,6 +28,7 @@ export global Details {
     in property <[VatRow]> vat-rows;
     in property <bool> accounting;
     callback set-line-category(int, int, string);
+    callback cycle-line-vat(int, int);
     callback link-line-debt(int, int, string, string);
     callback add-category(string);
     callback rename-category(string, string);

@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 // --- Constants
+pub const NO_VAT: &str = "none";
+
 pub const MONTHS: [&str; 12] = [
     "JAN", "FEB", "MAR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
 ];
@@ -72,6 +74,9 @@ pub struct Line {
     pub doc_number: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub category: String,
+    /// Rate id overriding the category default, or `NO_VAT`
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub vat: String,
     /// Discount already taken off `bank` and `cash`
     #[serde(default, skip_serializing_if = "Money::is_zero")]
     pub off_bank: Money,
@@ -1014,9 +1019,49 @@ impl AppData {
 
     /// The tax rate the amounts of a line include, in hundredths of a percent.
     pub fn line_vat_bp(&self, line: &Line) -> Option<u32> {
+        if line.vat == NO_VAT {
+            return None;
+        }
+        if let Some(rate) = self.vat_rates.iter().find(|r| r.id == line.vat) {
+            return Some(rate.bp);
+        }
         let id = self.line_category(line);
         let rate = &self.categories.iter().find(|c| c.id == id)?.vat;
         self.vat_rates.iter().find(|r| &r.id == rate).map(|r| r.bp)
+    }
+
+    /// The category default, then each rate in turn, then no tax, then the default again.
+    pub fn cycle_line_vat(&self, current: &str) -> String {
+        if current.is_empty() {
+            return self
+                .vat_rates
+                .first()
+                .map_or(NO_VAT.to_string(), |r| r.id.clone());
+        }
+        match self.vat_rates.iter().position(|r| r.id == current) {
+            Some(i) => self
+                .vat_rates
+                .get(i + 1)
+                .map_or(NO_VAT.to_string(), |r| r.id.clone()),
+            None => String::new(),
+        }
+    }
+
+    /// Text for the rate a line includes, starred when it overrides its category.
+    pub fn line_vat_text(&self, line: &Line) -> String {
+        let star = if line.vat.is_empty() { "" } else { " *" };
+        match self.line_vat_bp(line) {
+            Some(bp) => format!(
+                "{} %{star}",
+                VatRate {
+                    id: String::new(),
+                    name: String::new(),
+                    bp
+                }
+                .percent_text()
+            ),
+            None => format!("—{star}"),
+        }
     }
 
     pub fn set_category_budget(&mut self, id: &str, budget: Money) -> bool {
@@ -1136,6 +1181,7 @@ pub fn apply_recurring(data: &mut AppData) {
                             debt_id: None,
                             due: shift_due(&line.due, target_mi as i32 - src_mi as i32),
                             doc_number: String::new(),
+                            vat: String::new(),
                             category: line.category.clone(),
                         },
                     });
@@ -1309,6 +1355,25 @@ mod tests {
         assert_eq!(vat(&data), Some(String::new()));
         assert_eq!(parse_percent("8,1 %"), Some(810));
         assert_eq!(parse_percent("120"), None);
+    }
+
+    #[test]
+    fn a_line_rate_overrides_its_category() {
+        let mut data = AppData::new_empty();
+        data.add_vat_rate("Normal", 810);
+        data.add_vat_rate("Reduced", 260);
+        let mut line = Line::default();
+        assert_eq!(data.line_vat_bp(&line), None);
+        line.vat = data.cycle_line_vat(&line.vat);
+        assert_eq!(data.line_vat_bp(&line), Some(810));
+        line.vat = data.cycle_line_vat(&line.vat);
+        assert_eq!(data.line_vat_bp(&line), Some(260));
+        assert_eq!(data.line_vat_text(&line), "2.6 % *");
+        line.vat = data.cycle_line_vat(&line.vat);
+        assert_eq!(line.vat, NO_VAT);
+        assert_eq!(data.line_vat_bp(&line), None);
+        line.vat = data.cycle_line_vat(&line.vat);
+        assert!(line.vat.is_empty());
     }
 
     #[test]

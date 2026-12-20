@@ -299,6 +299,29 @@ pub fn register(window: &AppWindow, state: &Shared) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
+        details.on_cycle_line_vat(move |si, li| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            let Some(current) = st.line_mut(si, li).map(|l| l.vat.clone()) else {
+                return;
+            };
+            let next = st.storage.data.cycle_line_vat(&current);
+            if let Some(line) = st.line_mut(si, li) {
+                line.vat = next.clone();
+                if line.recurring.is_some() {
+                    let name = line.name.clone();
+                    each_later(&mut st, si, &name, |other, _| other.vat = next.clone());
+                }
+            }
+            st.storage.save();
+            push_month(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
         details.on_cycle_category_vat(move |id| {
             let Some(w) = ww.upgrade() else {
                 return;

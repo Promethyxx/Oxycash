@@ -514,6 +514,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                                 due: target_due,
                                 doc_number: String::new(),
                                 category: category.clone(),
+                                vat: String::new(),
                                 off_bank: Money::ZERO,
                                 off_cash: Money::ZERO,
                                 rebate_id: String::new(),

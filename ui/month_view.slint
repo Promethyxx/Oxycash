@@ -9,7 +9,7 @@ export struct LineItem {
     name: string, bank: float, cash: float, paid: string, remaining: string,
     remaining-val: float, idx: int, has-recurring: bool, recurring-freq: int,
     checked: bool, has-debt: bool,
-    due: string, doc-number: string, category: string, category-id: string,
+    due: string, doc-number: string, category: string, category-id: string, vat: string,
 }
 export struct PaymentItem { date: string, amount: float, idx: int, }
 export struct RegisterEntry { date: string, label: string, section: string, amount: float, }
@@ -141,6 +141,10 @@ component LineDetails inherits VerticalLayout {
                 Text { x: 16px; height: parent.height; text: item.name; font-size: 14px + Palette.font-offset;
                     color: item.id == root.category-id ? Palette.gold : Palette.text; vertical-alignment: center; }
             }
+        }
+        if Details.accounting && Details.vat-rows.length > 0 : Rectangle { height: 32px; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
+            TouchArea { clicked => { Details.cycle-line-vat(root.sec-idx, root.line.idx); } }
+            Text { x: 8px; height: parent.height; text: I18n.vat + "  " + root.line.vat; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; }
         }
         Rectangle { height: 34px; border-radius: 8px; background: Palette.gold;
             TouchArea { clicked => { root.save(); } }

@@ -35,6 +35,7 @@ pub fn make_line_items(lines: &[Line], data: &AppData) -> ModelRc<LineItem> {
                 doc_number: l.doc_number.as_str().into(),
                 category: data.category_name(data.line_category(l)).into(),
                 category_id: data.line_category(l).into(),
+                vat: data.line_vat_text(l).into(),
             }
         })
         .collect();
