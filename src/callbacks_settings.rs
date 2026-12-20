@@ -455,8 +455,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             };
             let mut st = lock(&state_ref);
             st.storage.data.mode = Some(mode);
+            st.storage
+                .data
+                .tabs
+                .get_or_insert_with(Default::default)
+                .apply_mode(mode);
             st.storage.save();
-            w.set_settings_active_mode(mode.code().into());
+            push_settings(&w, &st);
         });
     }
 
@@ -504,7 +509,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             }
             let slug = st.storage.add_profile(n);
             st.storage.switch_profile(&slug);
-            st.storage.data.mode = Some(Mode::from_code(&mode).unwrap_or_default());
+            let mode = Mode::from_code(&mode).unwrap_or_default();
+            st.storage.data.mode = Some(mode);
+            st.storage
+                .data
+                .tabs
+                .get_or_insert_with(Default::default)
+                .apply_mode(mode);
             st.storage.save();
             drop(st);
             sync::refresh(&w, &state_ref, None);

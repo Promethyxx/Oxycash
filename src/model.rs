@@ -704,6 +704,15 @@ pub struct Tabs {
     pub charts: bool,
 }
 
+impl Tabs {
+    pub fn apply_mode(&mut self, mode: Mode) {
+        let shown = mode == Mode::Budget;
+        self.savings = shown;
+        self.projection = shown;
+        self.rebates = shown;
+    }
+}
+
 impl Default for Tabs {
     fn default() -> Self {
         Self {
@@ -1135,6 +1144,16 @@ pub fn savings_from_json(raw: &str) -> Option<Vec<SavingsProject>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_accounting_mode_hides_the_budget_only_tabs() {
+        let mut tabs = Tabs::default();
+        tabs.apply_mode(Mode::Accounting);
+        assert!(!tabs.savings && !tabs.projection && !tabs.rebates);
+        assert!(tabs.debts && tabs.expenses && tabs.categories && tabs.charts);
+        tabs.apply_mode(Mode::Budget);
+        assert_eq!(tabs, Tabs::default());
+    }
 
     #[test]
     fn the_month_opens_on_the_chosen_day() {
