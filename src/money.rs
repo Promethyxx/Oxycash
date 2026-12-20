@@ -22,6 +22,15 @@ impl Money {
     pub fn is_zero(&self) -> bool {
         self.0 == 0
     }
+
+    /// The tax contained in this amount, which includes it, at `bp` hundredths of a percent.
+    pub fn vat_in(self, bp: u32) -> Self {
+        let rate = i128::from(bp);
+        let whole = 10_000 + rate;
+        let sign = if self.0 < 0 { -1 } else { 1 };
+        let cents = (i128::from(self.0) * rate * 2 + sign * whole) / (2 * whole);
+        Self(i64::try_from(cents).unwrap_or(0))
+    }
 }
 
 /// Rounded to the cent.
@@ -108,6 +117,14 @@ mod tests {
 
     fn m(v: f64) -> Money {
         v.into()
+    }
+
+    #[test]
+    fn the_tax_is_taken_out_of_an_amount_that_includes_it() {
+        assert_eq!(m(108.1).vat_in(810), m(8.1));
+        assert_eq!(m(120.0).vat_in(2000), m(20.0));
+        assert_eq!(m(-120.0).vat_in(2000), m(-20.0));
+        assert_eq!(m(50.0).vat_in(0), Money::ZERO);
     }
 
     #[test]

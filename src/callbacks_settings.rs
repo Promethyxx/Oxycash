@@ -167,6 +167,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             w.set_settings_dav_status(tr(&st.storage.cfg.lang, "t_config_cleared").into());
             w.set_sync_status(status_str(st.storage.status()).into());
             push_settings(&w, &st);
+            crate::push::push_categories(&w, &st);
             show_toast(&w, &tr(&st.storage.cfg.lang, "t_config_cleared"));
         });
     }

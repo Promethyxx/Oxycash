@@ -2,10 +2,11 @@
 use slint::{Global, ModelRc, VecModel};
 
 use super::charts::{category_color, category_label, category_stats, percent_labels};
+use crate::model::Mode;
 use crate::model::fmt;
 use crate::money::Money;
 use crate::state::AppState;
-use crate::{AppWindow, CategoryRow, Graphs};
+use crate::{AppWindow, CategoryRow, Details, Graphs, VatRow};
 
 pub fn push_categories(window: &AppWindow, state: &AppState) {
     let data = &state.storage.data;
@@ -46,8 +47,30 @@ pub fn push_categories(window: &AppWindow, state: &AppState) {
                     })
                     .into(),
                 over: budget.is_some_and(|b| s.total > b),
+                vat: data
+                    .categories
+                    .iter()
+                    .find(|c| c.id == s.id)
+                    .and_then(|c| data.vat_rates.iter().find(|r| r.id == c.vat))
+                    .map_or_else(
+                        || "-".to_string(),
+                        |r| format!("{} ({} %)", r.name, r.percent_text()),
+                    )
+                    .into(),
             }
         })
         .collect();
     Graphs::get(window).set_category_rows(ModelRc::new(VecModel::from(rows)));
+    let vat_rows: Vec<VatRow> = data
+        .vat_rates
+        .iter()
+        .map(|r| VatRow {
+            id: r.id.clone().into(),
+            name: r.name.clone().into(),
+            percent: r.percent_text().into(),
+        })
+        .collect();
+    let details = Details::get(window);
+    details.set_vat_rows(ModelRc::new(VecModel::from(vat_rows)));
+    details.set_accounting(data.mode() == Mode::Accounting);
 }

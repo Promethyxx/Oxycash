@@ -93,7 +93,7 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
     if year == BASE_YEAR {
         let (slug, _) = years::split_doc(doc);
         let mut config = json!({ "name": slug, "categories": value("categories") });
-        for key in ["categories_seeded", "tabs", "mode", "tutorial"] {
+        for key in ["categories_seeded", "vat_rates", "tabs", "mode", "tutorial"] {
             if let Some(value) = data.get(key) {
                 config[key] = value.clone();
             }
@@ -133,6 +133,7 @@ pub fn join(doc: &str, files: &Files) -> Option<String> {
             for key in [
                 "categories",
                 "categories_seeded",
+                "vat_rates",
                 "tabs",
                 "mode",
                 "tutorial",

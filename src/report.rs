@@ -135,6 +135,42 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
     }
     sheet.set_column_width(0, 24)?;
 
+    if !data.vat_rates.is_empty() {
+        let mut quarters = [[Money::ZERO; 2]; 4];
+        for (i, key) in MONTHS.iter().enumerate() {
+            let Some(month) = data.months.get(*key) else {
+                continue;
+            };
+            let vat = |lines: &[Line]| -> Money {
+                lines
+                    .iter()
+                    .filter_map(|l| Some(amount(l).vat_in(data.line_vat_bp(l)?)))
+                    .sum()
+            };
+            quarters[i / 3][0] += vat(&month.income);
+            quarters[i / 3][1] += vat(&month.fixed) + vat(&month.variables);
+        }
+        let sheet = book.add_worksheet().set_name(tr(lang, "vat"))?;
+        sheet.write_with_format(0, 1, tr(lang, "charts_income"), &head)?;
+        sheet.write_with_format(0, 2, tr(lang, "tab_expenses"), &head)?;
+        sheet.write_with_format(0, 3, tr(lang, "charts_balance"), &head)?;
+        for (q, [collected, deductible]) in quarters.iter().enumerate() {
+            let r = q as u32 + 1;
+            sheet.write_with_format(r, 0, format!("Q{}", q + 1), &head)?;
+            sheet.write_with_format(r, 1, collected.to_f64(), &money)?;
+            sheet.write_with_format(r, 2, deductible.to_f64(), &money)?;
+            sheet.write_with_format(r, 3, (*collected - *deductible).to_f64(), &money)?;
+        }
+        let (collected, deductible) = quarters
+            .iter()
+            .fold((Money::ZERO, Money::ZERO), |(c, d), q| (c + q[0], d + q[1]));
+        sheet.write_with_format(5, 0, &total, &head)?;
+        sheet.write_with_format(5, 1, collected.to_f64(), &total_money)?;
+        sheet.write_with_format(5, 2, deductible.to_f64(), &total_money)?;
+        sheet.write_with_format(5, 3, (collected - deductible).to_f64(), &total_money)?;
+        sheet.set_column_width(0, 14)?;
+    }
+
     let invoices: Vec<_> = data.debts.iter().filter(|d| d.receivable).collect();
     if !invoices.is_empty() {
         let today = jiff::ZonedDateTime::now().date();
@@ -202,5 +238,8 @@ mod tests {
         assert!(bytes.len() > 1000);
         let without = build(&AppData::new_empty(), "en", 2026).unwrap_or_default();
         assert!(!without.is_empty());
+        data.add_vat_rate("normal", 810);
+        let with_vat = build(&data, "en", 2026).unwrap_or_default();
+        assert!(with_vat.len() > bytes.len());
     }
 }

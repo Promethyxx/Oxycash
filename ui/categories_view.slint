@@ -23,7 +23,7 @@ export component CategoriesView inherits Flickable {
             background: Palette.card;
             border-width: 1px;
             border-color: Palette.card-border;
-            height: row.id != "" ? 82px : 48px;
+            height: row.id == "" ? 48px : (Details.accounting ? 112px : 82px);
 
             HorizontalLayout {
                 y: 0px;
@@ -81,6 +81,85 @@ export component CategoriesView inherits Flickable {
                     horizontal-alignment: right;
                     vertical-alignment: center;
                     overflow: elide;
+                }
+            }
+
+            if row.id != "" && Details.accounting : HorizontalLayout {
+                y: 78px;
+                height: 28px;
+                padding-left: 34px;
+                padding-right: 12px;
+                spacing: 8px;
+                Text { text: I18n.vat; font-size: 13px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 5px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    TouchArea { clicked => { Details.cycle-category-vat(row.id); } }
+                    Text { x: 8px; width: parent.width - 16px; height: parent.height; text: row.vat; font-size: 13px + Palette.font-offset; color: Palette.text; vertical-alignment: center; overflow: elide; }
+                }
+            }
+        }
+
+        if Details.accounting : VerticalLayout {
+            spacing: 6px;
+            Text { text: I18n.vat; font-size: 16px + Palette.font-offset; font-weight: 700; color: Palette.text; }
+            for rate in Details.vat-rows : HorizontalLayout {
+                spacing: 6px;
+                height: 34px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    TextInput { x: 8px; width: parent.width - 16px; height: parent.height; text: rate.name; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; single-line: true;
+                        accepted => { Details.update-vat-rate(rate.id, self.text, rate.percent); }
+                    }
+                }
+                Rectangle {
+                    width: 70px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    TextInput { x: 6px; width: parent.width - 12px; height: parent.height; text: rate.percent; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; horizontal-alignment: right; single-line: true;
+                        accepted => { Details.update-vat-rate(rate.id, rate.name, self.text); }
+                    }
+                }
+                Text { text: "%"; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                Rectangle {
+                    width: 28px;
+                    TouchArea { clicked => { Details.delete-vat-rate(rate.id); } }
+                    Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                height: 34px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    vat-name-input := TextInput { x: 8px; width: parent.width - 16px; height: parent.height; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; single-line: true; }
+                }
+                Rectangle {
+                    width: 70px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    vat-percent-input := TextInput { x: 6px; width: parent.width - 12px; height: parent.height; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; horizontal-alignment: right; single-line: true; }
+                }
+                Rectangle {
+                    width: 70px;
+                    border-radius: 6px;
+                    background: Palette.teal;
+                    TouchArea { clicked => {
+                        Details.add-vat-rate(vat-name-input.text, vat-percent-input.text);
+                        vat-name-input.text = "";
+                        vat-percent-input.text = "";
+                    } }
+                    Text { text: I18n.cfg-add-profile; font-size: 14px + Palette.font-offset; font-weight: 700; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
         }

@@ -299,6 +299,61 @@ pub fn register(window: &AppWindow, state: &Shared) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
+        details.on_cycle_category_vat(move |id| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            if st.storage.data.cycle_category_vat(&id) {
+                st.storage.save();
+            }
+            push_categories(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        details.on_add_vat_rate(move |name, percent| {
+            let (Some(w), Some(bp)) = (ww.upgrade(), crate::model::parse_percent(&percent)) else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            if st.storage.data.add_vat_rate(&name, bp) {
+                st.storage.save();
+            }
+            push_categories(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        details.on_update_vat_rate(move |id, name, percent| {
+            let (Some(w), Some(bp)) = (ww.upgrade(), crate::model::parse_percent(&percent)) else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            if st.storage.data.update_vat_rate(&id, &name, bp) {
+                st.storage.save();
+            }
+            push_categories(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        details.on_delete_vat_rate(move |id| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            st.storage.data.delete_vat_rate(&id);
+            st.storage.save();
+            push_categories(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
         details.on_delete_category(move |id| {
             let Some(w) = ww.upgrade() else {
                 return;

@@ -132,6 +132,34 @@ pub struct Category {
     /// What the category may cost over a year, zero when none is set
     #[serde(default, skip_serializing_if = "Money::is_zero")]
     pub budget: Money,
+    /// The tax rate its amounts include, none when empty
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub vat: String,
+}
+
+/// A tax rate in hundredths of a percent, so that 8.1 % is 810.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VatRate {
+    pub id: String,
+    pub name: String,
+    pub bp: u32,
+}
+
+impl VatRate {
+    pub fn percent_text(&self) -> String {
+        if self.bp.is_multiple_of(100) {
+            (self.bp / 100).to_string()
+        } else {
+            format!("{}", f64::from(self.bp) / 100.0)
+        }
+    }
+}
+
+pub fn parse_percent(text: &str) -> Option<u32> {
+    let value = crate::money::parse_number(text.trim().trim_end_matches('%'))?;
+    (0.0..=100.0)
+        .contains(&value)
+        .then(|| (value * 100.0).round() as u32)
 }
 
 #[derive(Deserialize)]
@@ -146,6 +174,8 @@ enum CategoryRepr {
         kind: String,
         #[serde(default)]
         budget: Money,
+        #[serde(default)]
+        vat: String,
     },
 }
 
@@ -157,17 +187,24 @@ impl From<CategoryRepr> for Category {
                 name,
                 kind,
                 budget,
+                vat,
             } if is_category_id(&id) => Self {
                 id,
                 name,
                 kind,
                 budget,
+                vat,
             },
             CategoryRepr::Full {
-                name, kind, budget, ..
+                name,
+                kind,
+                budget,
+                vat,
+                ..
             } => Self {
                 kind,
                 budget,
+                vat,
                 ..Self::legacy(name)
             },
             CategoryRepr::Name(name) => Self::legacy(name),
@@ -182,6 +219,7 @@ impl Category {
             name: name.into(),
             kind: String::new(),
             budget: Money::ZERO,
+            vat: String::new(),
         }
     }
 
@@ -192,6 +230,7 @@ impl Category {
             name,
             kind: kind.to_string(),
             budget: Money::ZERO,
+            vat: String::new(),
         }
     }
 
@@ -778,6 +817,8 @@ pub struct AppData {
     #[serde(default, skip_serializing_if = "is_false")]
     pub categories_seeded: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vat_rates: Vec<VatRate>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rebates: Vec<Rebate>,
     /// Unset in a profile written before the tabs became per profile
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -918,6 +959,60 @@ impl AppData {
         self.categories.push(Category::new(name));
         self.sort_categories();
         true
+    }
+
+    pub fn add_vat_rate(&mut self, name: &str, bp: u32) -> bool {
+        let name = name.trim();
+        if name.is_empty() || self.vat_rates.iter().any(|r| r.name == name) {
+            return false;
+        }
+        self.vat_rates.push(VatRate {
+            id: new_id(),
+            name: name.to_string(),
+            bp,
+        });
+        true
+    }
+
+    pub fn update_vat_rate(&mut self, id: &str, name: &str, bp: u32) -> bool {
+        let name = name.trim();
+        if name.is_empty() || self.vat_rates.iter().any(|r| r.id != id && r.name == name) {
+            return false;
+        }
+        let Some(rate) = self.vat_rates.iter_mut().find(|r| r.id == id) else {
+            return false;
+        };
+        rate.name = name.to_string();
+        rate.bp = bp;
+        true
+    }
+
+    pub fn delete_vat_rate(&mut self, id: &str) {
+        self.vat_rates.retain(|r| r.id != id);
+        for category in self.categories.iter_mut().filter(|c| c.vat == id) {
+            category.vat.clear();
+        }
+    }
+
+    /// Without a rate, then each rate in turn, then without again.
+    pub fn cycle_category_vat(&mut self, id: &str) -> bool {
+        let Some(position) = self.categories.iter().position(|c| c.id == id) else {
+            return false;
+        };
+        let current = &self.categories[position].vat;
+        let next = match self.vat_rates.iter().position(|r| &r.id == current) {
+            Some(i) => self.vat_rates.get(i + 1),
+            None => self.vat_rates.first(),
+        };
+        self.categories[position].vat = next.map(|r| r.id.clone()).unwrap_or_default();
+        true
+    }
+
+    /// The tax rate the amounts of a line include, in hundredths of a percent.
+    pub fn line_vat_bp(&self, line: &Line) -> Option<u32> {
+        let id = self.line_category(line);
+        let rate = &self.categories.iter().find(|c| c.id == id)?.vat;
+        self.vat_rates.iter().find(|r| &r.id == rate).map(|r| r.bp)
     }
 
     pub fn set_category_budget(&mut self, id: &str, budget: Money) -> bool {
@@ -1180,6 +1275,37 @@ pub fn savings_from_json(raw: &str) -> Option<Vec<SavingsProject>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_category_cycles_through_the_rates() {
+        let mut data = AppData::new_empty();
+        data.add_category("rent");
+        let id = data
+            .categories
+            .last()
+            .map(|c| c.id.clone())
+            .unwrap_or_default();
+        assert!(data.add_vat_rate("normal", 810));
+        assert!(data.add_vat_rate("reduced", 260));
+        assert!(!data.add_vat_rate("normal", 100));
+        let vat = |data: &AppData| {
+            data.categories
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| c.vat.clone())
+        };
+        assert!(data.cycle_category_vat(&id));
+        let first = data.vat_rates[0].id.clone();
+        assert_eq!(vat(&data), Some(first.clone()));
+        assert!(data.cycle_category_vat(&id));
+        assert!(data.cycle_category_vat(&id));
+        assert_eq!(vat(&data), Some(String::new()));
+        assert!(data.cycle_category_vat(&id));
+        data.delete_vat_rate(&first);
+        assert_eq!(vat(&data), Some(String::new()));
+        assert_eq!(parse_percent("8,1 %"), Some(810));
+        assert_eq!(parse_percent("120"), None);
+    }
 
     #[test]
     fn a_category_keeps_its_budget() {
