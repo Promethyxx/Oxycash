@@ -1,16 +1,21 @@
 ## Roadmap
 
 ### 🟢 IN PROGRESS
+#### feat:
+- Budget / Accounting mode per profile, chosen at profile creation and switchable without data loss
+- Accounting mode: invoices tab with paid, partial and overdue statuses, reusing the receivables engine
+- Accounting mode: journal tab, a searchable list of every entry of the year with income and expense totals
+- Accounting mode: budget and VAT rate per category, with a per-line VAT override
+- Accounting mode: Excel report of the year (summary, categories against budget, quarterly VAT, invoices)
+- Accounting mode: unpaid invoices that are due or overdue join the daily reminder
 
 ### 🟡 NEXT
 #### chore:
 - WinGet release
 #### feat:
-- Budget / Accounting mode per profile, chosen at profile creation and switchable without data loss
-- Accounting mode: journal tab, a searchable list of every entry of the year with income and expense totals
 - Fiscal year that does not start in January for the budget report
 - PDF report export (income statement, per-category detail, cash report)
-- Import from CSV, OFX and XLSX
+- Import from CSV, OFX and XLSX, and export to CSV and OFX
 - Shares tracking
 - Accounting mode: attachments on entries (receipts, scans, photos)
 
