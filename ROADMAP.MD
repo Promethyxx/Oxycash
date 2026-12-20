@@ -16,7 +16,7 @@
 
 ### 🔵 LATER
 #### feat:
-- Accounting mode: VAT (net/gross amounts, rates, collected vs deductible summary)
+- Accounting mode: VAT rate per line, overriding the category default
 - Accounting mode: suppliers and customers (payables and receivables)
 - Accounting mode: roles and permissions (treasurer, read-only, auditor) with an audit log
 - Accounting mode: period closing (lock a month or a fiscal year)
