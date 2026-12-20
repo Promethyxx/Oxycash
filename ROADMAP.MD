@@ -7,6 +7,7 @@
 - WinGet release
 #### feat:
 - Budget / Accounting mode per profile, chosen at profile creation and switchable without data loss
+- Accounting mode: journal tab, a searchable list of every entry of the year with income and expense totals
 - Fiscal year that does not start in January for the budget report
 - PDF report export (income statement, per-category detail, cash report)
 - Import from CSV, OFX and XLSX

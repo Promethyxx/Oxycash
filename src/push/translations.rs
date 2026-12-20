@@ -159,6 +159,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_inv_overdue, "inv_overdue");
     set!(set_cfg_export_report, "cfg_export_report");
     set!(set_vat, "vat");
+    set!(set_tab_journal, "tab_journal");
     set!(set_cfg_mode, "cfg_mode");
     set!(set_mode_budget, "mode_budget");
     set!(set_mode_accounting, "mode_accounting");

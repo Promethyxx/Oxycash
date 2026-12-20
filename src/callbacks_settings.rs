@@ -605,6 +605,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             match name.as_str() {
                 "debts" => tabs.debts = val,
                 "invoices" => tabs.invoices = val,
+                "journal" => tabs.journal = val,
                 "savings" => tabs.savings = val,
                 "expenses" => tabs.expenses = val,
                 "projection" => tabs.projection = val,

@@ -12,6 +12,8 @@ import { TutorialView } from "tutorial_view.slint";
 import { MonthView, LineItem, PaymentItem, RegisterEntry } from "month_view.slint";
 import { SettingsView, ProfileItem, Choice } from "settings.slint";
 import { ChartsView }   from "charts_view.slint";
+import { JournalView, JournalRow } from "journal_view.slint";
+export { JournalRow }
 import { CategoriesView } from "categories_view.slint";
 import { DebtsView, DebtItem }    from "debts_view.slint";
 import { SavingsView, SavingsEntry, SavingsRowItem }  from "savings_view.slint";
@@ -21,7 +23,7 @@ import { ProjectionView, ProjColumn, ProjBracket, ProjBracketCell } from "projec
 export enum Tab {
     JAN, FEB, MAR, APR, MAI, JUN,
     JUL, AUG, SEP, OCT, NOV, DEC,
-    Debts, Invoices, Savings, Expenses, Projection, Rebates, Categories, Charts, Config
+    Debts, Invoices, Journal, Savings, Expenses, Projection, Rebates, Categories, Charts, Config
 }
 
 component TabButton inherits Rectangle {
@@ -288,6 +290,10 @@ export component AppWindow inherits Window {
     in property <int>        debts-settled:    0;
     in property <[DebtItem]> debts-list:       [];
     in property <[DebtItem]> invoices-list:    [];
+    in property <[JournalRow]> journal-rows:   [];
+    in property <string>     journal-income:   "";
+    in property <string>     journal-expenses: "";
+    callback journal-filter(string, bool, bool);
     in property <string>     invoices-overdue: "0";
 
     // Savings properties
@@ -331,6 +337,7 @@ export component AppWindow inherits Window {
     in-out property <string>    settings-month-start-edit: "25";
     in-out property <bool>      show-debts: true;
     in-out property <bool>      show-invoices: false;
+    in-out property <bool>      show-journal: false;
     in-out property <bool>      show-savings: true;
     in-out property <bool>      show-expenses: true;
     in-out property <bool>      show-projection: true;
@@ -529,6 +536,7 @@ export component AppWindow inherits Window {
 
                         if show-debts : TabButton { label: I18n.tab-debts;     active: current-tab == Tab.Debts;     special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Debts); } }
                         if show-invoices : TabButton { label: I18n.tab-invoices;  active: current-tab == Tab.Invoices;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Invoices); } }
+                        if show-journal : TabButton { label: I18n.tab-journal;  active: current-tab == Tab.Journal;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Journal); } }
                         if show-savings : TabButton { label: I18n.tab-savings;   active: current-tab == Tab.Savings;   special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Savings); } }
                         if show-expenses : TabButton { label: I18n.tab-expenses;  active: current-tab == Tab.Expenses;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Expenses); } }
                         if show-projection : TabButton { label: I18n.tab-projection; active: current-tab == Tab.Projection; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Projection); } }
@@ -613,6 +621,12 @@ export component AppWindow inherits Window {
                 commit-debt-field(idx, field, val) => { root.commit-debt-field(idx, field, val); }
                 add-debt-to-month(idx, c, a) => { root.add-debt-to-month(idx, c, a); }
                 apply-debt-recurrence(idx, c, a, f, s) => { root.apply-debt-recurrence(idx, c, a, f, s); }
+            }
+            if current-tab == Tab.Journal   : JournalView {
+                rows:           journal-rows;
+                income-total:   journal-income;
+                expenses-total: journal-expenses;
+                filter(query, income, expenses) => { root.journal-filter(query, income, expenses); }
             }
             if current-tab == Tab.Savings   : SavingsView {
                 currency: currency;
@@ -740,6 +754,7 @@ export component AppWindow inherits Window {
                 set-data-dir(p)      => { root.set-data-dir(p); }
                 show-debts <=> root.show-debts;
                 show-invoices <=> root.show-invoices;
+                show-journal <=> root.show-journal;
                 show-savings <=> root.show-savings;
                 show-expenses <=> root.show-expenses;
                 show-projection <=> root.show-projection;

@@ -318,6 +318,7 @@ export component SettingsView inherits Rectangle {
 
     in-out property <bool> show-debts: true;
     in-out property <bool> show-invoices: false;
+    in-out property <bool> show-journal: false;
     in-out property <bool> show-savings: true;
     in-out property <bool> show-expenses: true;
     in-out property <bool> show-projection: true;
@@ -854,6 +855,7 @@ export component SettingsView inherits Rectangle {
             title: "🗂️  " + I18n.cfg-tabs.to-uppercase();
             caps: true;
             Toggle { on-color: Palette.gold; label: I18n.tab-debts; value <=> root.show-debts; changed(v) => { root.set-tab-visible("debts", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-journal; value <=> root.show-journal; changed(v) => { root.set-tab-visible("journal", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-invoices; value <=> root.show-invoices; changed(v) => { root.set-tab-visible("invoices", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-savings; value <=> root.show-savings; changed(v) => { root.set-tab-visible("savings", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }

@@ -767,6 +767,8 @@ pub struct Tabs {
     pub charts: bool,
     #[serde(default = "hidden")]
     pub invoices: bool,
+    #[serde(default = "hidden")]
+    pub journal: bool,
 }
 
 impl Tabs {
@@ -776,6 +778,7 @@ impl Tabs {
         self.projection = shown;
         self.rebates = shown;
         self.invoices = !shown;
+        self.journal = !shown;
     }
 }
 
@@ -790,6 +793,7 @@ impl Default for Tabs {
             categories: true,
             charts: true,
             invoices: false,
+            journal: false,
         }
     }
 }
@@ -1327,7 +1331,9 @@ mod tests {
     fn the_accounting_mode_hides_the_budget_only_tabs() {
         let mut tabs = Tabs::default();
         tabs.apply_mode(Mode::Accounting);
-        assert!(!tabs.savings && !tabs.projection && !tabs.rebates && tabs.invoices);
+        assert!(
+            !tabs.savings && !tabs.projection && !tabs.rebates && tabs.invoices && tabs.journal
+        );
         assert!(tabs.debts && tabs.expenses && tabs.categories && tabs.charts);
         tabs.apply_mode(Mode::Budget);
         assert_eq!(tabs, Tabs::default());

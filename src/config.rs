@@ -285,6 +285,7 @@ impl Config {
             categories: self.show_categories,
             charts: self.show_charts,
             invoices: false,
+            journal: false,
         }
     }
 

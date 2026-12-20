@@ -1,0 +1,86 @@
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+
+export struct JournalRow { month: string, name: string, detail: string, amount: string, income: bool, settled: bool }
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    callback toggled();
+    height: 30px;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: root.on ? Palette.teal : Palette.card-border;
+    background: root.on ? Palette.teal.with-alpha(0.15) : transparent;
+    TouchArea { clicked => { root.toggled(); } }
+    Text { text: root.label; font-size: 13px + Palette.font-offset; color: root.on ? Palette.teal : Palette.text2; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+export component JournalView inherits Flickable {
+    in property <[JournalRow]> rows: [];
+    in property <string> income-total;
+    in property <string> expenses-total;
+    callback filter(string, bool, bool);
+
+    property <bool> show-income: true;
+    property <bool> show-expenses: true;
+    content-width: self.width;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        Text { text: I18n.tab-journal; font-size: 22px + Palette.font-offset; font-weight: 700; color: Palette.text; }
+
+        Rectangle {
+            height: 38px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Palette.card-border;
+            search := TextInput {
+                x: 8px;
+                width: parent.width - 16px;
+                height: parent.height;
+                font-size: 14px + Palette.font-offset;
+                color: Palette.text;
+                vertical-alignment: center;
+                single-line: true;
+                edited => { root.filter(self.text, root.show-income, root.show-expenses); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Chip { label: I18n.charts-income; on: root.show-income; toggled => { root.show-income = !root.show-income; root.filter(search.text, root.show-income, root.show-expenses); } }
+            Chip { label: I18n.tab-expenses; on: root.show-expenses; toggled => { root.show-expenses = !root.show-expenses; root.filter(search.text, root.show-income, root.show-expenses); } }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: root.income-total; font-size: 15px + Palette.font-offset; font-weight: 700; color: Palette.green; horizontal-stretch: 1; }
+            Text { text: root.expenses-total; font-size: 15px + Palette.font-offset; font-weight: 700; color: Palette.text; horizontal-alignment: right; horizontal-stretch: 1; }
+        }
+
+        for row in root.rows : Rectangle {
+            border-radius: 8px;
+            background: Palette.card;
+            border-width: 1px;
+            border-color: Palette.card-border;
+            height: 52px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                Text { text: row.month; font-size: 13px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 34px; }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text { text: row.name; font-size: 15px + Palette.font-offset; font-weight: 600; color: Palette.text; overflow: elide; }
+                    Text { text: row.detail; font-size: 12px + Palette.font-offset; color: Palette.text3; overflow: elide; }
+                }
+                Text { text: row.amount; font-size: 15px + Palette.font-offset; font-weight: 700; color: row.income ? Palette.green : Palette.text; vertical-alignment: center; }
+                Text { text: row.settled ? "✓" : ""; font-size: 15px + Palette.font-offset; color: Palette.green; vertical-alignment: center; width: 14px; }
+            }
+        }
+    }
+}
