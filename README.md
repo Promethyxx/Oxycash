@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/oxycash_dark.png">
-    <img src="assets/oxycash_light.png" alt="Oxycash" width="320">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/oxycash_1.png">
+    <img src="assets/oxycash_2.png" alt="Oxycash" width="320">
   </picture>
 </p>
 
