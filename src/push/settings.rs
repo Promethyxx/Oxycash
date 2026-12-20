@@ -162,6 +162,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_settings_data_dir_edit(cfg.data_dir.clone().into());
     let tabs = state.storage.data.tabs.clone().unwrap_or_default();
     window.set_show_debts(tabs.debts);
+    window.set_show_invoices(tabs.invoices);
     window.set_show_savings(tabs.savings);
     window.set_show_expenses(tabs.expenses);
     window.set_show_projection(tabs.projection);

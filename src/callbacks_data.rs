@@ -192,6 +192,25 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
+        window.on_add_invoice(move || {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            let id = new_debt_id(st.storage.data.debts.len());
+            st.storage.data.debts.push(Debt {
+                id,
+                receivable: true,
+                ..Debt::default()
+            });
+            st.storage.save();
+            push_debts(&w, &st);
+        });
+    }
+
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
         window.on_delete_debt(move |idx| {
             let Some(w) = ww.upgrade() else {
                 return;

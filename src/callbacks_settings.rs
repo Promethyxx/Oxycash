@@ -603,6 +603,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let tabs = st.storage.data.tabs.get_or_insert_with(Default::default);
             match name.as_str() {
                 "debts" => tabs.debts = val,
+                "invoices" => tabs.invoices = val,
                 "savings" => tabs.savings = val,
                 "expenses" => tabs.expenses = val,
                 "projection" => tabs.projection = val,

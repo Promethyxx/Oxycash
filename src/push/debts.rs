@@ -1,8 +1,8 @@
 // oxycash-rs - push/debts.rs
 use slint::{ModelRc, SharedString, VecModel};
 
-use crate::compute::{debt_charges, debt_month_amounts, debt_stats};
-use crate::model::{KIND_CREDIT_CARD, MONTHS, detect_budget_month, fmt};
+use crate::compute::{debt_charges, debt_month_amounts, debt_stats, invoice_state};
+use crate::model::{KIND_CREDIT_CARD, MONTHS, Mode, detect_budget_month, fmt, parse_due};
 use crate::money::Money;
 use crate::state::AppState;
 use crate::{AppWindow, DebtItem, NoteItem};
@@ -25,7 +25,9 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
         .filter(|d| d.receivable)
         .map(|d| d.balance)
         .sum::<Money>();
-    let has_receivable = debts.iter().any(|d| d.receivable);
+    let mode = state.storage.data.mode();
+    let has_receivable = mode == Mode::Budget && debts.iter().any(|d| d.receivable);
+    let today = jiff::ZonedDateTime::now().date();
     let settled: i32 = debts
         .iter()
         .filter(|d| d.balance_ok >= d.balance && d.balance > Money::ZERO)
@@ -42,7 +44,7 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
         .iter()
         .position(|&m| m == detect_budget_month(state.storage.cfg.month_start))
         .unwrap_or(0);
-    let items: Vec<DebtItem> = debts
+    let items: Vec<(bool, DebtItem)> = debts
         .iter()
         .enumerate()
         .map(|(i, d)| {
@@ -65,6 +67,8 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
             let charges = debt_charges(&state.storage.data, d, current);
             let left = target + charges.total - ds.paid;
             let cleared = ds.paid > Money::ZERO && left <= Money::ZERO;
+            let due = parse_due(&d.date).and_then(|text| text.parse().ok());
+            let state = invoice_state(cleared, ds.paid, left, due, today);
             let level = if ds.planned > Money::ZERO || cleared {
                 2
             } else if d.balance_ok > Money::ZERO {
@@ -72,7 +76,7 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
             } else {
                 0
             };
-            DebtItem {
+            let item = DebtItem {
                 rep: d.rep.clone().into(),
                 creditor: d.creditor.clone().into(),
                 pursuit: d.pursuit.clone().into(),
@@ -108,9 +112,20 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
                 paid: fmt(ds.paid).into(),
                 left: fmt(left.max(Money::ZERO)).into(),
                 level,
+                state,
                 amounts: ModelRc::new(VecModel::from(amounts)),
-            }
+            };
+            (d.receivable, item)
         })
         .collect();
-    window.set_debts_list(ModelRc::new(VecModel::from(items)));
+    let pick = |wanted: &dyn Fn(bool) -> bool| -> ModelRc<DebtItem> {
+        let list: Vec<DebtItem> = items
+            .iter()
+            .filter(|(receivable, _)| wanted(*receivable))
+            .map(|(_, item)| item.clone())
+            .collect();
+        ModelRc::new(VecModel::from(list))
+    };
+    window.set_debts_list(pick(&|receivable| mode == Mode::Budget || !receivable));
+    window.set_invoices_list(pick(&|receivable| receivable));
 }

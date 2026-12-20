@@ -157,6 +157,28 @@ pub fn debt_stats(data: &AppData, id: &str) -> DebtStats {
     s
 }
 
+pub const INVOICE_PARTIAL: i32 = 1;
+pub const INVOICE_PAID: i32 = 2;
+pub const INVOICE_OVERDUE: i32 = 3;
+
+pub fn invoice_state(
+    cleared: bool,
+    paid: Money,
+    left: Money,
+    due: Option<jiff::civil::Date>,
+    today: jiff::civil::Date,
+) -> i32 {
+    if cleared {
+        INVOICE_PAID
+    } else if left > Money::ZERO && due.is_some_and(|d| d < today) {
+        INVOICE_OVERDUE
+    } else if paid > Money::ZERO {
+        INVOICE_PARTIAL
+    } else {
+        0
+    }
+}
+
 pub struct DebtCharges {
     pub months: [Money; 12],
     pub total: Money,
@@ -742,6 +764,21 @@ mod tests {
             [940.0, 850.0, 90.0]
         );
         assert_eq!(numbers([s.withdrawals, s.expenses]), [200.0, 100.0]);
+    }
+
+    #[test]
+    fn an_invoice_is_paid_partial_or_overdue() {
+        let today = jiff::civil::date(2026, 12, 20);
+        let past = Some(jiff::civil::date(2026, 12, 1));
+        let future = Some(jiff::civil::date(2027, 1, 1));
+        let state = |cleared, paid: f64, left: f64, due| {
+            invoice_state(cleared, paid.into(), left.into(), due, today)
+        };
+        assert_eq!(state(true, 100.0, 0.0, past), INVOICE_PAID);
+        assert_eq!(state(false, 40.0, 60.0, past), INVOICE_OVERDUE);
+        assert_eq!(state(false, 40.0, 60.0, future), INVOICE_PARTIAL);
+        assert_eq!(state(false, 0.0, 100.0, future), 0);
+        assert_eq!(state(false, 0.0, 100.0, None), 0);
     }
 
     #[test]

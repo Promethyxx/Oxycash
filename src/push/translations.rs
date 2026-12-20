@@ -151,6 +151,12 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_use, "cfg_use");
     set!(set_cfg_currency, "cfg_currency");
     set!(set_cfg_month_start, "cfg_month_start");
+    set!(set_tab_invoices, "tab_invoices");
+    set!(set_inv_add, "inv_add");
+    set!(set_inv_due, "inv_due");
+    set!(set_inv_partial, "inv_partial");
+    set!(set_inv_paid, "inv_paid");
+    set!(set_inv_overdue, "inv_overdue");
     set!(set_cfg_mode, "cfg_mode");
     set!(set_mode_budget, "mode_budget");
     set!(set_mode_accounting, "mode_accounting");

@@ -21,7 +21,7 @@ import { ProjectionView, ProjColumn, ProjBracket, ProjBracketCell } from "projec
 export enum Tab {
     JAN, FEB, MAR, APR, MAI, JUN,
     JUL, AUG, SEP, OCT, NOV, DEC,
-    Debts, Savings, Expenses, Projection, Rebates, Categories, Charts, Config
+    Debts, Invoices, Savings, Expenses, Projection, Rebates, Categories, Charts, Config
 }
 
 component TabButton inherits Rectangle {
@@ -287,6 +287,7 @@ export component AppWindow inherits Window {
     in property <bool>       debts-has-receivable: false;
     in property <int>        debts-settled:    0;
     in property <[DebtItem]> debts-list:       [];
+    in property <[DebtItem]> invoices-list:    [];
 
     // Savings properties
     in property <[SavingsEntry]> savings-list: [];
@@ -328,6 +329,7 @@ export component AppWindow inherits Window {
     in-out property <string>    settings-currency-edit: "CHF";
     in-out property <string>    settings-month-start-edit: "25";
     in-out property <bool>      show-debts: true;
+    in-out property <bool>      show-invoices: false;
     in-out property <bool>      show-savings: true;
     in-out property <bool>      show-expenses: true;
     in-out property <bool>      show-projection: true;
@@ -361,6 +363,7 @@ export component AppWindow inherits Window {
     callback import-savings();
     callback toggle-register-sort();
     callback add-debt();
+    callback add-invoice();
     callback delete-debt(int);
     callback update-debt-field(int, string, string);
     callback commit-debt-field(int, string, string);
@@ -523,6 +526,7 @@ export component AppWindow inherits Window {
                         }
 
                         if show-debts : TabButton { label: I18n.tab-debts;     active: current-tab == Tab.Debts;     special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Debts); } }
+                        if show-invoices : TabButton { label: I18n.tab-invoices;  active: current-tab == Tab.Invoices;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Invoices); } }
                         if show-savings : TabButton { label: I18n.tab-savings;   active: current-tab == Tab.Savings;   special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Savings); } }
                         if show-expenses : TabButton { label: I18n.tab-expenses;  active: current-tab == Tab.Expenses;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Expenses); } }
                         if show-projection : TabButton { label: I18n.tab-projection; active: current-tab == Tab.Projection; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Projection); } }
@@ -594,6 +598,18 @@ export component AppWindow inherits Window {
                 apply-debt-recurrence(idx, c, a, f, s) => { root.apply-debt-recurrence(idx, c, a, f, s); }
                 export-debts => { root.export-debts(); }
                 import-debts => { root.import-debts(); }
+            }
+            if current-tab == Tab.Invoices  : DebtsView {
+                currency:   currency;
+                total-owed: debts-total-owed;
+                debts:      invoices-list;
+                invoice-mode: true;
+                add-invoice        => { root.add-invoice(); }
+                delete-debt(idx)   => { root.delete-debt(idx); }
+                update-debt-field(idx, field, val) => { root.update-debt-field(idx, field, val); }
+                commit-debt-field(idx, field, val) => { root.commit-debt-field(idx, field, val); }
+                add-debt-to-month(idx, c, a) => { root.add-debt-to-month(idx, c, a); }
+                apply-debt-recurrence(idx, c, a, f, s) => { root.apply-debt-recurrence(idx, c, a, f, s); }
             }
             if current-tab == Tab.Savings   : SavingsView {
                 currency: currency;
@@ -719,6 +735,7 @@ export component AppWindow inherits Window {
                 set-backup-webdav(v) => { root.set-backup-webdav(v); }
                 set-data-dir(p)      => { root.set-data-dir(p); }
                 show-debts <=> root.show-debts;
+                show-invoices <=> root.show-invoices;
                 show-savings <=> root.show-savings;
                 show-expenses <=> root.show-expenses;
                 show-projection <=> root.show-projection;

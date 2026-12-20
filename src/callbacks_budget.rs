@@ -39,7 +39,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 let st = lock(&state_ref);
                 match tab {
                     Tab::Charts => push_charts(&w, &st),
-                    Tab::Debts => push_debts(&w, &st),
+                    Tab::Debts | Tab::Invoices => push_debts(&w, &st),
                     Tab::Savings => push_savings(&w, &st),
                     Tab::Expenses => push_expenses(&w, &st),
                     Tab::Projection => push_projection(&w, &st),

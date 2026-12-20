@@ -284,6 +284,7 @@ impl Config {
             rebates: self.show_rebates,
             categories: self.show_categories,
             charts: self.show_charts,
+            invoices: false,
         }
     }
 

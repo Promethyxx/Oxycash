@@ -34,6 +34,7 @@ export struct DebtItem {
     paid: string,
     left: string,
     level: int,
+    state: int,
     amounts: [string],
 }
 
@@ -86,6 +87,7 @@ component HeaderBtn inherits Rectangle {
 component DebtCard inherits Rectangle {
     in property <DebtItem> debt;
     in property <string>   currency;
+    in property <bool>     invoice: false;
 
     callback update-field(int, string, string);  // idx, field-name, value
     callback delete(int);
@@ -111,7 +113,7 @@ component DebtCard inherits Rectangle {
         spacing: 6px;
 
         // Row 0: Direction
-        HorizontalLayout {
+        if !root.invoice : HorizontalLayout {
             spacing: 6px;
             height: 26px;
             for lbl[i] in [I18n.deb-owe, I18n.deb-owed] : Rectangle {
@@ -132,7 +134,7 @@ component DebtCard inherits Rectangle {
             }
         }
 
-        if !debt.receivable : Rectangle {
+        if !debt.receivable && !root.invoice : Rectangle {
             height: 26px;
             border-radius: 5px;
             border-width: 1px;
@@ -168,6 +170,23 @@ component DebtCard inherits Rectangle {
                     horizontal-alignment: left;
                     accepted => { root.update-field(debt.idx, "creditor", self.text); }
                     changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "creditor", self.text); } }
+                }
+            }
+
+            if root.invoice && debt.state != 0 : Rectangle {
+                width: 96px;
+                height: 22px;
+                y: 4px;
+                border-radius: 11px;
+                background: (debt.state == 2 ? Palette.green : (debt.state == 3 ? Palette.danger : Palette.amber)).with-alpha(0.2);
+                Text {
+                    text: debt.state == 2 ? I18n.inv-paid : (debt.state == 3 ? I18n.inv-overdue : I18n.inv-partial);
+                    font-size: 12px + Palette.font-offset;
+                    font-weight: 600;
+                    color: debt.state == 2 ? Palette.green : (debt.state == 3 ? Palette.danger : Palette.amber);
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
                 }
             }
 
@@ -231,7 +250,7 @@ component DebtCard inherits Rectangle {
                     changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "balance", self.text); } }
                 }
             }
-            Text { text: I18n.deb-date; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: 40px; }
+            Text { text: root.invoice ? I18n.inv-due : I18n.deb-date; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: root.invoice ? 80px : 40px; overflow: elide; }
             Rectangle {
                 horizontal-stretch: 1;
                 height: 28px;
@@ -628,8 +647,10 @@ export component DebtsView inherits Flickable {
     in property <bool>       has-receivable: false;
     in property <int>        settled:      0;
     in property <[DebtItem]> debts:        [];
+    in property <bool>       invoice-mode: false;
 
     callback add-debt();
+    callback add-invoice();
     callback delete-debt(int);
     callback update-debt-field(int, string, string);  // idx, field, value
     callback commit-debt-field(int, string, string);
@@ -645,19 +666,32 @@ export component DebtsView inherits Flickable {
         HorizontalLayout {
             spacing: 6px;
             Text {
-                text: I18n.deb-title;
+                text: root.invoice-mode ? I18n.tab-invoices : I18n.deb-title;
                 font-size: 22px + Palette.font-offset;
                 font-weight: 700;
                 color: Palette.text;
                 horizontal-stretch: 1;
                 vertical-alignment: center;
             }
-            HeaderBtn { label: I18n.cfg-export; clicked => { root.export-debts(); } }
-            HeaderBtn { label: I18n.cfg-import; clicked => { root.import-debts(); } }
+            if !root.invoice-mode : HeaderBtn { label: I18n.cfg-export; clicked => { root.export-debts(); } }
+            if !root.invoice-mode : HeaderBtn { label: I18n.cfg-import; clicked => { root.import-debts(); } }
         }
 
         // Summary
-        Rectangle {
+        if root.invoice-mode : Rectangle {
+            border-radius: 10px;
+            background: Palette.card;
+            border-width: 1px;
+            border-color: Palette.card-border;
+            height: 64px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 2px;
+                Text { text: I18n.deb-owed; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text3; }
+                Text { text: total-owed + " " + currency; font-size: 18px + Palette.font-offset; font-weight: 700; color: Palette.green; }
+            }
+        }
+        if !root.invoice-mode : Rectangle {
             border-radius: 10px;
             background: Palette.card;
             border-width: 1px;
@@ -712,6 +746,7 @@ export component DebtsView inherits Flickable {
         for debt in debts : DebtCard {
             debt: debt;
             currency: currency;
+            invoice: root.invoice-mode;
             update-field(idx, field, val) => { root.update-debt-field(idx, field, val); }
             commit-field(idx, field, val) => { root.commit-debt-field(idx, field, val); }
             delete(idx) => { root.delete-debt(idx); }
@@ -726,9 +761,9 @@ export component DebtsView inherits Flickable {
             background: transparent;
             border-width: 1px;
             border-color: Palette.card-border;
-            TouchArea { clicked => { root.add-debt(); } }
+            TouchArea { clicked => { if root.invoice-mode { root.add-invoice(); } else { root.add-debt(); } } }
             Text {
-                text: I18n.deb-add;
+                text: root.invoice-mode ? I18n.inv-add : I18n.deb-add;
                 font-size: 14px + Palette.font-offset;
                 font-weight: 600;
                 color: Palette.text3;

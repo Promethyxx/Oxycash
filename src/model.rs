@@ -655,6 +655,10 @@ fn visible() -> bool {
     true
 }
 
+fn hidden() -> bool {
+    false
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
@@ -702,6 +706,8 @@ pub struct Tabs {
     pub categories: bool,
     #[serde(default = "visible")]
     pub charts: bool,
+    #[serde(default = "hidden")]
+    pub invoices: bool,
 }
 
 impl Tabs {
@@ -710,6 +716,7 @@ impl Tabs {
         self.savings = shown;
         self.projection = shown;
         self.rebates = shown;
+        self.invoices = !shown;
     }
 }
 
@@ -723,6 +730,7 @@ impl Default for Tabs {
             rebates: true,
             categories: true,
             charts: true,
+            invoices: false,
         }
     }
 }
@@ -1149,7 +1157,7 @@ mod tests {
     fn the_accounting_mode_hides_the_budget_only_tabs() {
         let mut tabs = Tabs::default();
         tabs.apply_mode(Mode::Accounting);
-        assert!(!tabs.savings && !tabs.projection && !tabs.rebates);
+        assert!(!tabs.savings && !tabs.projection && !tabs.rebates && tabs.invoices);
         assert!(tabs.debts && tabs.expenses && tabs.categories && tabs.charts);
         tabs.apply_mode(Mode::Budget);
         assert_eq!(tabs, Tabs::default());
