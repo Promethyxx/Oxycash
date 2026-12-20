@@ -11,7 +11,7 @@
 - PDF and Excel report export (income statement, per-category detail, cash report)
 - Import from CSV, OFX and XLSX
 - Shares tracking
-- Accounting mode: income and invoices (issued invoices, paid/unpaid status, reminders)
+- Accounting mode: invoice reminders and overdue alerts
 - Accounting mode: attachments on entries (receipts, scans, photos)
 
 ### 🔵 LATER
