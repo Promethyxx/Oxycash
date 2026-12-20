@@ -89,22 +89,28 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
 
     let sheet = book.add_worksheet().set_name(tr(lang, "tab_categories"))?;
     let mut r = 0u32;
-    let sections: [(String, BTreeMap<String, [Money; 12]>); 2] = [
+    let sections: [(String, BTreeMap<String, [Money; 12]>, bool); 2] = [
         (
             tr(lang, "charts_income"),
             by_category(data, lang, |m| m.income.iter().collect()),
+            false,
         ),
         (
             tr(lang, "tab_expenses"),
             by_category(data, lang, |m| m.fixed.iter().chain(&m.variables).collect()),
+            true,
         ),
     ];
-    for (title, rows) in &sections {
+    for (title, rows, with_budget) in &sections {
         sheet.write_with_format(r, 0, title, &head)?;
         for (i, month) in months.iter().enumerate() {
             sheet.write_with_format(r, i as u16 + 1, month, &head)?;
         }
         sheet.write_with_format(r, 13, &total, &head)?;
+        if *with_budget {
+            sheet.write_with_format(r, 14, tr(lang, "mode_budget"), &head)?;
+            sheet.write_with_format(r, 15, tr(lang, "deb_left"), &head)?;
+        }
         r += 1;
         for (name, values) in rows {
             sheet.write(r, 0, name)?;
@@ -114,6 +120,15 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
                 sheet.write_with_format(r, i as u16 + 1, value.to_f64(), &money)?;
             }
             sheet.write_with_format(r, 13, sum.to_f64(), &total_money)?;
+            let budget = data
+                .categories
+                .iter()
+                .find(|c| c.name == *name)
+                .map_or(Money::ZERO, |c| c.budget);
+            if *with_budget && budget > Money::ZERO {
+                sheet.write_with_format(r, 14, budget.to_f64(), &money)?;
+                sheet.write_with_format(r, 15, (budget - sum).to_f64(), &money)?;
+            }
             r += 1;
         }
         r += 1;

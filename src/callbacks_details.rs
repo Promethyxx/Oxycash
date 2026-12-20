@@ -276,6 +276,29 @@ pub fn register(window: &AppWindow, state: &Shared) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
+        details.on_set_category_budget(move |id, text| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let text = text.trim();
+            let budget = if text.is_empty() {
+                Some(crate::money::Money::ZERO)
+            } else {
+                crate::money::parse(text)
+            };
+            let Some(budget) = budget else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            if st.storage.data.set_category_budget(&id, budget) {
+                st.storage.save();
+            }
+            push_categories(&w, &st);
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
         details.on_delete_category(move |id| {
             let Some(w) = ww.upgrade() else {
                 return;

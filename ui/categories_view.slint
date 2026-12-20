@@ -23,9 +23,11 @@ export component CategoriesView inherits Flickable {
             background: Palette.card;
             border-width: 1px;
             border-color: Palette.card-border;
-            height: 48px;
+            height: row.id != "" ? 82px : 48px;
 
             HorizontalLayout {
+                y: 0px;
+                height: 48px;
                 padding-left: 12px;
                 padding-right: 8px;
                 spacing: 10px;
@@ -42,6 +44,43 @@ export component CategoriesView inherits Flickable {
                     width: 28px;
                     if row.removable : TouchArea { clicked => { Details.delete-category(row.id); } }
                     if row.removable : Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            if row.id != "" : HorizontalLayout {
+                y: 48px;
+                height: 28px;
+                padding-left: 34px;
+                padding-right: 12px;
+                spacing: 8px;
+                Text { text: I18n.mode-budget; font-size: 13px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                Rectangle {
+                    width: 96px;
+                    border-radius: 5px;
+                    border-width: 1px;
+                    border-color: Palette.card-border;
+                    TextInput {
+                        x: 6px;
+                        width: parent.width - 12px;
+                        height: parent.height;
+                        text: row.budget;
+                        font-size: 13px + Palette.font-offset;
+                        color: Palette.text;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                        single-line: true;
+                        accepted => { Details.set-category-budget(row.id, self.text); }
+                    }
+                }
+                Text {
+                    text: row.left == "" ? "" : I18n.deb-left + " " + row.left;
+                    font-size: 13px + Palette.font-offset;
+                    font-weight: 600;
+                    color: row.over ? Palette.danger : Palette.green;
+                    horizontal-stretch: 1;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    overflow: elide;
                 }
             }
         }

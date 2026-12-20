@@ -6,7 +6,7 @@ export struct CategoryBar { label: string, amount: string, share: float }
 export struct PieSlice { label: string, amount: string, percent: string, color: color, path: string }
 export struct CategoryItem { id: string, name: string, kind: string }
 export struct DebtChoice { id: string, name: string, kind: string }
-export struct CategoryRow { id: string, name: string, label: string, amount: string, percent: string, count: int, color: color, locked: bool, removable: bool }
+export struct CategoryRow { id: string, name: string, label: string, amount: string, percent: string, count: int, color: color, locked: bool, removable: bool, budget: string, left: string, over: bool }
 
 export global Details {
     in property <[CategoryItem]> categories;
@@ -19,6 +19,7 @@ export global Details {
     in property <int> reminder-hour: 9;
     in-out property <bool> notify-enabled: true;
     callback save(int, int, string, string, string);
+    callback set-category-budget(string, string);
     callback set-line-category(int, int, string);
     callback link-line-debt(int, int, string, string);
     callback add-category(string);

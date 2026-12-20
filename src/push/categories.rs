@@ -21,16 +21,32 @@ pub fn push_categories(window: &AppWindow, state: &AppState) {
     let rows: Vec<CategoryRow> = stats
         .iter()
         .zip(percents)
-        .map(|(s, percent)| CategoryRow {
-            id: s.id.clone().into(),
-            name: s.name.clone().into(),
-            label: category_label(lang, &s.name).into(),
-            amount: format!("{} {}", fmt(s.total), currency).into(),
-            percent: percent.into(),
-            count: i32::try_from(s.count).unwrap_or(i32::MAX),
-            color: category_color(data, &s.id),
-            locked: s.locked,
-            removable: !s.id.is_empty() && !s.locked,
+        .map(|(s, percent)| {
+            let budget = data
+                .categories
+                .iter()
+                .find(|c| c.id == s.id && !c.budget.is_zero())
+                .map(|c| c.budget);
+            CategoryRow {
+                id: s.id.clone().into(),
+                name: s.name.clone().into(),
+                label: category_label(lang, &s.name).into(),
+                amount: format!("{} {}", fmt(s.total), currency).into(),
+                percent: percent.into(),
+                count: i32::try_from(s.count).unwrap_or(i32::MAX),
+                color: category_color(data, &s.id),
+                locked: s.locked,
+                removable: !s.id.is_empty() && !s.locked,
+                budget: budget
+                    .map_or_else(String::new, |b| fmt(b).to_string())
+                    .into(),
+                left: budget
+                    .map_or_else(String::new, |b| {
+                        format!("{} {}", fmt(b - s.total), currency)
+                    })
+                    .into(),
+                over: budget.is_some_and(|b| s.total > b),
+            }
         })
         .collect();
     Graphs::get(window).set_category_rows(ModelRc::new(VecModel::from(rows)));

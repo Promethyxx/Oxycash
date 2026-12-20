@@ -129,6 +129,9 @@ pub struct Category {
     /// Set on the categories that cannot be deleted
     #[serde(skip_serializing_if = "String::is_empty")]
     pub kind: String,
+    /// What the category may cost over a year, zero when none is set
+    #[serde(default, skip_serializing_if = "Money::is_zero")]
+    pub budget: Money,
 }
 
 #[derive(Deserialize)]
@@ -141,15 +144,30 @@ enum CategoryRepr {
         name: String,
         #[serde(default)]
         kind: String,
+        #[serde(default)]
+        budget: Money,
     },
 }
 
 impl From<CategoryRepr> for Category {
     fn from(repr: CategoryRepr) -> Self {
         match repr {
-            CategoryRepr::Full { id, name, kind } if is_category_id(&id) => Self { id, name, kind },
-            CategoryRepr::Full { name, kind, .. } => Self {
+            CategoryRepr::Full {
+                id,
+                name,
                 kind,
+                budget,
+            } if is_category_id(&id) => Self {
+                id,
+                name,
+                kind,
+                budget,
+            },
+            CategoryRepr::Full {
+                name, kind, budget, ..
+            } => Self {
+                kind,
+                budget,
                 ..Self::legacy(name)
             },
             CategoryRepr::Name(name) => Self::legacy(name),
@@ -163,6 +181,7 @@ impl Category {
             id: category_id_from(&new_id()),
             name: name.into(),
             kind: String::new(),
+            budget: Money::ZERO,
         }
     }
 
@@ -172,6 +191,7 @@ impl Category {
             id: category_id_from(seed),
             name,
             kind: kind.to_string(),
+            budget: Money::ZERO,
         }
     }
 
@@ -900,6 +920,14 @@ impl AppData {
         true
     }
 
+    pub fn set_category_budget(&mut self, id: &str, budget: Money) -> bool {
+        let Some(category) = self.categories.iter_mut().find(|c| c.id == id) else {
+            return false;
+        };
+        category.budget = budget.max(Money::ZERO);
+        true
+    }
+
     pub fn rename_category(&mut self, id: &str, name: &str) -> bool {
         let name = name.trim();
         if name.is_empty() || self.categories.iter().any(|c| c.id != id && c.name == name) {
@@ -1152,6 +1180,22 @@ pub fn savings_from_json(raw: &str) -> Option<Vec<SavingsProject>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_category_keeps_its_budget() {
+        let mut data = AppData::new_empty();
+        data.add_category("rent");
+        let id = data
+            .categories
+            .last()
+            .map(|c| c.id.clone())
+            .unwrap_or_default();
+        assert!(data.set_category_budget(&id, 1200.0.into()));
+        assert!(!data.set_category_budget("missing", 5.0.into()));
+        let back = AppData::from_json(&data.to_json()).ok();
+        let budget = back.and_then(|d| d.categories.into_iter().find(|c| c.id == id));
+        assert_eq!(budget.map(|c| c.budget), Some(1200.0.into()));
+    }
 
     #[test]
     fn the_accounting_mode_hides_the_budget_only_tabs() {
