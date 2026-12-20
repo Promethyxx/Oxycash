@@ -8,7 +8,7 @@
 #### feat:
 - Budget / Accounting mode per profile, chosen at profile creation and switchable without data loss
 - Budget vs actual per category, with configurable fiscal year
-- PDF and Excel report export (income statement, per-category detail, cash report)
+- PDF report export (income statement, per-category detail, cash report)
 - Import from CSV, OFX and XLSX
 - Shares tracking
 - Accounting mode: invoice reminders and overdue alerts
