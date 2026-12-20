@@ -74,6 +74,12 @@ fn android_main(app: slint::android::AndroidApp) {
 
 #[cfg(not(target_os = "android"))]
 fn main() -> Result<(), slint::PlatformError> {
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .select()?;
+    if let Err(e) = slint::set_xdg_app_id("io.github.promethyxx.Oxycash") {
+        eprintln!("Failed to set the application id: {e}");
+    }
     run()
 }
 
