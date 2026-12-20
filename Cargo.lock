@@ -19,6 +19,7 @@ dependencies = [
  "keyring-core",
  "ndk-context",
  "notify-rust",
+ "png",
  "reqwest",
  "rfd",
  "rust_xlsxwriter",

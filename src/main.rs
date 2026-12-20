@@ -35,6 +35,8 @@ mod remote;
 mod report;
 mod secrets;
 mod shared;
+#[cfg(feature = "screenshots")]
+mod shots;
 mod state;
 mod storage;
 mod sync;
@@ -133,8 +135,11 @@ fn run() -> Result<(), slint::PlatformError> {
         notify::request_permission();
     });
 
-    #[cfg(not(target_os = "android"))]
+    #[cfg(all(not(target_os = "android"), not(feature = "screenshots")))]
     window_state::restore(&window);
+
+    #[cfg(feature = "screenshots")]
+    let _shots = shots::start(&window, &state);
 
     window.run()
 }
