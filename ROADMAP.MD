@@ -7,7 +7,7 @@
 - WinGet release
 #### feat:
 - Budget / Accounting mode per profile, chosen at profile creation and switchable without data loss
-- Budget vs actual per category, with configurable fiscal year
+- Fiscal year that does not start in January for the budget report
 - PDF report export (income statement, per-category detail, cash report)
 - Import from CSV, OFX and XLSX
 - Shares tracking
