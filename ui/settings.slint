@@ -364,6 +364,7 @@ export component SettingsView inherits Rectangle {
     property <bool> confirm-reset;
     callback switch-profile(int);
     callback delete-profile(int);
+    callback do-export-report();
     callback add-profile(string, string);
     callback set-mode(string);
     callback rename-profile(string);
@@ -894,6 +895,12 @@ export component SettingsView inherits Rectangle {
                     label: "📤 " + I18n.cfg-export-short;
                     width: 120px;
                     clicked => { root.do-export(root.io-profile, root.io-year); }
+                }
+                ActionBtn {
+                    label: "📊 " + I18n.cfg-export-report;
+                    width: 190px;
+                    bg-color: Palette.teal; text-color: #1a1a1a;
+                    clicked => { root.do-export-report(); }
                 }
                 ActionBtn {
                     label: "📂 " + I18n.cfg-browse;

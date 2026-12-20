@@ -395,6 +395,7 @@ export component AppWindow inherits Window {
     callback save-currency();
     callback save-month-start();
     callback do-export(string, string);
+    callback do-export-report();
     callback set-year(string);
     callback do-import(string, string);
     callback do-import-folder(string, string);
@@ -719,6 +720,7 @@ export component AppWindow inherits Window {
                 save-currency      => { root.save-currency(); }
                 save-month-start   => { root.save-month-start(); }
                 do-export(slug, year) => { root.do-export(slug, year); }
+                do-export-report => { root.do-export-report(); }
                 io-years:               settings-io-years;
                 year:                   settings-year;
                 profile-choices:        settings-profile-choices;

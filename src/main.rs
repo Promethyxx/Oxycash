@@ -32,6 +32,7 @@ mod push;
 mod rebates;
 mod reminders;
 mod remote;
+mod report;
 mod secrets;
 mod shared;
 mod state;

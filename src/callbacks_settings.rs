@@ -697,6 +697,43 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
+        window.on_do_export_report(move || {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let st = lock(&state_ref);
+            let lang = st.storage.cfg.lang.clone();
+            let year = st.storage.cfg.year;
+            let bytes = crate::report::build(&st.storage.data, &lang, year);
+            let file = format!("Oxycash_{}_{year}.xlsx", st.storage.active_profile().slug);
+            drop(st);
+            let bytes = match bytes {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e));
+                    return;
+                }
+            };
+            #[cfg(not(target_os = "android"))]
+            let path = rfd::FileDialog::new()
+                .add_filter("xlsx", &["xlsx"])
+                .set_file_name(&file)
+                .save_file();
+            #[cfg(target_os = "android")]
+            let path = dirs::data_local_dir().map(|dir| dir.join(&file));
+            let Some(path) = path else {
+                return;
+            };
+            match std::fs::write(&path, bytes) {
+                Ok(()) => show_toast(&w, &tr(&lang, "t_exported")),
+                Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),
+            }
+        });
+    }
+
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
         window.on_do_import(move |slug, year| {
             let Some(w) = ww.upgrade() else {
                 return;
