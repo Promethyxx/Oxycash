@@ -373,7 +373,7 @@ mod tests {
     #[test]
     fn the_report_builds_in_every_language() {
         for (lang, _) in crate::i18n::languages() {
-            assert!(build(&one_line(), &lang, 2026).is_ok(), "{lang}");
+            assert!(build(&one_line(), lang, 2026).is_ok(), "{lang}");
         }
     }
 

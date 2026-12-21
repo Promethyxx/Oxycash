@@ -63,3 +63,12 @@ export global Rebates {
     callback save(int, bool, int, string, bool, int, int);
     callback delete(int);
 }
+
+export struct ConflictRow { label: string, depth: int, index: int, local: string, remote: string }
+
+export global Conflicts {
+    in property <[ConflictRow]> rows;
+    in property <int> count;
+    callback settle(int, bool);
+    callback settle-all(bool);
+}

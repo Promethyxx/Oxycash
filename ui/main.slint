@@ -4,10 +4,11 @@ import { Palette }      from "palette.slint";
 import { I18n }         from "i18n.slint";
 export { Palette }
 export { I18n }
-import { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow } from "globals.slint";
-export { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow }
+import { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Conflicts, ConflictRow } from "globals.slint";
+export { Details, Graphs, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Conflicts, ConflictRow }
 import { RebatesView } from "rebates_view.slint";
 import { LockView } from "lock_view.slint";
+import { ConflictsView } from "conflicts_view.slint";
 import { TutorialView } from "tutorial_view.slint";
 import { MonthView, LineItem, PaymentItem, RegisterEntry } from "month_view.slint";
 import { SettingsView, ProfileItem, Choice } from "settings.slint";
@@ -769,6 +770,31 @@ export component AppWindow inherits Window {
 
             if syncing : TouchArea { }
         }
+    }
+
+    property <bool> conflicts-open: false;
+
+    if Conflicts.count > 0 && !conflicts-open : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 108px;
+        width: min(parent.width - 24px, 360px);
+        height: 40px;
+        border-radius: 10px;
+        background: Palette.gold;
+        TouchArea { clicked => { root.conflicts-open = true; } }
+        Text {
+            text: "⚠  " + I18n.cf-banner + " (" + Conflicts.count + ")";
+            font-size: 13px + Palette.font-offset;
+            font-weight: 700;
+            color: #1a1a1a;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    if Conflicts.count > 0 && conflicts-open : ConflictsView {
+        top-inset: status-bar-height;
+        closed => { root.conflicts-open = false; }
     }
 
     // Toast overlay — superposé en bas, hors du flux layout

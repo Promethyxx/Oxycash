@@ -159,6 +159,7 @@ pub fn watch(w: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if synced.is_ok_and(|s| st.storage.apply_synced(&s)) {
                 push_data(&w, &mut st);
             }
+            crate::conflicts::push(&w, &st);
             push_status(&w, &st);
         });
     }));
@@ -181,7 +182,7 @@ pub fn flush() {
     }
 }
 
-fn push_data(w: &AppWindow, st: &mut AppState) {
+pub(crate) fn push_data(w: &AppWindow, st: &mut AppState) {
     sync_expenses_from_months(st);
     push_month(w, st);
     push_charts(w, st);
@@ -190,6 +191,7 @@ fn push_data(w: &AppWindow, st: &mut AppState) {
     push_expenses(w, st);
     push_projection(w, st);
     push_rebates(w, st);
+    crate::conflicts::push(w, st);
 }
 
 fn push_status(w: &AppWindow, st: &AppState) {

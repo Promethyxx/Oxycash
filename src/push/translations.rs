@@ -15,6 +15,11 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
         };
     }
     set!(set_cfg_language, "cfg_language");
+    set!(set_cf_banner, "cf_banner");
+    set!(set_cf_device, "cf_device");
+    set!(set_cf_cloud, "cf_cloud");
+    set!(set_cf_all_device, "cf_all_device");
+    set!(set_cf_all_cloud, "cf_all_cloud");
     set!(set_jan, "jan");
     set!(set_feb, "feb");
     set!(set_mar, "mar");

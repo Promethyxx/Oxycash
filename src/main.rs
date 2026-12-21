@@ -14,6 +14,7 @@ mod callbacks_rebates;
 mod callbacks_settings;
 mod compute;
 mod config;
+mod conflicts;
 mod crypt;
 #[cfg(target_os = "android")]
 mod downloads;
@@ -128,6 +129,7 @@ fn run() -> Result<(), slint::PlatformError> {
     callbacks_cloud::register(&window, &state);
     callbacks_details::register(&window, &state);
     callbacks_rebates::register(&window, &state);
+    conflicts::register(&window, &state);
 
     sync::watch(&window, &state);
     sync::refresh(&window, &state, None);
