@@ -680,6 +680,7 @@ impl Storage {
         let slug = self.cfg.active.clone();
         self.data.assign_ids();
         self.data.apply_rebates();
+        self.stamp_changes();
 
         let dir = base_dir(&self.cfg);
         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -699,6 +700,21 @@ impl Storage {
         } else {
             SyncStatus::Local
         }
+    }
+
+    fn stamp_changes(&mut self) {
+        let slug = self.cfg.active.clone();
+        let Some(mut before) = self.read_doc(&slug) else {
+            return;
+        };
+        let year = self.cfg.year;
+        if year != BASE_YEAR {
+            let Some(content) = self.read_doc(&years::doc(&slug, year)) else {
+                return;
+            };
+            before.set_year_part(content);
+        }
+        self.data.stamp(&before, now_ts());
     }
 
     // ── Exit backup ───────────────────────────────────────────────────────────

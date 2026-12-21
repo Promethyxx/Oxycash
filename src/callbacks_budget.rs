@@ -518,6 +518,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                                 off_bank: Money::ZERO,
                                 off_cash: Money::ZERO,
                                 rebate_id: String::new(),
+                                modified: 0,
                             });
                             sec.sort_by_key(|a| a.name.to_lowercase());
                         }

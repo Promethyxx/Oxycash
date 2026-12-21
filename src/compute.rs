@@ -432,6 +432,7 @@ pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
                 fee: d.fee,
                 extras: d.extras.clone(),
                 notes: d.notes.clone(),
+                modified: 0,
             })
         })
         .collect()

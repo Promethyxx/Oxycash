@@ -33,6 +33,10 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+fn is_never(time: &u64) -> bool {
+    *time == 0
+}
+
 fn is_zero_rate(rate: &f64) -> bool {
     *rate == 0.0
 }
@@ -85,6 +89,9 @@ pub struct Line {
     /// Set on the income line a refund creates
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub rebate_id: String,
+    /// Last change, in seconds since 1970
+    #[serde(default, skip_serializing_if = "is_never")]
+    pub modified: u64,
 }
 
 const CATEGORY_PREFIX: &str = "c_";
@@ -404,6 +411,9 @@ pub struct Debt {
     pub extras: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<DebtNote>,
+    /// Last change, in seconds since 1970
+    #[serde(default, skip_serializing_if = "is_never")]
+    pub modified: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -882,6 +892,50 @@ impl AppData {
         }
     }
 
+    /// Date the lines and debts that differ from `before`, the copy last written.
+    pub fn stamp(&mut self, before: &Self, now: u64) {
+        fn mark<T: Clone + Serialize>(
+            entry: &mut T,
+            old: Option<&T>,
+            add_new: bool,
+            now: u64,
+            modified: fn(&mut T) -> &mut u64,
+        ) {
+            let undated = |mut entry: T| {
+                *modified(&mut entry) = 0;
+                serde_json::to_value(entry).ok()
+            };
+            let changed = match old {
+                Some(old) => undated(entry.clone()) != undated(old.clone()),
+                None => add_new,
+            };
+            if changed {
+                *modified(entry) = now;
+            } else if let Some(old) = old {
+                *modified(entry) = *modified(&mut old.clone());
+            }
+        }
+
+        let lines: HashMap<&str, &Line> = before
+            .months
+            .values()
+            .flat_map(|m| [&m.income, &m.withdrawals, &m.fixed, &m.variables])
+            .flatten()
+            .map(|line| (line.id.as_str(), line))
+            .collect();
+        // Lines from before identifiers would all pass for new ones
+        let add_new = !lines.contains_key("");
+        for line in self.lines_mut() {
+            let old = lines.get(line.id.as_str()).copied();
+            mark(line, old, add_new, now, |l| &mut l.modified);
+        }
+        let add_new = before.debts.iter().all(|d| !d.id.is_empty());
+        for debt in &mut self.debts {
+            let old = before.debts.iter().find(|d| d.id == debt.id);
+            mark(debt, old, add_new, now, |d| &mut d.modified);
+        }
+    }
+
     pub fn new_empty() -> Self {
         let mut data = Self::default();
         for (i, &key) in MONTHS.iter().enumerate() {
@@ -1183,6 +1237,7 @@ pub fn apply_recurring(data: &mut AppData) {
                             doc_number: String::new(),
                             vat: String::new(),
                             category: line.category.clone(),
+                            modified: 0,
                         },
                     });
                 }
@@ -1597,5 +1652,26 @@ mod tests {
         assert_eq!(table.columns[0].value.to_f64(), 4000.0);
         assert_eq!(table.brackets.len(), 4);
         assert_eq!(values(&table)[3], [5500.0, 133.1]);
+    }
+}
+
+#[cfg(test)]
+mod stamp_tests {
+    use super::*;
+
+    #[test]
+    fn only_what_changed_is_dated() {
+        let mut before = AppData::new_empty();
+        let month = before.months.entry("JAN".into()).or_default();
+        month.fixed.push(Line::new("rent"));
+        month.fixed.push(Line::new("power"));
+        before.assign_ids();
+        let mut now = before.clone();
+        if let Some(line) = now.months.get_mut("JAN").and_then(|m| m.fixed.first_mut()) {
+            line.bank = 10.0.into();
+        }
+        now.stamp(&before, 42);
+        let dates: Vec<u64> = now.months["JAN"].fixed.iter().map(|l| l.modified).collect();
+        assert_eq!(dates, [42, 0]);
     }
 }
