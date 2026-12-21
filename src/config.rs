@@ -622,13 +622,17 @@ fn unlock_passwords(cfg: &mut Config) {
 
 static VAULT_REFUSED: AtomicBool = AtomicBool::new(false);
 
-/// True when the last save had to leave a password unencrypted in the config file.
+/// True when the last save could not store a password in the vault.
 pub fn vault_refused() -> bool {
     VAULT_REFUSED.load(Ordering::Relaxed)
 }
 
-/// The config as written to disk. A password stays in it only if the vault refused it.
+/// The config as written to disk. Passwords are only persisted in the vault.
 fn lock_passwords(cfg: &Config) -> Config {
+    lock_passwords_using(cfg, secrets::save)
+}
+
+fn lock_passwords_using(cfg: &Config, save: fn(&str, &str) -> keyring_core::Result<()>) -> Config {
     let mut stored = cfg.clone();
     // OneDrive replaces its token as it is used: the latest one is the one to keep
     stored.onedrive_token = crate::oauth::latest(&stored.onedrive_token);
@@ -643,10 +647,11 @@ fn lock_passwords(cfg: &Config) -> Config {
         if password.is_empty() {
             continue;
         }
-        match secrets::save(account, password) {
+        match save(account, password) {
             Ok(()) => password.clear(),
             Err(e) => {
                 crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
+                password.clear();
                 refused = true;
             }
         }
@@ -713,10 +718,27 @@ fn copy_missing(from: &std::path::Path, to: &std::path::Path) -> std::io::Result
     Ok(())
 }
 
+fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
 pub fn save_config(cfg: &Config) {
     let path = default_conf_file();
     if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        let _ = create_private_dir(parent);
     }
     if let Ok(json) = serde_json::to_string_pretty(&lock_passwords(cfg)) {
         let _ = crypt::replace(&path, &json);
@@ -857,6 +879,38 @@ mod tests {
         assert!(stored.dav_pass.is_empty());
         unlock_passwords(&mut stored);
         assert_eq!(stored.dav_pass, "s3cret");
+    }
+
+    #[test]
+    fn passwords_are_not_written_when_the_vault_fails() {
+        let cfg = Config {
+            dav_pass: "s3cret".into(),
+            ..Config::default()
+        };
+        let stored = lock_passwords_using(&cfg, |_, _| Err(keyring_core::Error::NoDefaultStore));
+        assert!(stored.dav_pass.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_directories_are_private() -> std::io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir =
+            std::env::temp_dir().join(format!("oxycash-config-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let nested = dir.join("nested");
+        create_private_dir(&nested)?;
+        assert_eq!(
+            std::fs::metadata(&nested)?.permissions().mode() & 0o777,
+            0o700
+        );
+        std::fs::set_permissions(&nested, std::fs::Permissions::from_mode(0o755))?;
+        create_private_dir(&nested)?;
+        assert_eq!(
+            std::fs::metadata(&nested)?.permissions().mode() & 0o777,
+            0o700
+        );
+        std::fs::remove_dir_all(&dir)
     }
 
     #[test]

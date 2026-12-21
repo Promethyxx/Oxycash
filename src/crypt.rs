@@ -162,7 +162,19 @@ pub fn replace(path: &Path, content: &str) -> io::Result<()> {
 
 fn write_synced(path: &Path, content: &str) -> io::Result<()> {
     use std::io::Write;
-    let mut file = std::fs::File::create(path)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
     file.write_all(content.as_bytes())?;
     file.sync_all()
 }
@@ -314,6 +326,31 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&target)?, "second");
         assert!(!dir.join("oxycash_a.json.tmp").exists());
         assert!(replace(&dir.join("missing").join("oxycash_b.json"), "x").is_err());
+        std::fs::remove_dir_all(&dir)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_files_keep_restrictive_permissions() -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("oxycash-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        let target = dir.join("oxycash_a.json");
+        let temporary = dir.join("oxycash_a.json.tmp");
+        std::fs::write(&temporary, "old")?;
+        std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o644))?;
+        replace(&target, "secret")?;
+        assert_eq!(
+            std::fs::metadata(&target)?.permissions().mode() & 0o777,
+            0o600
+        );
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644))?;
+        replace(&target, "updated")?;
+        assert_eq!(
+            std::fs::metadata(&target)?.permissions().mode() & 0o777,
+            0o600
+        );
         std::fs::remove_dir_all(&dir)
     }
 }
