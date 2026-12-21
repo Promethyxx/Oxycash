@@ -2,7 +2,7 @@
 
 import { I18n } from "i18n.slint";
 import { Palette } from "palette.slint";
-import { Details, AppLock } from "globals.slint";
+import { Details, AppLock, Import } from "globals.slint";
 
 export struct ProfileItem {
     name: string,
@@ -928,6 +928,20 @@ export component SettingsView inherits Rectangle {
                     width: 220px;
                     bg-color: Palette.gold; text-color: #1a1a1a;
                     clicked => { root.do-import-folder(root.io-profile, root.io-year); }
+                }
+            }
+        }
+
+        if Import.available : Card {
+            title: "🏦  " + I18n.imp-open.to-uppercase();
+            caps: true;
+            HorizontalLayout {
+                alignment: start;
+                ActionBtn {
+                    label: "📥 " + I18n.cfg-browse;
+                    width: 140px;
+                    bg-color: Palette.gold; text-color: #1a1a1a;
+                    clicked => { Import.pick(); }
                 }
             }
         }

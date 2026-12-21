@@ -24,6 +24,8 @@ mod google;
 mod i18n;
 #[cfg(not(target_os = "android"))]
 mod import;
+#[cfg(not(target_os = "android"))]
+mod import_ui;
 mod layout;
 mod merge;
 mod model;
@@ -132,6 +134,8 @@ fn run() -> Result<(), slint::PlatformError> {
     callbacks_details::register(&window, &state);
     callbacks_rebates::register(&window, &state);
     conflicts::register(&window, &state);
+    #[cfg(not(target_os = "android"))]
+    import_ui::register(&window, &state);
 
     sync::watch(&window, &state);
     sync::refresh(&window, &state, None);

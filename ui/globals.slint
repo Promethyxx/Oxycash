@@ -72,3 +72,24 @@ export global Conflicts {
     callback settle(int, bool);
     callback settle-all(bool);
 }
+
+export struct ImportRow { label: string, detail: string, amount: string, selected: bool, locked: bool }
+
+export global Import {
+    in property <bool> available;
+    in property <bool> open;
+    in property <[ImportRow]> rows;
+    in property <int> selected;
+    in property <bool> needs-columns;
+    in property <[string]> headers;
+    in property <int> date;
+    in property <int> label;
+    in property <int> amount;
+    in property <int> debit;
+    in property <int> credit;
+    callback pick();
+    callback toggle(int);
+    callback set-column(int, int);
+    callback run();
+    callback cancel();
+}

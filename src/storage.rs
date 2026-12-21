@@ -1036,6 +1036,12 @@ impl Storage {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
+    pub fn remember_columns(&mut self, bank: String, columns: serde_json::Value) {
+        self.cfg.import_columns.insert(bank, columns);
+        save_config(&self.cfg);
+    }
+
     pub fn set_lang(&mut self, lang: &str) {
         self.cfg.lang = lang.to_string();
         save_config(&self.cfg);

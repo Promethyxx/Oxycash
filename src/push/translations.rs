@@ -15,6 +15,10 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
         };
     }
     set!(set_cfg_language, "cfg_language");
+    set!(set_imp_open, "imp_open");
+    set!(set_imp_debit, "imp_debit");
+    set!(set_imp_credit, "imp_credit");
+    set!(set_imp_run, "imp_run");
     set!(set_cf_banner, "cf_banner");
     set!(set_cf_device, "cf_device");
     set!(set_cf_cloud, "cf_cloud");

@@ -1,0 +1,123 @@
+// oxycash-rs - ui/import_view.slint
+
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+import { Import } from "globals.slint";
+
+component Button inherits Rectangle {
+    in property <string> label;
+    in property <color> fill;
+    callback clicked;
+
+    height: 36px;
+    min-width: 140px;
+    border-radius: 8px;
+    background: root.fill;
+    TouchArea { clicked => { root.clicked(); } }
+    Text {
+        text: root.label;
+        font-size: 14px + Palette.font-offset;
+        font-weight: 600;
+        color: #1a1a1a;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Column inherits VerticalLayout {
+    in property <string> label;
+    in property <int> index;
+    callback picked(int);
+
+    spacing: 2px;
+    Text {
+        text: root.label;
+        font-size: 12px + Palette.font-offset;
+        color: Palette.text2;
+    }
+    ComboBox {
+        model: Import.headers;
+        current-index: root.index;
+        selected => { root.picked(self.current-index); }
+    }
+}
+
+export component ImportView inherits Rectangle {
+    background: Palette.bg;
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        Text {
+            text: I18n.imp-open;
+            font-size: 18px + Palette.font-offset;
+            font-weight: 700;
+            color: Palette.text;
+        }
+
+        if Import.needs-columns : HorizontalLayout {
+            spacing: 8px;
+            Column { label: I18n.reg-date; index: Import.date; picked(i) => { Import.set-column(0, i); } }
+            Column { label: I18n.deb-name; index: Import.label; picked(i) => { Import.set-column(1, i); } }
+            Column { label: I18n.reg-amount; index: Import.amount; picked(i) => { Import.set-column(2, i); } }
+            Column { label: I18n.imp-debit; index: Import.debit; picked(i) => { Import.set-column(3, i); } }
+            Column { label: I18n.imp-credit; index: Import.credit; picked(i) => { Import.set-column(4, i); } }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                spacing: 4px;
+                padding-right: 12px;
+                for row[i] in Import.rows : Rectangle {
+                    height: 44px;
+                    border-radius: 8px;
+                    background: Palette.card;
+                    opacity: row.locked ? 0.5 : 1;
+                    TouchArea {
+                        enabled: !row.locked;
+                        clicked => { Import.toggle(i); }
+                    }
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 10px;
+                        Text {
+                            width: 20px;
+                            text: row.selected ? "☑" : "☐";
+                            font-size: 16px + Palette.font-offset;
+                            color: Palette.gold;
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            Text { text: row.label; color: Palette.text; font-size: 13px + Palette.font-offset; overflow: elide; }
+                            Text { text: row.detail; color: Palette.text2; font-size: 11px + Palette.font-offset; overflow: elide; }
+                        }
+                        Text {
+                            text: row.amount;
+                            color: Palette.text;
+                            font-size: 14px + Palette.font-offset;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button { label: I18n.rec-cancel; fill: Palette.text3; clicked => { Import.cancel(); } }
+            Button {
+                label: I18n.imp-run + " (" + Import.selected + ")";
+                fill: Palette.gold;
+                clicked => { Import.run(); }
+            }
+        }
+    }
+}

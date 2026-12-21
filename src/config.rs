@@ -52,6 +52,9 @@ pub struct Config {
     /// Day of the calendar month on which a budget month opens
     #[serde(default = "default_month_start")]
     pub month_start: u8,
+    /// The columns chosen for the statements of each bank
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub import_columns: std::collections::BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     pub data_dir: String,
     #[serde(default = "default_true")]
@@ -243,6 +246,7 @@ impl Default for Config {
             year: default_year(),
             currency: "CHF".into(),
             month_start: default_month_start(),
+            import_columns: Default::default(),
             data_dir: String::new(),
             backup_local: true,
             backup_webdav: true,
