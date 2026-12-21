@@ -10,14 +10,14 @@ use crate::{AppWindow, setup};
 
 static DATA_DIR: Mutex<()> = Mutex::new(());
 
-struct App {
-    window: AppWindow,
-    state: Shared,
+pub(crate) struct App {
+    pub(crate) window: AppWindow,
+    pub(crate) state: Shared,
     _guard: MutexGuard<'static, ()>,
 }
 
 impl App {
-    fn start() -> Result<Self, slint::PlatformError> {
+    pub(crate) fn start() -> Result<Self, slint::PlatformError> {
         let guard = DATA_DIR.lock().unwrap_or_else(PoisonError::into_inner);
         let _ = std::fs::remove_dir_all(crate::config::app_dir());
         let _ = std::fs::create_dir_all(crate::config::app_dir());

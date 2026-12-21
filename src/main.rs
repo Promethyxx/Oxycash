@@ -169,5 +169,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
 mod sync_tests;
 #[cfg(test)]
 mod test_dav;
+#[cfg(test)]
+mod ui_action_tests;
 #[cfg(all(test, not(target_os = "android")))]
 mod ui_tests;
