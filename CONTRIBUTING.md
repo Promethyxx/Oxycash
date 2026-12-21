@@ -34,3 +34,16 @@ Ensure your code follows the existing style of the project.
 Write a clear, concise commit message.
 
 Attach proof that the code runs correctly in your environment.
+
+🧪 Tests and Code Quality
+New functionality must come with automated tests, and a bug fix should include a test that reproduces the bug.
+
+Before opening a PR, run:
+
+```
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
+
+Warnings are treated as errors.
