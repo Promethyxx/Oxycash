@@ -95,62 +95,6 @@ pub fn csv(data: &AppData, lang: &str) -> String {
     out
 }
 
-fn month_sheets(book: &mut Workbook, data: &AppData, lang: &str) -> Result<(), XlsxError> {
-    let head = Format::new().set_bold();
-    let money = Format::new().set_num_format("#,##0.00");
-    let total_money = Format::new().set_bold().set_num_format("#,##0.00");
-    let names = names(data);
-    let columns = [
-        "deb_name",
-        "det_category",
-        "col_bank",
-        "col_cash",
-        "col_total",
-        "deb_paid",
-        "det_due",
-        "det_doc",
-    ]
-    .map(|key| tr(lang, key));
-    for (month_key, label_key) in MONTHS.iter().zip(MONTH_KEYS) {
-        let sheet = book.add_worksheet().set_name(tr(lang, label_key))?;
-        let month = data.months.get(*month_key);
-        let mut r = 0u32;
-        for (title, section) in SECTIONS {
-            sheet.write_with_format(r, 0, tr(lang, title), &head)?;
-            r += 1;
-            for (c, label) in columns.iter().enumerate() {
-                sheet.write_with_format(r, c as u16, label, &head)?;
-            }
-            r += 1;
-            let mut sums = [Money::ZERO; 4];
-            for line in month.map(|m| m.section(section)).into_iter().flatten() {
-                let (bank, cash) = line.budget();
-                let values = [bank, cash, bank + cash, line.paid()];
-                sheet.write(r, 0, &line.name)?;
-                sheet.write(r, 1, category_name(&names, &line.category))?;
-                for (i, (sum, value)) in sums.iter_mut().zip(values).enumerate() {
-                    *sum += value;
-                    sheet.write_with_format(r, i as u16 + 2, value.to_f64(), &money)?;
-                }
-                sheet.write(r, 6, &line.due)?;
-                sheet.write(r, 7, &line.doc_number)?;
-                r += 1;
-            }
-            sheet.write_with_format(r, 0, tr(lang, "col_total"), &head)?;
-            for (i, sum) in sums.iter().enumerate() {
-                sheet.write_with_format(r, i as u16 + 2, sum.to_f64(), &total_money)?;
-            }
-            r += 2;
-        }
-        sheet.set_column_width(0, 28)?;
-        sheet.set_column_width(1, 20)?;
-        for c in 2..8 {
-            sheet.set_column_width(c, 14)?;
-        }
-    }
-    Ok(())
-}
-
 fn by_category(
     data: &AppData,
     lang: &str,
@@ -181,7 +125,16 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
     let months: Vec<String> = MONTH_KEYS.iter().map(|k| tr(lang, k)).collect();
     let total = tr(lang, "col_total");
 
-    let sheet = book.add_worksheet().set_name(year.to_string())?;
+    crate::workbook::write(&mut book, data, lang, year)?;
+
+    // What follows is computed from the sheets above and never read back
+    let mut taken: Vec<String> = crate::workbook::tables(data, &crate::workbook::words(lang), lang)
+        .into_iter()
+        .map(|t| t.sheet.title.to_lowercase())
+        .collect();
+    let mut summary = |name: String| crate::workbook::sheet_name(&format!("Σ {name}"), &mut taken);
+
+    let sheet = book.add_worksheet().set_name(summary(year.to_string()))?;
     sheet.write_with_format(0, 0, tr(lang, "tab_charts"), &head)?;
     for (i, month) in months.iter().enumerate() {
         sheet.write_with_format(0, i as u16 + 1, month, &head)?;
@@ -212,7 +165,9 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
     }
     sheet.set_column_width(0, 24)?;
 
-    let sheet = book.add_worksheet().set_name(tr(lang, "tab_categories"))?;
+    let sheet = book
+        .add_worksheet()
+        .set_name(summary(tr(lang, "tab_categories")))?;
     let mut r = 0u32;
     let sections: [(String, BTreeMap<String, [Money; 12]>, bool); 2] = [
         (
@@ -275,7 +230,7 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
             quarters[i / 3][0] += vat(&month.income);
             quarters[i / 3][1] += vat(&month.fixed) + vat(&month.variables);
         }
-        let sheet = book.add_worksheet().set_name(tr(lang, "vat"))?;
+        let sheet = book.add_worksheet().set_name(summary(tr(lang, "vat")))?;
         sheet.write_with_format(0, 1, tr(lang, "charts_income"), &head)?;
         sheet.write_with_format(0, 2, tr(lang, "tab_expenses"), &head)?;
         sheet.write_with_format(0, 3, tr(lang, "charts_balance"), &head)?;
@@ -299,7 +254,9 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
     let invoices: Vec<_> = data.debts.iter().filter(|d| d.receivable).collect();
     if !invoices.is_empty() {
         let today = jiff::ZonedDateTime::now().date();
-        let sheet = book.add_worksheet().set_name(tr(lang, "tab_invoices"))?;
+        let sheet = book
+            .add_worksheet()
+            .set_name(summary(tr(lang, "tab_invoices")))?;
         let columns = [
             tr(lang, "tab_invoices"),
             tr(lang, "deb_name"),
@@ -341,8 +298,6 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
         sheet.set_column_width(0, 24)?;
         sheet.set_column_width(1, 24)?;
     }
-
-    month_sheets(&mut book, data, lang)?;
 
     book.save_to_buffer()
 }
