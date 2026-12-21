@@ -22,6 +22,8 @@ mod dropbox;
 mod fonts;
 mod google;
 mod i18n;
+#[cfg(not(target_os = "android"))]
+mod import;
 mod layout;
 mod merge;
 mod model;

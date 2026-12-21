@@ -1117,6 +1117,7 @@ mod year_tests {
                 date: "2026-01-02".into(),
                 amount: 100.0.into(),
                 quick: false,
+                bank_id: String::new(),
             }],
             ..Line::new("rent")
         });
@@ -1127,6 +1128,7 @@ mod year_tests {
                 date: "2026-01-03".into(),
                 amount: 40.0.into(),
                 quick: false,
+                bank_id: String::new(),
             }],
             ..Line::new("loan")
         });

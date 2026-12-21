@@ -326,6 +326,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         date: d,
                         amount,
                         quick: false,
+                        bank_id: String::new(),
                     });
                 }
                 sync_expenses_from_months(&mut st);
@@ -359,6 +360,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         date: today(),
                         amount: rest,
                         quick: true,
+                        bank_id: String::new(),
                     });
                 }
             }

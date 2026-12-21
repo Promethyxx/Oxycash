@@ -190,6 +190,7 @@ mod tests {
                 date: "2026-01-10".into(),
                 amount: 100.0.into(),
                 quick: false,
+                bank_id: String::new(),
             }],
             ..Line::new("rent")
         };
@@ -221,6 +222,7 @@ mod tests {
                 date: "2026-01-10".into(),
                 amount: amount.into(),
                 quick: false,
+                bank_id: String::new(),
             }],
             ..Line::new(name)
         }

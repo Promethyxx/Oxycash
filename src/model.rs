@@ -47,6 +47,9 @@ pub struct Payment {
     pub amount: Money,
     #[serde(default, skip_serializing_if = "is_false")]
     pub quick: bool,
+    /// Set on a payment read from a bank statement, so that it is not imported twice
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bank_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1295,7 +1298,7 @@ pub fn detect_budget_month(month_start: u8) -> &'static str {
 
 /// The budget month of a date, when each one opens on the day `month_start`,
 /// or on its last day when it is shorter than that.
-fn month_of(date: jiff::civil::Date, month_start: u8) -> &'static str {
+pub(crate) fn month_of(date: jiff::civil::Date, month_start: u8) -> &'static str {
     let opens = i32::from(month_start).min(i32::from(date.days_in_month()));
     let before = i32::from(i32::from(date.day()) < opens);
     MONTHS[(i32::from(date.month()) - 1 - before).rem_euclid(12) as usize]

@@ -42,6 +42,7 @@ rust_xlsxwriter = { version = "0.106.0", default-features = false }
 [target.'cfg(not(target_os = "android"))'.dependencies]
 dirs  = "7"
 rfd   = "0.18"
+calamine = "0.40"
 webbrowser = "1"
 slint = { version = "1.19", features = ["backend-winit", "renderer-femtovg", "unstable-fontique-012"] }
 

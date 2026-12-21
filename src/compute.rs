@@ -534,6 +534,7 @@ mod tests {
             date: "2026-01-01".into(),
             amount: paid.into(),
             quick: false,
+            bank_id: String::new(),
         }];
         l
     }
