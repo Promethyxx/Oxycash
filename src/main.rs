@@ -165,5 +165,9 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     restore_ui::register(window, state);
 }
 
+#[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
+mod test_dav;
 #[cfg(all(test, not(target_os = "android")))]
 mod ui_tests;
