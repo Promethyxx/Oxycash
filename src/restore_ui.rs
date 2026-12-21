@@ -1,0 +1,123 @@
+// The summary of what an exported workbook would change, before it replaces the data.
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+use slint::{ComponentHandle, Global, ModelRc, VecModel};
+
+use crate::i18n::tr;
+use crate::model::AppData;
+use crate::state::{AppState, lock};
+use crate::ui_helpers::show_toast;
+use crate::workbook_read::{self, Error};
+use crate::{AppWindow, Restore, RestoreRow};
+
+/// The data read, and the profile and year it was compared to
+struct Pending {
+    data: AppData,
+    slug: String,
+    year: i16,
+}
+
+fn open(window: &AppWindow, state: &AppState) -> Option<Pending> {
+    let cfg = &state.storage.cfg;
+    let lang = &cfg.lang;
+    let path = rfd::FileDialog::new()
+        .add_filter("XLSX", &["xlsx"])
+        .pick_file()?;
+    let book = std::fs::read(path)
+        .map_err(|_| Error::Unreadable)
+        .and_then(|bytes| workbook_read::read(&bytes));
+    let read = book.and_then(|book| Ok((workbook_read::apply(&book)?, book)));
+    let (data, book) = match read {
+        Ok(read) => read,
+        Err(Error::Unreadable) => {
+            show_toast(window, &tr(lang, "imp_unreadable"));
+            return None;
+        }
+        Err(Error::Cell { sheet, row }) => {
+            show_toast(window, &format!("{}: {sheet} {row}", tr(lang, "wb_bad")));
+            return None;
+        }
+    };
+    if book.meta.year != cfg.year {
+        let text = format!("{}: {}", tr(lang, "wb_other_year"), book.meta.year);
+        show_toast(window, &text);
+        return None;
+    }
+    let rows: Vec<RestoreRow> = workbook_read::changes(&state.storage.data, &data, &book)
+        .into_iter()
+        .map(|change| RestoreRow {
+            sheet: change.sheet.into(),
+            added: change.added as i32,
+            changed: change.changed as i32,
+            removed: change.removed as i32,
+        })
+        .collect();
+    let global = Restore::get(window);
+    let title = format!("{} · {}", state.storage.active_profile().name, cfg.year);
+    global.set_title(title.into());
+    global.set_rows(ModelRc::new(VecModel::from(rows)));
+    global.set_open(true);
+    Some(Pending {
+        data,
+        slug: cfg.active.clone(),
+        year: cfg.year,
+    })
+}
+
+fn run(window: &AppWindow, state: &mut AppState, pending: &Pending) {
+    let lang = state.storage.cfg.lang.clone();
+    let cfg = &state.storage.cfg;
+    if cfg.active != pending.slug
+        || cfg.year != pending.year
+        || !state.storage.restore(&pending.data)
+    {
+        show_toast(window, &tr(&lang, "t_error"));
+        return;
+    }
+    for section in 0..4 {
+        state.collapse_lines(section);
+    }
+    state.ensure_expanded();
+    show_toast(window, &tr(&lang, "t_import_ok"));
+}
+
+pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let global = Restore::get(window);
+    let pending = Rc::new(RefCell::new(None));
+    {
+        let (state, pending, weak) = (state.clone(), pending.clone(), window.as_weak());
+        global.on_pick(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let st = lock(&state);
+            if !st.storage.syncing {
+                *pending.borrow_mut() = open(&w, &st);
+            }
+        });
+    }
+    {
+        let (state, pending, weak) = (state.clone(), pending.clone(), window.as_weak());
+        global.on_run(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let mut st = lock(&state);
+            if st.storage.syncing {
+                return;
+            }
+            if let Some(pending) = pending.borrow_mut().take() {
+                run(&w, &mut st, &pending);
+            }
+            drop(st);
+            crate::sync::refresh(&w, &state, None);
+            Restore::get(&w).set_open(false);
+        });
+    }
+    {
+        let weak = window.as_weak();
+        global.on_cancel(move || {
+            let Some(w) = weak.upgrade() else { return };
+            *pending.borrow_mut() = None;
+            Restore::get(&w).set_open(false);
+        });
+    }
+}

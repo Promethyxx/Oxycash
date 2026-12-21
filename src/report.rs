@@ -215,6 +215,31 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
     }
     sheet.set_column_width(0, 24)?;
 
+    let sheet = book
+        .add_worksheet()
+        .set_name(summary(tr(lang, "tab_expenses")))?;
+    for (i, month) in months.iter().enumerate() {
+        sheet.write_with_format(0, i as u16 + 2, month, &head)?;
+    }
+    let lists = [
+        ("sec_fixed", &data.expenses.fixed),
+        ("sec_variable", &data.expenses.occasional),
+        ("sec_withdrawals", &data.expenses.withdrawals),
+    ];
+    let mut r = 1u32;
+    for (section, entries) in lists {
+        for entry in entries {
+            sheet.write(r, 0, tr(lang, section))?;
+            sheet.write(r, 1, &entry.name)?;
+            for (i, value) in entry.monthly.iter().enumerate() {
+                sheet.write_with_format(r, i as u16 + 2, value.to_f64(), &money)?;
+            }
+            r += 1;
+        }
+    }
+    sheet.set_column_width(0, 14)?;
+    sheet.set_column_width(1, 24)?;
+
     if !data.vat_rates.is_empty() {
         let mut quarters = [[Money::ZERO; 2]; 4];
         for (i, key) in MONTHS.iter().enumerate() {

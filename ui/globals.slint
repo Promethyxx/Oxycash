@@ -75,6 +75,17 @@ export global Conflicts {
 
 export struct ImportRow { label: string, detail: string, amount: string, selected: bool, locked: bool }
 
+export struct RestoreRow { sheet: string, added: int, changed: int, removed: int }
+
+export global Restore {
+    in property <bool> open;
+    in property <string> title;
+    in property <[RestoreRow]> rows;
+    callback pick();
+    callback run();
+    callback cancel();
+}
+
 export global Import {
     in property <bool> available;
     in property <bool> open;

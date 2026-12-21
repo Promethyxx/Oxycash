@@ -989,18 +989,7 @@ impl Storage {
             return false;
         }
         let slug = self.cfg.active.clone();
-        let dir = backup_dir(&self.cfg);
-        let copy = dir.join(format!("oxycash_{slug}_reset_{}.json", now_ts()));
-        let kept = self.export_profile(&slug).is_some_and(|bundle| {
-            std::fs::create_dir_all(&dir)
-                .and_then(|()| crypt::write(&copy, &bundle))
-                .is_ok()
-        });
-        if !kept {
-            log_dav(
-                &self.cfg,
-                &format!("reset: no copy of '{slug}', nothing erased"),
-            );
+        if !self.keep_copy("reset") {
             return false;
         }
         for doc in years::docs(&self.cfg, &slug) {
@@ -1014,6 +1003,42 @@ impl Storage {
         }
         self.data = AppData::new_empty();
         self.refresh_paid_elsewhere();
+        true
+    }
+
+    /// A copy of the whole active profile in the backups, named after what is about to happen
+    fn keep_copy(&self, reason: &str) -> bool {
+        let slug = &self.cfg.active;
+        let dir = backup_dir(&self.cfg);
+        let copy = dir.join(format!("oxycash_{slug}_{reason}_{}.json", now_ts()));
+        let kept = self.export_profile(slug).is_some_and(|bundle| {
+            std::fs::create_dir_all(&dir)
+                .and_then(|()| crypt::write(&copy, &bundle))
+                .is_ok()
+        });
+        if !kept {
+            log_dav(
+                &self.cfg,
+                &format!("{reason}: no copy of '{slug}', nothing erased"),
+            );
+        }
+        kept
+    }
+
+    /// Put the data read from a workbook in place of the year shown and of the shared lists,
+    /// once a copy of the profile is kept.
+    #[cfg(not(target_os = "android"))]
+    pub fn restore(&mut self, incoming: &AppData) -> bool {
+        if crypt::locked() || !self.keep_copy("restore") {
+            return false;
+        }
+        self.data.set_year_part(incoming.year_part());
+        self.data.debts.clone_from(&incoming.debts);
+        self.data.savings.clone_from(&incoming.savings);
+        self.data.categories.clone_from(&incoming.categories);
+        self.data.vat_rates.clone_from(&incoming.vat_rates);
+        self.refresh_paid_elsewhere();
+        self.save();
         true
     }
 

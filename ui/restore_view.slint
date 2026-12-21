@@ -1,0 +1,99 @@
+// oxycash-rs - ui/restore_view.slint
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+import { Restore } from "globals.slint";
+
+component Button inherits Rectangle {
+    in property <string> label;
+    in property <color> fill;
+    callback clicked;
+
+    height: 36px;
+    min-width: 140px;
+    border-radius: 8px;
+    background: root.fill;
+    TouchArea { clicked => { root.clicked(); } }
+    Text {
+        text: root.label;
+        font-size: 14px + Palette.font-offset;
+        font-weight: 600;
+        color: #1a1a1a;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Count inherits Text {
+    width: 110px;
+    font-size: 14px + Palette.font-offset;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+}
+
+export component RestoreView inherits Rectangle {
+    background: Palette.bg;
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        Text {
+            text: Restore.title;
+            font-size: 18px + Palette.font-offset;
+            font-weight: 700;
+            color: Palette.text;
+        }
+
+        if Restore.rows.length == 0 : Text {
+            text: I18n.wb-same;
+            font-size: 14px + Palette.font-offset;
+            color: Palette.text2;
+        }
+
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 20px;
+            spacing: 10px;
+            Text { horizontal-stretch: 1; }
+            Count { text: I18n.wb-added; color: Palette.teal; }
+            Count { text: I18n.wb-changed; color: Palette.gold; }
+            Count { text: I18n.wb-removed; color: Palette.danger; }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                spacing: 4px;
+                padding-right: 12px;
+                for row in Restore.rows : Rectangle {
+                    height: 36px;
+                    border-radius: 8px;
+                    background: Palette.card;
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 10px;
+                        Text { horizontal-stretch: 1; text: row.sheet; color: Palette.text; font-size: 14px + Palette.font-offset; vertical-alignment: center; overflow: elide; }
+                        Count { text: row.added; color: Palette.teal; }
+                        Count { text: row.changed; color: Palette.gold; }
+                        Count { text: row.removed; color: Palette.danger; }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            Button { label: I18n.rec-cancel; fill: Palette.text3; clicked => { Restore.cancel(); } }
+            if Restore.rows.length > 0 : Button {
+                label: I18n.imp-run;
+                fill: Palette.gold;
+                clicked => { Restore.run(); }
+            }
+        }
+    }
+}

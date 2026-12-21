@@ -15,6 +15,11 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
         };
     }
     set!(set_cfg_language, "cfg_language");
+    set!(set_wb_import, "wb_import");
+    set!(set_wb_added, "wb_added");
+    set!(set_wb_changed, "wb_changed");
+    set!(set_wb_removed, "wb_removed");
+    set!(set_wb_same, "wb_same");
     set!(set_imp_open, "imp_open");
     set!(set_imp_debit, "imp_debit");
     set!(set_imp_credit, "imp_credit");

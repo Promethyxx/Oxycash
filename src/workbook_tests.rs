@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::Debt;
+use crate::model::{Debt, ExpenseEntry};
 
 fn sample() -> AppData {
     let mut data = AppData::new_empty();

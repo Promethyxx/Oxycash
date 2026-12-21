@@ -6,9 +6,9 @@ use std::io::Cursor;
 use calamine::{Data, Reader, Xlsx};
 
 use crate::model::{
-    AppData, Category, Debt, DebtNote, ExpenseEntry, Line, MONTHS, Payment, ProjectionBracket,
-    ProjectionColumn, Rebate, SavingsPoll, SavingsProject, SavingsRow, VatRate, Wishlist,
-    WishlistItem, parse_due, parse_percent,
+    AppData, Category, Debt, DebtNote, Line, MONTHS, Payment, ProjectionBracket, ProjectionColumn,
+    Rebate, SavingsPoll, SavingsProject, SavingsRow, VatRate, Wishlist, WishlistItem, parse_due,
+    parse_percent,
 };
 use crate::money::{Money, parse_number};
 use crate::workbook::{Cell, Kind, META, Meta, SECTIONS, Table, VERSION, tables};
@@ -225,8 +225,8 @@ impl<'a> Pair<'a> {
 }
 
 /// The entry of a row, or a new one. A row copied in the spreadsheet counts as new.
-fn take<'a, T: Clone>(
-    found: Option<&'a T>,
+fn take<T: Clone>(
+    found: Option<&T>,
     id: &str,
     used: &mut HashSet<String>,
     new: impl FnOnce() -> T,
@@ -301,30 +301,6 @@ pub fn apply(book: &Workbook) -> Result<AppData, Error> {
     debts(base, &mut data, &sheet, &mut used)?;
     months(base, &mut data, &sheet, words, &mut used)?;
     savings(base, &mut data, &sheet, &mut used)?;
-
-    let expenses = sheet(Kind::Expenses)?;
-    let mut lists: [Vec<ExpenseEntry>; 4] = Default::default();
-    for row in expenses.rows(&[0, 1]) {
-        let section = row.position(0, &words.sections)?;
-        let mut monthly = [Money::ZERO; 12];
-        for (i, value) in monthly.iter_mut().enumerate() {
-            *value = row.money(i + 2)?;
-        }
-        lists[section].push(ExpenseEntry {
-            name: row.text(1),
-            monthly,
-        });
-    }
-    let [income, withdrawals, fixed, variables] = lists;
-    if !income.is_empty() {
-        return Err(Error::Cell {
-            sheet: expenses.read.sheet.title.clone(),
-            row: 1,
-        });
-    }
-    data.expenses.withdrawals = withdrawals;
-    data.expenses.fixed = fixed;
-    data.expenses.occasional = variables;
 
     projection(base, &mut data, &sheet(Kind::Projection)?)?;
 
@@ -721,14 +697,13 @@ pub fn changes(current: &AppData, next: &AppData, book: &Workbook) -> Vec<Change
         // The identifiers name an entry, else the whole row does
         let by_id = !matches!(
             new.sheet.kind,
-            Kind::Payments | Kind::Notes | Kind::Expenses | Kind::Projection
+            Kind::Payments | Kind::Notes | Kind::Projection
         );
         let group = |table: &Table| -> BTreeMap<Vec<String>, Vec<Vec<String>>> {
             let mut map: BTreeMap<_, Vec<_>> = BTreeMap::new();
             for row in &table.rows {
                 let all: Vec<String> = row.iter().map(text).collect();
                 let key = match new.sheet.kind {
-                    Kind::Expenses => all.iter().take(2).cloned().collect(),
                     Kind::Projection => all.iter().take(1).cloned().collect(),
                     Kind::Payments => all[..4].to_vec(),
                     Kind::Notes => all[..3].to_vec(),

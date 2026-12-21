@@ -40,6 +40,8 @@ mod rebates;
 mod reminders;
 mod remote;
 mod report;
+#[cfg(not(target_os = "android"))]
+mod restore_ui;
 mod secrets;
 mod shared;
 #[cfg(feature = "screenshots")]
@@ -139,6 +141,8 @@ fn run() -> Result<(), slint::PlatformError> {
     conflicts::register(&window, &state);
     #[cfg(not(target_os = "android"))]
     import_ui::register(&window, &state);
+    #[cfg(not(target_os = "android"))]
+    restore_ui::register(&window, &state);
 
     sync::watch(&window, &state);
     sync::refresh(&window, &state, None);

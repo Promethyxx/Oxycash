@@ -50,7 +50,6 @@ pub enum Kind {
     Savings,
     Polls,
     Wishlists,
-    Expenses,
     Projection,
     Rebates,
     Categories,
@@ -322,39 +321,6 @@ pub fn tables(data: &AppData, words: &Words, lang: &str) -> Vec<Table> {
         &heads(&["wb_list", "deb_name", "wb_price", "wb_link"]),
         &["list", "id"],
         wishes,
-    );
-
-    let expenses = [
-        &data.expenses.fixed,
-        &data.expenses.occasional,
-        &data.expenses.withdrawals,
-    ]
-    .into_iter()
-    .zip([2usize, 3, 1])
-    .flat_map(|(entries, section)| {
-        entries.iter().map(move |entry| {
-            let mut row: Vec<Cell> = vec![
-                words
-                    .sections
-                    .get(section)
-                    .cloned()
-                    .unwrap_or_default()
-                    .into(),
-                entry.name.as_str().into(),
-            ];
-            row.extend(entry.monthly.iter().map(|v| Cell::from(*v)));
-            row
-        })
-    })
-    .collect();
-    let mut headers = heads(&["reg_section", "deb_name"]);
-    headers.extend(words.months.iter().cloned());
-    push(
-        Kind::Expenses,
-        tr(lang, "tab_expenses"),
-        &headers,
-        &[],
-        expenses,
     );
 
     let projection = &data.projection;

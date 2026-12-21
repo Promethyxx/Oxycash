@@ -2,7 +2,7 @@
 
 import { I18n } from "i18n.slint";
 import { Palette } from "palette.slint";
-import { Details, AppLock, Import } from "globals.slint";
+import { Details, AppLock, Import, Restore } from "globals.slint";
 
 export struct ProfileItem {
     name: string,
@@ -913,12 +913,18 @@ export component SettingsView inherits Rectangle {
                 }
             }
             HorizontalLayout {
-                alignment: start;
+                alignment: start; spacing: 8px;
                 ActionBtn {
                     label: "📄 " + I18n.cfg-export-csv;
                     width: 220px;
                     bg-color: Palette.teal; text-color: #1a1a1a;
                     clicked => { root.do-export-csv(); }
+                }
+                if Import.available : ActionBtn {
+                    label: "📥 " + I18n.wb-import;
+                    width: 260px;
+                    bg-color: Palette.gold; text-color: #1a1a1a;
+                    clicked => { Restore.pick(); }
                 }
             }
             HorizontalLayout {
