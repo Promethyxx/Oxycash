@@ -145,3 +145,6 @@ strip         = true
 
 [profile.oxycash]
 inherits = "release"
+
+[target.'cfg(not(target_os = "android"))'.dev-dependencies]
+i-slint-backend-testing = "=1.19.1"

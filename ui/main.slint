@@ -88,7 +88,7 @@ component TabDropdown inherits HorizontalLayout {
         width: 32px;
         border-radius: 8px;
         background: Palette.gold;
-        TouchArea { clicked => { popup.show(); } }
+        open-list := TouchArea { clicked => { popup.show(); } }
         Text {
             text: "+";
             font-size: 15px + Palette.font-offset;

@@ -101,48 +101,7 @@ fn run() -> Result<(), slint::PlatformError> {
     let state = Arc::new(Mutex::new(AppState::new()));
     let window = AppWindow::new()?;
 
-    // Initial data push
-    {
-        let mut st = lock(&state);
-        sync_expenses_from_months(&mut st);
-        window.set_app_version(env!("CARGO_PKG_VERSION").into());
-        window.set_current_tab(month_key_to_tab(&st.current_month));
-        window.set_profile_name(st.storage.active_profile().name.clone().into());
-        window.set_currency(st.storage.cfg.currency.clone().into());
-        window.set_sync_status(status_str(st.storage.status()).into());
-        fonts::register();
-        fonts::prefer(i18n::resolve(&st.storage.cfg.lang));
-        push_month(&window, &st);
-        push_charts(&window, &st);
-        push_debts(&window, &st);
-        push_savings(&window, &st);
-        push_expenses(&window, &st);
-        push_projection(&window, &st);
-        push::push_rebates(&window, &st);
-        push_settings(&window, &st);
-        push::show_tutorial_if_due(&window, &st);
-        Details::get(&window).set_inline_category(cfg!(not(target_os = "android")));
-        callbacks_details::start(&window, &st);
-        apply_theme(&window, true);
-        #[cfg(target_os = "android")]
-        window.set_status_bar_height(48.0);
-        push_i18n(&window, &st.storage.cfg.lang);
-        Palette::get(&window).set_font_offset(st.storage.cfg.font_scale as f32);
-    }
-
-    // Register all callbacks
-    callbacks_budget::register(&window, &state);
-    callbacks_data::register(&window, &state);
-    callbacks_settings::register(&window, &state);
-    callbacks_misc::register(&window, &state);
-    callbacks_cloud::register(&window, &state);
-    callbacks_details::register(&window, &state);
-    callbacks_rebates::register(&window, &state);
-    conflicts::register(&window, &state);
-    #[cfg(not(target_os = "android"))]
-    import_ui::register(&window, &state);
-    #[cfg(not(target_os = "android"))]
-    restore_ui::register(&window, &state);
+    setup(&window, &state);
 
     sync::watch(&window, &state);
     sync::refresh(&window, &state, None);
@@ -160,3 +119,51 @@ fn run() -> Result<(), slint::PlatformError> {
 
     window.run()
 }
+
+fn setup(window: &AppWindow, state: &state::Shared) {
+    // Initial data push
+    {
+        let mut st = lock(state);
+        sync_expenses_from_months(&mut st);
+        window.set_app_version(env!("CARGO_PKG_VERSION").into());
+        window.set_current_tab(month_key_to_tab(&st.current_month));
+        window.set_profile_name(st.storage.active_profile().name.clone().into());
+        window.set_currency(st.storage.cfg.currency.clone().into());
+        window.set_sync_status(status_str(st.storage.status()).into());
+        fonts::register();
+        fonts::prefer(i18n::resolve(&st.storage.cfg.lang));
+        push_month(window, &st);
+        push_charts(window, &st);
+        push_debts(window, &st);
+        push_savings(window, &st);
+        push_expenses(window, &st);
+        push_projection(window, &st);
+        push::push_rebates(window, &st);
+        push_settings(window, &st);
+        push::show_tutorial_if_due(window, &st);
+        Details::get(window).set_inline_category(cfg!(not(target_os = "android")));
+        callbacks_details::start(window, &st);
+        apply_theme(window, true);
+        #[cfg(target_os = "android")]
+        window.set_status_bar_height(48.0);
+        push_i18n(window, &st.storage.cfg.lang);
+        Palette::get(window).set_font_offset(st.storage.cfg.font_scale as f32);
+    }
+
+    // Register all callbacks
+    callbacks_budget::register(window, state);
+    callbacks_data::register(window, state);
+    callbacks_settings::register(window, state);
+    callbacks_misc::register(window, state);
+    callbacks_cloud::register(window, state);
+    callbacks_details::register(window, state);
+    callbacks_rebates::register(window, state);
+    conflicts::register(window, state);
+    #[cfg(not(target_os = "android"))]
+    import_ui::register(window, state);
+    #[cfg(not(target_os = "android"))]
+    restore_ui::register(window, state);
+}
+
+#[cfg(all(test, not(target_os = "android")))]
+mod ui_tests;

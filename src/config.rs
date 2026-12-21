@@ -429,8 +429,13 @@ fn adopt_config(dir: &std::path::Path) -> PathBuf {
 pub fn app_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        if cfg!(feature = "screenshots") {
-            let dir = std::env::temp_dir().join("oxycash_screenshots");
+        if cfg!(any(test, feature = "screenshots")) {
+            let kind = if cfg!(test) {
+                format!("oxycash_test_{}", std::process::id())
+            } else {
+                "oxycash_screenshots".to_string()
+            };
+            let dir = std::env::temp_dir().join(kind);
             let _ = std::fs::remove_dir_all(&dir);
             let _ = std::fs::create_dir_all(&dir);
             return dir;

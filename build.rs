@@ -1,5 +1,7 @@
 fn main() -> Result<(), slint_build::CompileError> {
-    slint_build::compile("ui/main.slint")?;
+    let debug = std::env::var("PROFILE").is_ok_and(|profile| profile == "debug");
+    let config = slint_build::CompilerConfiguration::new().with_debug_info(debug);
+    slint_build::compile_with_config("ui/main.slint", config)?;
     windows_resources();
     Ok(())
 }

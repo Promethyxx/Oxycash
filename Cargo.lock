@@ -15,6 +15,7 @@ dependencies = [
  "chacha20poly1305",
  "dirs",
  "getrandom 0.4.4",
+ "i-slint-backend-testing",
  "jiff",
  "jni 0.22.5",
  "keyring-core",

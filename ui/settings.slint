@@ -450,7 +450,7 @@ export component SettingsView inherits Rectangle {
                         width: 44px; height: 26px; border-radius: 6px;
                         border-width: 1px;
                         border-color: prof.active ? Palette.teal : Palette.card-border;
-                        TouchArea { clicked => { root.switch-profile(prof.idx); } }
+                        use-profile := TouchArea { clicked => { root.switch-profile(prof.idx); } }
                         Text {
                             text: prof.active ? "✓" : I18n.cfg-use;
                             font-size: 14px + Palette.font-offset;
@@ -502,7 +502,7 @@ export component SettingsView inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
-                ActionBtn {
+                add-profile-button := ActionBtn {
                     label: I18n.cfg-add-profile;
                     bg-color: Palette.teal; text-color: #1a1a1a;
                     clicked => {
@@ -955,7 +955,7 @@ export component SettingsView inherits Rectangle {
         // ── Reset ────────────────────────────
         Card {
             title: I18n.cfg-data;
-            ActionBtn {
+            reset-button := ActionBtn {
                 label: I18n.cfg-reset;
                 danger: true;
                 clicked => { root.confirm-reset = true; }
@@ -1015,12 +1015,12 @@ export component SettingsView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     height: 36px;
-                    ActionBtn {
+                    cancel-reset := ActionBtn {
                         label: I18n.cfg-cancel;
                         bg-color: Palette.card; text-color: Palette.text2;
                         clicked => { root.confirm-reset = false; }
                     }
-                    ActionBtn {
+                    confirm-reset-button := ActionBtn {
                         label: I18n.cfg-reset;
                         danger: true;
                         clicked => {
