@@ -33,6 +33,12 @@ jobs:
       id: coverage
       run: |
         cargo llvm-cov --locked --json --summary-only --output-path coverage.json
+        {
+          echo '### Test coverage'
+          echo '```'
+          cargo llvm-cov report --summary-only
+          echo '```'
+        } | tee -a "$GITHUB_STEP_SUMMARY"
         echo "percent=$(jq '.data[0].totals.lines.percent | floor' coverage.json)" >> "$GITHUB_OUTPUT"
 
   publish:
