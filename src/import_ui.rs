@@ -241,3 +241,45 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui_tests::App;
+
+    #[test]
+    fn chosen_operations_are_added_once() -> Result<(), Box<dyn std::error::Error>> {
+        let app = App::start()?;
+        let csv = b"Date;Description;Amount\n05.03.2026;Shop;-20.00\n06.04.2026;Pay;100.00\n";
+        let Some(Statement::Table(table)) = import::read("bank.csv", csv) else {
+            return Err("not read as a table".into());
+        };
+        let columns = import::guess(&table);
+        let mut pending = Pending {
+            operations: import::operations(&table, &columns),
+            columns,
+            table: Some(table),
+            ..Pending::default()
+        };
+        let mut st = lock(&app.state);
+        plan(&mut pending, &st);
+        show(&app.window, &pending);
+        let global = Import::get(&app.window);
+        assert_eq!(global.get_selected(), 2);
+
+        run(&app.window, &mut st, &pending);
+        let mut spent = st.storage.data.months.values().flat_map(|m| &m.variables);
+        assert!(spent.any(|l| l.name.contains("Shop")));
+        assert_eq!(st.storage.cfg.import_columns.len(), 1);
+
+        plan(&mut pending, &st);
+        assert!(pending.chosen.iter().all(|chosen| !chosen));
+        drop(st);
+        global.invoke_toggle(0);
+        global.invoke_set_column(0, 1);
+        global.invoke_run();
+        global.invoke_cancel();
+        assert!(!global.get_open());
+        Ok(())
+    }
+}

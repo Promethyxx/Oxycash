@@ -17,7 +17,7 @@ fn folder(name: &str) -> std::path::PathBuf {
     dir
 }
 
-fn config(server: &Server, name: &str) -> Config {
+pub(crate) fn config(server: &Server, name: &str) -> Config {
     Config {
         data_dir: folder(name).to_string_lossy().into_owned(),
         dav_url: server.url.clone(),
@@ -27,7 +27,7 @@ fn config(server: &Server, name: &str) -> Config {
     }
 }
 
-fn device(cfg: Config) -> Storage {
+pub(crate) fn device(cfg: Config) -> Storage {
     let mut storage = Storage::new();
     storage.cfg = cfg;
     storage.load();
@@ -49,7 +49,7 @@ fn fixed(storage: &Storage) -> Vec<String> {
 }
 
 /// What the background worker does when a document is opened.
-fn open(storage: &mut Storage) -> Result<bool, Box<dyn std::error::Error>> {
+pub(crate) fn open(storage: &mut Storage) -> Result<bool, Box<dyn std::error::Error>> {
     let client = make_client()?;
     let mut synced = Vec::new();
     for (doc, json) in storage.local_documents() {

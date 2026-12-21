@@ -3,9 +3,10 @@ use slint::Global;
 use crate::model::{Line, Mode};
 use crate::money::{self, Money};
 use crate::state::lock;
+use crate::sync_tests::{config, device, open};
 use crate::test_dav::Server;
 use crate::ui_tests::App;
-use crate::{AppLock, Details, Rebates, Tab};
+use crate::{AppLock, Conflicts, Details, Rebates, Tab};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -445,5 +446,42 @@ fn a_wrong_password_keeps_the_screen_locked() -> Outcome {
     assert!(!lock_screen.get_error().is_empty());
     lock_screen.invoke_set_password("wrong".into(), "other".into());
     assert!(lock(&app.state).storage.cfg.master_key.is_empty());
+    Ok(())
+}
+
+#[test]
+fn two_different_values_are_settled_from_the_screen() -> Outcome {
+    let server = Server::start()?;
+    let app = march_with("Rent")?;
+    let w = &app.window;
+    w.set_settings_dav_url(server.url.as_str().into());
+    w.set_settings_dav_user("u".into());
+    w.set_settings_dav_pass("p".into());
+    w.invoke_save_dav();
+    w.invoke_update_bank(FIXED, 0, "100".into());
+    crate::sync::flush();
+    open(&mut lock(&app.state).storage)?;
+
+    let mut other = device(config(&server, "conflict-other"));
+    open(&mut other)?;
+    let month = other.data.months.get_mut("MAR").ok_or("MAR")?;
+    month.fixed.first_mut().ok_or("line")?.bank = amount("200");
+    other.save();
+    crate::sync::flush();
+    server.store().refuse = Some(500);
+    w.invoke_update_bank(FIXED, 0, "300".into());
+    crate::sync::flush();
+    server.store().refuse = None;
+    {
+        let mut st = lock(&app.state);
+        open(&mut st.storage)?;
+        assert!(!st.storage.pending_conflicts().is_empty());
+        crate::conflicts::push(w, &st);
+    }
+    let screen = Conflicts::get(w);
+    screen.invoke_settle(0, true);
+    screen.invoke_settle_all(true);
+    assert!(lock(&app.state).storage.pending_conflicts().is_empty());
+    assert_eq!(line(&app, "MAR", 0).ok_or("MAR")?.bank, amount("200"));
     Ok(())
 }

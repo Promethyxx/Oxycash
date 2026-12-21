@@ -121,3 +121,40 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Line;
+    use crate::ui_tests::App;
+
+    #[test]
+    fn a_workbook_replaces_only_the_profile_and_year_it_was_compared_to()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let app = App::start()?;
+        let mut st = lock(&app.state);
+        let mut data = st.storage.data.clone();
+        let month = data.months.entry("JAN".into()).or_default();
+        month.fixed.push(Line::new("Rent"));
+        let mut pending = Pending {
+            data,
+            slug: "other".into(),
+            year: st.storage.cfg.year,
+        };
+        let rent = |st: &AppState| {
+            let january = st.storage.data.months.get("JAN");
+            january.is_some_and(|m| m.fixed.iter().any(|l| l.name == "Rent"))
+        };
+        run(&app.window, &mut st, &pending);
+        assert!(!rent(&st));
+        pending.slug = st.storage.cfg.active.clone();
+        run(&app.window, &mut st, &pending);
+        assert!(rent(&st));
+        drop(st);
+        let global = Restore::get(&app.window);
+        global.invoke_run();
+        global.invoke_cancel();
+        assert!(!global.get_open());
+        Ok(())
+    }
+}

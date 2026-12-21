@@ -968,3 +968,99 @@ pub fn resolve_dns(host: &str, lang: &str) -> Result<String, String> {
         Err(_) => Err(format!("3/4 FAIL {} 6s", tr(lang, "t_dns_timeout"))),
     }
 }
+
+#[cfg(all(test, not(target_os = "android")))]
+mod tests {
+    use super::*;
+    use crate::model::Line;
+    use crate::ui_tests::App;
+
+    type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+    fn lines(app: &App) -> Vec<String> {
+        let st = lock(&app.state);
+        let month = st.storage.data.months.get("JAN");
+        month.map_or_else(Vec::new, |m| {
+            m.fixed.iter().map(|l| l.name.clone()).collect()
+        })
+    }
+
+    fn filled() -> Result<App, slint::PlatformError> {
+        let app = App::start()?;
+        {
+            let mut st = lock(&app.state);
+            let month = st.storage.data.months.entry("JAN".into()).or_default();
+            month.fixed.push(Line::new("Rent"));
+            st.storage.save();
+        }
+        Ok(app)
+    }
+
+    fn profiles(app: &App) -> usize {
+        lock(&app.state).storage.cfg.profiles.len()
+    }
+
+    #[test]
+    fn an_exported_profile_is_imported_as_a_new_one() -> Outcome {
+        let app = filled()?;
+        let bundle = lock(&app.state).storage.export_profile("default");
+        import(
+            &app.window,
+            &app.state,
+            &bundle.ok_or("no export")?,
+            "",
+            "all",
+        );
+        assert_eq!(profiles(&app), 2);
+        assert_eq!(lines(&app), ["Rent"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_year_file_goes_into_the_picked_year_only() -> Outcome {
+        let app = filled()?;
+        let file = lock(&app.state).storage.export_json("default", 2026);
+        let file = file.ok_or("no export")?;
+        lock(&app.state).storage.reset();
+        import(&app.window, &app.state, &file, "", "all");
+        import(&app.window, &app.state, "not json", "", "2026");
+        import(&app.window, &app.state, "{}", "", "2026");
+        assert!(lines(&app).is_empty());
+        import(&app.window, &app.state, &file, "", "2026");
+        assert_eq!(lines(&app), ["Rent"]);
+        assert_eq!(profiles(&app), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn folders_are_imported_as_a_profile_or_a_year() -> Outcome {
+        let app = filled()?;
+        let json = lock(&app.state).storage.export_profile("default");
+        let bundle: ProfileBundle = serde_json::from_str(&json.ok_or("no export")?)?;
+        let dir = crate::config::app_dir().join("exported");
+        layout::export(&dir, &bundle)?;
+        import_folder(&app.window, &app.state, &dir);
+        assert_eq!(profiles(&app), 2);
+
+        lock(&app.state).storage.reset();
+        import_year_folder(&app.window, &app.state, &dir.join("2026"), "", "2026");
+        assert_eq!(lines(&app), ["Rent"]);
+
+        let nothing = crate::config::app_dir().join("nothing");
+        import_folder(&app.window, &app.state, &nothing);
+        import_year_folder(&app.window, &app.state, &nothing, "", "2026");
+        assert_eq!(profiles(&app), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn the_host_of_an_address_is_found() {
+        assert_eq!(
+            extract_host("https://cloud.example.com/dav"),
+            "cloud.example.com"
+        );
+        assert_eq!(extract_host("http://localhost:80"), "localhost:80");
+        assert!(resolve_dns("localhost", "en").is_ok());
+        assert!(resolve_dns("nowhere.invalid", "en").is_err());
+    }
+}
