@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::config::{Config, base_dir};
 use crate::crypt;
 use crate::layout;
-use crate::merge::merge;
+use crate::merge::{Conflict, merge, patch, split};
 use crate::model::AppData;
 use crate::profiles::is_empty_data;
 use crate::remote::{Tags, Target, Written};
@@ -55,6 +55,31 @@ pub struct Synced {
     pub target: u64,
     pub sent: String,
     pub merged: String,
+    /// What to keep as the reference once `merged` is stored
+    pub base: Option<String>,
+    pub conflicts: Vec<Conflict>,
+}
+
+struct Reconciled {
+    local: String,
+    remote: String,
+    base: Option<String>,
+    conflicts: Vec<Conflict>,
+}
+
+impl Reconciled {
+    fn agreed(json: String) -> Self {
+        Self {
+            local: json.clone(),
+            remote: json.clone(),
+            base: Some(json),
+            conflicts: Vec::new(),
+        }
+    }
+}
+
+fn text(value: serde_json::Value) -> Option<String> {
+    Some(serde_json::from_value::<AppData>(value).ok()?.to_json())
 }
 
 /// The budget as a comparable value, in the current format.
@@ -70,7 +95,23 @@ pub fn same(a: &str, b: &str) -> bool {
 pub fn combine(base: &str, local: &str, remote: &str) -> Option<String> {
     let base = value(base).unwrap_or(Value::Null);
     let merged = merge(&base, &value(local)?, &value(remote)?);
-    Some(serde_json::from_value::<AppData>(merged).ok()?.to_json())
+    text(merged)
+}
+
+/// Settle conflicts in the reference copy, so that the next exchange no longer finds them.
+pub fn settle_base(cfg: &Config, doc: &str, conflicts: &[Conflict]) {
+    let Some(target) = target_key(cfg, doc) else {
+        return;
+    };
+    let Some(mut base) = read_base(cfg, doc, target).and_then(|json| value(&json)) else {
+        return;
+    };
+    for conflict in conflicts {
+        patch(&mut base, &conflict.path, conflict.remote.as_ref());
+    }
+    if let Some(json) = text(base) {
+        write_base(cfg, doc, target, &json);
+    }
 }
 
 pub fn target_key(cfg: &Config, slug: &str) -> Option<u64> {
@@ -156,12 +197,19 @@ fn log_once(cfg: &Config, message: &str) {
     }
 }
 
-fn reconcile(base: Option<&str>, local: &str, remote: &str, loading: bool) -> Option<String> {
+fn reconcile(base: Option<&str>, local: &str, remote: &str, loading: bool) -> Option<Reconciled> {
     // A missing local file must not empty the server copy
     if loading && (base.is_none() || is_empty_data(local)) {
-        return value(remote).map(|_| remote.to_string());
+        return value(remote).map(|_| Reconciled::agreed(remote.to_string()));
     }
-    combine(base.unwrap_or_default(), local, remote)
+    let base = base.and_then(value).unwrap_or(Value::Null);
+    let parts = split(&base, &value(local)?, &value(remote)?);
+    Some(Reconciled {
+        local: text(parts.local)?,
+        remote: text(parts.remote)?,
+        base: text(parts.base),
+        conflicts: parts.conflicts,
+    })
 }
 
 fn mirror(client: &Client, cfg: &Config, mirrors: &[&Target], json: &str, ts: u64) {
@@ -206,13 +254,23 @@ pub fn sync_data(
         return Err(SyncError::from_read(&e));
     }
     let base = read_base(cfg, slug, key);
-    let done = |merged: String| {
+    let done = |outcome: Reconciled| {
         Ok(Synced {
             slug: slug.to_string(),
             target: key,
             sent: local.to_string(),
-            merged,
+            merged: outcome.local,
+            base: outcome.base,
+            conflicts: outcome.conflicts,
         })
+    };
+    let keep = |outcome: &Reconciled| {
+        // Nothing foreign in it: the local copy already holds this reference
+        if same(&outcome.local, local)
+            && let Some(base) = &outcome.base
+        {
+            write_base(cfg, slug, key, base);
+        }
     };
 
     let mut rejected = None;
@@ -228,38 +286,35 @@ pub fn sync_data(
             }
         };
         let seen = found.as_ref().map(|snapshot| snapshot.json.clone());
-        let (merged, known) = match found {
-            None if is_empty_data(local) && base.is_none() => return done(local.to_string()),
-            None => (local.to_string(), Tags::new()),
+        let (outcome, known) = match found {
+            None if is_empty_data(local) && base.is_none() => {
+                return done(Reconciled::agreed(local.to_string()));
+            }
+            None => (Reconciled::agreed(local.to_string()), Tags::new()),
             Some(found) => {
-                let Some(merged) = reconcile(base.as_deref(), local, &found.json, loading) else {
+                let Some(outcome) = reconcile(base.as_deref(), local, &found.json, loading) else {
                     log_once(cfg, "sync: unreadable server copy, left untouched");
                     return Err(SyncError::Unreadable);
                 };
                 // A single file of an earlier version is split even without any change
-                if same(&merged, &found.json) && !found.legacy {
-                    // Nothing foreign in it: the local copy already holds this reference
-                    if same(&merged, local) {
-                        write_base(cfg, slug, key, &merged);
-                    }
-                    return done(merged);
+                if same(&outcome.remote, &found.json) && !found.legacy {
+                    keep(&outcome);
+                    return done(outcome);
                 }
-                (merged, found.tags)
+                (outcome, found.tags)
             }
         };
         // Some servers never accept their own version tag: overwrite only if nobody else wrote
         let known = (attempt != 2 || rejected.as_ref() != Some(&seen)).then_some(&known);
-        match primary.write(client, &merged, known, cfg) {
+        match primary.write(client, &outcome.remote, known, cfg) {
             Written::Done => {
                 primary.write_marker(client, ts, cfg);
                 if cfg.backup_webdav {
-                    primary.backup(client, &merged, cfg);
+                    primary.backup(client, &outcome.remote, cfg);
                 }
-                mirror(client, cfg, &mirrors, &merged, ts);
-                if same(&merged, local) {
-                    write_base(cfg, slug, key, &merged);
-                }
-                return done(merged);
+                mirror(client, cfg, &mirrors, &outcome.remote, ts);
+                keep(&outcome);
+                return done(outcome);
             }
             Written::Conflict => rejected = Some(seen),
             Written::Failed => return Err(SyncError::Server),
@@ -518,7 +573,28 @@ mod tests {
     fn an_empty_local_copy_takes_the_server_one_on_opening() {
         let empty = AppData::new_empty().to_json();
         let restored = reconcile(Some(THEIRS), &empty, THEIRS, true);
-        assert_eq!(restored.as_deref(), Some(THEIRS));
+        assert_eq!(restored.map(|r| r.local).as_deref(), Some(THEIRS));
+    }
+
+    #[test]
+    fn a_conflict_leaves_each_side_its_value_until_settled() -> Result<(), &'static str> {
+        let budget = |bank: f64| {
+            let mut data = AppData::new_empty();
+            let month = data.months.entry("JAN".into()).or_default();
+            month.fixed.push(crate::model::Line {
+                id: "1".into(),
+                bank: bank.into(),
+                ..crate::model::Line::new("rent")
+            });
+            data.to_json()
+        };
+        let (base, local, server) = (budget(1.0), budget(2.0), budget(3.0));
+        let outcome = reconcile(Some(&base), &local, &server, false).ok_or("unreadable")?;
+        assert_eq!(outcome.conflicts.len(), 1);
+        assert!(same(&outcome.local, &local));
+        assert!(same(&outcome.remote, &server));
+        assert!(same(outcome.base.as_deref().unwrap_or_default(), &base));
+        Ok(())
     }
 
     #[test]

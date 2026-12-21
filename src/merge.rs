@@ -5,33 +5,169 @@ use serde_json::{Map, Value};
 /// Merged as one block: the lines of the projection table have no identity.
 const WHOLE: &str = "viabilite";
 
-/// When both sides changed the same value, `local` wins.
-pub fn merge(base: &Value, local: &Value, remote: &Value) -> Value {
-    if local == remote || remote == base {
-        return local.clone();
-    }
-    if local == base {
-        return remote.clone();
-    }
-    match (local, remote) {
-        (Value::Object(l), Value::Object(r)) => Value::Object(objects(base, l, r)),
-        (Value::Array(l), Value::Array(r)) => {
-            let b = base.as_array().map(Vec::as_slice).unwrap_or_default();
-            Value::Array(arrays(b, l, r))
+/// Settings of the screen, never worth a question.
+const SILENT: [&str; 3] = ["tabs", "tutorial", "categories_seeded"];
+/// The date of an entry, which follows its content.
+const DATE: &str = "modified";
+
+/// Where a value sits in a budget.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Key(String),
+    Entry { id: String, name: String },
+}
+
+/// Something both sides changed differently. `None` is a removal.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Conflict {
+    pub path: Vec<Step>,
+    pub local: Option<Value>,
+    pub remote: Option<Value>,
+    pub local_date: u64,
+    pub remote_date: u64,
+}
+
+/// What each conflicting value is settled with.
+#[derive(Clone, Copy, PartialEq)]
+enum Keep {
+    Local,
+    Remote,
+    Base,
+    /// Nobody is asked: the local value, or the one that was edited rather than removed
+    Either,
+}
+
+struct Walk {
+    keep: Keep,
+    path: Vec<Step>,
+    /// Dates of the entries around the current value
+    dates: Vec<(u64, u64)>,
+    conflicts: Vec<Conflict>,
+}
+
+impl Walk {
+    fn new(keep: Keep) -> Self {
+        Self {
+            keep,
+            path: Vec::new(),
+            dates: Vec::new(),
+            conflicts: Vec::new(),
         }
-        _ => local.clone(),
+    }
+
+    fn conflict(
+        &mut self,
+        base: Option<&Value>,
+        local: Option<&Value>,
+        remote: Option<&Value>,
+    ) -> Option<Value> {
+        let (local_date, remote_date) = self.dates.last().copied().unwrap_or_default();
+        self.conflicts.push(Conflict {
+            path: self.path.clone(),
+            local: local.cloned(),
+            remote: remote.cloned(),
+            local_date,
+            remote_date,
+        });
+        match self.keep {
+            Keep::Local => local,
+            Keep::Remote => remote,
+            Keep::Base => base,
+            Keep::Either => local.or(remote),
+        }
+        .cloned()
     }
 }
 
+/// The outcome of a merge that leaves the choices to the user.
+pub struct Split {
+    /// For this device: its own value wherever there is a conflict
+    pub local: Value,
+    /// For the server: the value it already had
+    pub remote: Value,
+    /// The new reference, unchanged on conflicts so that they are found again
+    pub base: Value,
+    pub conflicts: Vec<Conflict>,
+}
+
+pub fn split(base: &Value, local: &Value, remote: &Value) -> Split {
+    let run = |keep| {
+        let mut walk = Walk::new(keep);
+        let value = node(&mut walk, Some(base), local, remote, false).unwrap_or_default();
+        (value, walk.conflicts)
+    };
+    let (mine, conflicts) = run(Keep::Local);
+    Split {
+        local: mine,
+        remote: run(Keep::Remote).0,
+        base: run(Keep::Base).0,
+        conflicts,
+    }
+}
+
+/// When both sides changed the same value, `local` wins.
+pub fn merge(base: &Value, local: &Value, remote: &Value) -> Value {
+    node(
+        &mut Walk::new(Keep::Either),
+        Some(base),
+        local,
+        remote,
+        false,
+    )
+    .unwrap_or_default()
+}
+
+/// `known` tells that what holds this value was there at the last synchronisation.
+fn node(
+    walk: &mut Walk,
+    base: Option<&Value>,
+    local: &Value,
+    remote: &Value,
+    known: bool,
+) -> Option<Value> {
+    if local == remote || Some(remote) == base {
+        return Some(local.clone());
+    }
+    if Some(local) == base {
+        return Some(remote.clone());
+    }
+    match (local, remote) {
+        (Value::Object(l), Value::Object(r)) => Some(Value::Object(objects(walk, base, l, r))),
+        (Value::Array(l), Value::Array(r)) => {
+            let b = base
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            Some(Value::Array(arrays(walk, b, l, r)))
+        }
+        _ if known => walk.conflict(base, Some(local), Some(remote)),
+        _ => Some(local.clone()),
+    }
+}
+
+fn date(entry: Option<&Value>) -> u64 {
+    entry
+        .and_then(|v| v.get(DATE)?.as_u64())
+        .unwrap_or_default()
+}
+
 fn objects(
-    base: &Value,
+    walk: &mut Walk,
+    base: Option<&Value>,
     local: &Map<String, Value>,
     remote: &Map<String, Value>,
 ) -> Map<String, Value> {
     let mut out = Map::new();
+    let known = base.is_some_and(Value::is_object);
     let added = remote.keys().filter(|k| !local.contains_key(*k));
-    for key in local.keys().chain(added) {
-        let b = base.get(key);
+    let dated = local.contains_key(DATE) || remote.contains_key(DATE);
+    let dates = |side: &Map<String, Value>| side.get(DATE).and_then(Value::as_u64).unwrap_or(0);
+    if dated {
+        walk.dates.push((dates(local), dates(remote)));
+    }
+    let before = walk.conflicts.len();
+    for key in local.keys().chain(added).filter(|k| *k != DATE) {
+        let b = base.and_then(|v| v.get(key));
         // An empty list is left out of the file
         let empty = Value::Array(Vec::new());
         let mut l = local.get(key);
@@ -40,21 +176,50 @@ fn objects(
             l = l.or(Some(&empty));
             r = r.or(Some(&empty));
         }
+        let asks = known && !SILENT.contains(&key.as_str());
+        walk.path.push(Step::Key(key.clone()));
         let value = match (l, r) {
-            (Some(l), Some(r)) if key == WHOLE => Some(if b == Some(l) { r } else { l }.clone()),
-            (Some(l), Some(r)) => Some(merge(b.unwrap_or(&Value::Null), l, r)),
-            // Removed on one side: it stays only if the other side changed it
-            (Some(x), None) | (None, Some(x)) => (b != Some(x)).then(|| x.clone()),
-            (None, None) => None,
+            (Some(l), Some(r)) if key == WHOLE => {
+                if l == r || b == Some(r) {
+                    Some(l.clone())
+                } else if b == Some(l) {
+                    Some(r.clone())
+                } else if asks {
+                    walk.conflict(b, Some(l), Some(r))
+                } else {
+                    Some(l.clone())
+                }
+            }
+            (Some(l), Some(r)) => node(walk, b, l, r, asks),
+            // Removed on one side and left alone on the other
+            (Some(x), None) | (None, Some(x)) if b == Some(x) => None,
+            // Removed on one side and changed on the other
+            (l, r) if asks && b.is_some() => walk.conflict(b, l, r),
+            (l, r) => l.or(r).cloned(),
         };
+        walk.path.pop();
         if let Some(value) = value {
             out.insert(key.clone(), value);
+        }
+    }
+    if dated {
+        walk.dates.pop();
+        let (l, r) = (dates(local), dates(remote));
+        let date = match walk.keep {
+            _ if walk.conflicts.len() == before => l.max(r),
+            Keep::Either => l.max(r),
+            Keep::Local => l,
+            Keep::Remote => r,
+            Keep::Base => self::date(base),
+        };
+        if date > 0 {
+            out.insert(DATE.to_string(), date.into());
         }
     }
     out
 }
 
-fn arrays(base: &[Value], local: &[Value], remote: &[Value]) -> Vec<Value> {
+fn arrays(walk: &mut Walk, base: &[Value], local: &[Value], remote: &[Value]) -> Vec<Value> {
     let all = || base.iter().chain(local).chain(remote);
     if all().all(Value::is_number) {
         if local.len() != remote.len() {
@@ -64,10 +229,10 @@ fn arrays(base: &[Value], local: &[Value], remote: &[Value]) -> Vec<Value> {
             .iter()
             .zip(remote)
             .enumerate()
-            .map(|(i, (l, r))| merge(base.get(i).unwrap_or(&Value::Null), l, r))
+            .map(|(i, (l, r))| node(walk, base.get(i), l, r, false).unwrap_or_default())
             .collect()
     } else if all().all(|v| name(v).is_some()) {
-        items(base, local, remote)
+        items(walk, base, local, remote)
     } else {
         counted(base, local, remote)
     }
@@ -108,7 +273,7 @@ fn content(v: &Value) -> Value {
     match v {
         Value::Object(o) => Value::Object(
             o.iter()
-                .filter(|(k, _)| *k != "id")
+                .filter(|(k, _)| *k != "id" && *k != DATE)
                 .map(|(k, v)| (k.clone(), content(v)))
                 .collect(),
         ),
@@ -143,7 +308,29 @@ fn pair(list: &[Value], base: &[Value]) -> Vec<Option<usize>> {
     found
 }
 
-fn items(base: &[Value], local: &[Value], remote: &[Value]) -> Vec<Value> {
+fn step(entry: &Value) -> Step {
+    Step::Entry {
+        id: id(entry).to_string(),
+        name: name(entry).unwrap_or_default().to_string(),
+    }
+}
+
+/// An entry removed on one side and changed on the other since `base`.
+fn removed(
+    walk: &mut Walk,
+    base: &Value,
+    local: Option<&Value>,
+    remote: Option<&Value>,
+) -> Option<Value> {
+    walk.path.extend(local.or(remote).map(step));
+    walk.dates.push((date(local), date(remote)));
+    let value = walk.conflict(Some(base), local, remote);
+    walk.dates.pop();
+    walk.path.pop();
+    value
+}
+
+fn items(walk: &mut Walk, base: &[Value], local: &[Value], remote: &[Value]) -> Vec<Value> {
     let in_local = pair(local, base);
     let in_remote = pair(remote, base);
     let mut taken = vec![false; remote.len()];
@@ -165,17 +352,24 @@ fn items(base: &[Value], local: &[Value], remote: &[Value]) -> Vec<Value> {
         match (other, from) {
             (Some(j), _) => {
                 taken[j] = true;
-                let b = from.map_or(&Value::Null, |i| &base[i]);
-                out.push(merge(b, l, &remote[j]));
+                let b = from.map(|i| &base[i]);
+                walk.path.push(step(l));
+                out.extend(node(walk, b, l, &remote[j], b.is_some()));
+                walk.path.pop();
             }
             (None, Some(i)) if content(l) == content(&base[*i]) => {}
-            (None, _) => out.push(l.clone()),
+            (None, Some(i)) => out.extend(removed(walk, &base[*i], Some(l), None)),
+            (None, None) => out.push(l.clone()),
         }
     }
     for (j, r) in remote.iter().enumerate() {
-        let removed_here = in_remote[j].is_some_and(|i| content(r) == content(&base[i]));
-        if !taken[j] && !removed_here {
-            out.push(r.clone());
+        if taken[j] {
+            continue;
+        }
+        match in_remote[j] {
+            Some(i) if content(r) == content(&base[i]) => {}
+            Some(i) => out.extend(removed(walk, &base[i], None, Some(r))),
+            None => out.push(r.clone()),
         }
     }
     let key = |v: &Value| name(v).unwrap_or_default().to_lowercase();
@@ -183,6 +377,61 @@ fn items(base: &[Value], local: &[Value], remote: &[Value]) -> Vec<Value> {
         out.sort_by_key(key);
     }
     out
+}
+
+/// Set the value found at `path`, or remove it. False when what holds it is gone.
+pub fn patch(target: &mut Value, path: &[Step], value: Option<&Value>) -> bool {
+    let Some((step, rest)) = path.split_first() else {
+        return false;
+    };
+    match step {
+        Step::Key(key) => {
+            let Some(map) = target.as_object_mut() else {
+                return false;
+            };
+            if rest.is_empty() {
+                match value {
+                    Some(value) => map.insert(key.clone(), value.clone()),
+                    None => map.remove(key),
+                };
+                return true;
+            }
+            let child = map
+                .entry(key.clone())
+                .or_insert_with(|| match rest.first() {
+                    Some(Step::Entry { .. }) => Value::Array(Vec::new()),
+                    _ => Value::Object(Map::new()),
+                });
+            patch(child, rest, value)
+        }
+        Step::Entry {
+            id: wanted,
+            name: called,
+        } => {
+            let Some(list) = target.as_array_mut() else {
+                return false;
+            };
+            let found = list
+                .iter()
+                .position(|v| !wanted.is_empty() && id(v) == wanted)
+                .or_else(|| {
+                    list.iter().position(|v| {
+                        (wanted.is_empty() || id(v).is_empty()) && name(v) == Some(called)
+                    })
+                });
+            match (found, rest.is_empty(), value) {
+                (Some(i), true, Some(value)) => list[i] = value.clone(),
+                (Some(i), true, None) => {
+                    list.remove(i);
+                }
+                (Some(i), false, _) => return patch(&mut list[i], rest, value),
+                (None, true, Some(value)) => list.push(value.clone()),
+                (None, true, None) => {}
+                (None, false, _) => return false,
+            }
+            true
+        }
+    }
 }
 
 #[cfg(test)]
@@ -371,5 +620,46 @@ mod tests {
         let local = json!({ "a": "x" });
         let remote = json!({ "a": [1] });
         assert_eq!(merge(&base, &local, &remote), json!({ "a": "x" }));
+    }
+
+    #[test]
+    fn a_value_changed_on_both_sides_is_left_to_the_user() {
+        let doc = |bank, date: u64| json!({ "l": [{ "id": "1", "name": "rent", "bank": bank, "modified": date }] });
+        let out = split(&doc(1, 5), &doc(2, 6), &doc(3, 7));
+        assert_eq!(out.conflicts.len(), 1);
+        assert_eq!(
+            (out.conflicts[0].local_date, out.conflicts[0].remote_date),
+            (6, 7)
+        );
+        assert_eq!(out.local, doc(2, 6));
+        assert_eq!(out.remote, doc(3, 7));
+        assert_eq!(out.base, doc(1, 5));
+        // Choosing this device moves the reference to the server value
+        let mut base = out.base;
+        let spot = &out.conflicts[0];
+        assert!(patch(&mut base, &spot.path, spot.remote.as_ref()));
+        let next = split(&base, &out.local, &out.remote);
+        assert!(next.conflicts.is_empty());
+        assert_eq!(next.remote, doc(2, 7));
+    }
+
+    #[test]
+    fn a_removal_against_an_edit_stays_on_each_side() {
+        let base = json!({ "l": [line("1", "a", 1)] });
+        let gone = json!({ "l": [] });
+        let edited = json!({ "l": [line("1", "a", 9)] });
+        for (local, remote) in [(&gone, &edited), (&edited, &gone)] {
+            let out = split(&base, local, remote);
+            assert_eq!(out.conflicts.len(), 1);
+            assert_eq!(&out.local, local);
+            assert_eq!(&out.remote, remote);
+            assert_eq!(out.base, base);
+        }
+    }
+
+    #[test]
+    fn without_a_reference_nothing_is_asked() {
+        let out = split(&Value::Null, &json!({ "a": 1 }), &json!({ "a": 2 }));
+        assert!(out.conflicts.is_empty());
     }
 }

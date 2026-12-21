@@ -8,6 +8,7 @@ use crate::config::{
 use crate::config::{clean_folder, folder_within};
 use crate::crypt;
 use crate::layout;
+use crate::merge::Conflict;
 use crate::model::{AppData, apply_recurring};
 use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
 use crate::secrets;
@@ -30,6 +31,8 @@ pub struct Storage {
     pub syncing: bool,
     pub load_seq: u64,
     pub sync_error: Option<SyncError>,
+    /// Found by the last exchange of each document, waiting for a choice
+    pub conflicts: std::collections::BTreeMap<String, Vec<Conflict>>,
 }
 
 pub enum Remote {
@@ -177,6 +180,7 @@ impl Storage {
             syncing: false,
             load_seq: 0,
             sync_error: None,
+            conflicts: Default::default(),
         }
     }
 
@@ -615,18 +619,7 @@ impl Storage {
         }
         let active = self.cfg.active == slug;
         let is_profile_file = year == BASE_YEAR;
-        let shown_year = active && self.cfg.year == year;
-        let stored = || layout::read(&self.cfg, doc).unwrap_or_else(|| synced.sent.clone());
-        let current = match (shown_year, is_profile_file) {
-            (true, true) => self.data.to_json(),
-            (true, false) => self.data.year_part().to_json(),
-            // The shared entries are in memory, the months of the profile file are not
-            (false, true) if active => match AppData::from_json(&stored()) {
-                Ok(first) => self.data.with_year(&first).to_json(),
-                Err(_) => stored(),
-            },
-            _ => stored(),
-        };
+        let current = self.current_doc(doc, || synced.sent.clone());
 
         let mut changed = false;
         if !shared::same(&synced.merged, &synced.sent) {
@@ -649,26 +642,108 @@ impl Storage {
                 apply_recurring(&mut whole);
                 app = whole.year_part();
             }
-            let json = app.to_json();
-            if !shared::same(&json, &current) {
-                if let Err(e) = layout::write(&self.cfg, doc, &json) {
-                    log_dav(&self.cfg, &format!("sync: write local failed: {e}"));
+            if !shared::same(&app.to_json(), &current) {
+                let Some(shown) = self.put_doc(doc, app) else {
                     return false;
-                }
-                if active {
-                    match (shown_year, is_profile_file) {
-                        (true, true) => self.data = app,
-                        (true, false) => self.data.set_year_part(app),
-                        (false, true) => self.data = app.with_year(&self.data),
-                        (false, false) => {}
-                    }
-                    self.refresh_paid_elsewhere();
-                    changed = true;
-                }
+                };
+                changed = shown;
             }
         }
-        shared::write_base(&self.cfg, doc, synced.target, &synced.merged);
+        if let Some(base) = &synced.base {
+            shared::write_base(&self.cfg, doc, synced.target, base);
+        }
+        self.conflicts
+            .insert(doc.to_string(), synced.conflicts.clone());
         changed
+    }
+
+    /// The conflicts of what is shown.
+    pub fn pending_conflicts(&self) -> Vec<(String, Conflict)> {
+        let slug = &self.cfg.active;
+        [slug.clone(), years::doc(slug, self.cfg.year)]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .flat_map(|doc| {
+                let list = self.conflicts.get(&doc).cloned().unwrap_or_default();
+                list.into_iter().map(move |c| (doc.clone(), c))
+            })
+            .collect()
+    }
+
+    /// Keep what this device holds, or take what the server holds.
+    pub fn settle(&mut self, picked: &[(String, Conflict)], from_server: bool) {
+        let mut docs: std::collections::BTreeMap<&str, Vec<Conflict>> = Default::default();
+        for (doc, conflict) in picked {
+            docs.entry(doc).or_default().push(conflict.clone());
+        }
+        for (doc, conflicts) in docs {
+            shared::settle_base(&self.cfg, doc, &conflicts);
+            if from_server {
+                self.take_server(doc, &conflicts);
+            }
+            if let Some(list) = self.conflicts.get_mut(doc) {
+                list.retain(|c| !conflicts.contains(c));
+            }
+        }
+        self.save();
+    }
+
+    fn take_server(&mut self, doc: &str, conflicts: &[Conflict]) {
+        let current = self.current_doc(doc, String::new);
+        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&current) else {
+            return;
+        };
+        for conflict in conflicts {
+            crate::merge::patch(&mut value, &conflict.path, conflict.remote.as_ref());
+        }
+        match AppData::from_json(&value.to_string()) {
+            Ok(app) => {
+                self.put_doc(doc, app);
+            }
+            Err(e) => log_dav(
+                &self.cfg,
+                &format!("sync: could not take the server value: {e}"),
+            ),
+        }
+    }
+
+    /// A document as it stands, part of it in memory when it is shown.
+    fn current_doc(&self, doc: &str, missing: impl Fn() -> String) -> String {
+        let (slug, year) = years::split_doc(doc);
+        let active = self.cfg.active == slug;
+        let shown_year = active && self.cfg.year == year;
+        let stored = || layout::read(&self.cfg, doc).unwrap_or_else(&missing);
+        match (shown_year, year == BASE_YEAR) {
+            (true, true) => self.data.to_json(),
+            (true, false) => self.data.year_part().to_json(),
+            // The shared entries are in memory, the months of the profile file are not
+            (false, true) if active => match AppData::from_json(&stored()) {
+                Ok(first) => self.data.with_year(&first).to_json(),
+                Err(_) => stored(),
+            },
+            _ => stored(),
+        }
+    }
+
+    /// Store a changed document. `None` when it could not be written, else whether it is shown.
+    fn put_doc(&mut self, doc: &str, app: AppData) -> Option<bool> {
+        let (slug, year) = years::split_doc(doc);
+        if let Err(e) = layout::write(&self.cfg, doc, &app.to_json()) {
+            log_dav(&self.cfg, &format!("sync: write local failed: {e}"));
+            return None;
+        }
+        if self.cfg.active != slug {
+            return Some(false);
+        }
+        match (self.cfg.year == year, year == BASE_YEAR) {
+            (true, true) => self.data = app,
+            (true, false) => self.data.set_year_part(app),
+            (false, true) => self.data = app.with_year(&self.data),
+            (false, false) => {}
+        }
+        self.refresh_paid_elsewhere();
+        Some(true)
     }
 
     // ── Save ──────────────────────────────────────────────────────────────────
@@ -1024,6 +1099,7 @@ mod year_tests {
             syncing: false,
             load_seq: 0,
             sync_error: None,
+            conflicts: Default::default(),
         };
         let fixed = |data: &AppData| -> Vec<(String, Money)> {
             data.months
@@ -1140,6 +1216,7 @@ mod reset_tests {
             syncing: false,
             load_seq: 0,
             sync_error: None,
+            conflicts: Default::default(),
         };
         storage.load();
         storage.data.categories.push("home".into());
@@ -1185,6 +1262,7 @@ mod corruption_tests {
             syncing: false,
             load_seq: 0,
             sync_error: None,
+            conflicts: Default::default(),
         };
         storage.load();
 
@@ -1227,6 +1305,7 @@ mod rename_tests {
             syncing: false,
             load_seq: 0,
             sync_error: None,
+            conflicts: Default::default(),
         };
         storage.store(
             "old",
