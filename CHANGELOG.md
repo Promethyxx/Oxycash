@@ -1,3 +1,65 @@
+## [3.7.0] - 2026-12-20
+
+### 🚀 Features
+
+- *(dev)* Add screenshots feature to capture every language
+- *(dev)* Use demo data in an isolated folder for screenshots
+
+### 📚 Documentation
+
+- *(readme)* Rename screenshots
+- Remove the accounting mode and association items from the roadmap
+
+### 💼 Other
+
+- Update Cargo.lock
+## [3.6.0] - 2026-12-20
+
+### 🚀 Features
+
+- *(categories)* Rename categories and track them by stable id
+- *(month)* Pick the category from the line on desktop
+- *(categories)* Add locked Debt and Credit card categories and starting categories
+- *(debts)* Link month lines to debts through the category
+- *(debts)* Add an optional yearly rate and monthly fee to any debt
+- *(month)* Show a clickable category on every line, on Android too
+- *(profiles)* Choose a budget or accounting mode for each profile
+- *(profiles)* Hide the budget-only tabs in accounting mode
+- *(invoices)* Add an invoices tab to the accounting mode
+- *(invoices)* Show the overdue total next to the amount owed
+- *(report)* Export the year as an Excel report
+- *(categories)* Set a yearly budget per category and compare it with the spending
+- *(vat)* Add VAT rates, a default rate per category and a VAT sheet in the report
+- *(journal)* Add a searchable journal of every entry in accounting mode
+- *(vat)* Let a line override the rate of its category
+- *(reminders)* Remind about unpaid invoices that are due or overdue
+
+### 🐛 Bug Fixes
+
+- *(charts)* Show percentages with two decimals that add up to 100
+- *(ui)* Select winit backend and set xdg app id on desktop
+
+### 📚 Documentation
+
+- Update roadmap
+- Update roadmap
+- Update ROADMAP
+- Update ROADMAP
+- Plan the budget and accounting modes in the roadmap
+- Move invoices out of the roadmap, keep the reminders
+- Excel report export is done, PDF remains
+- Budget per category is done, the fiscal year remains
+- VAT by category is done, the per-line rate remains
+- Move the accounting mode work to in progress
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 3.6.0
+## [3.5.0] - 2026-12-19
+
+### ⚙️ Miscellaneous Tasks
+
+- Bump version to 3.5.0
 ## [3.5.0] - 2026-12-19
 
 ### 🚀 Features
