@@ -1,6 +1,8 @@
-**target**
+target/
 keystore.jks
 assets/res/.idea/*
 oxycash.jks
 .claude/
 fix_warnings.py
+fuzz/artifacts/
+fuzz/corpus/
