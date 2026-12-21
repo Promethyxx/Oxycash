@@ -427,15 +427,26 @@ fn adopt_config(dir: &std::path::Path) -> PathBuf {
 /// user's data directory.
 #[cfg(not(target_os = "android"))]
 pub fn app_dir() -> PathBuf {
+    #[cfg(test)]
+    {
+        let dir = std::env::temp_dir().join(format!(
+            "oxycash_test_{}_{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    }
+    #[cfg(not(test))]
+    app_dir_once()
+}
+
+#[cfg(all(not(target_os = "android"), not(test)))]
+fn app_dir_once() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        if cfg!(any(test, feature = "screenshots")) {
-            let kind = if cfg!(test) {
-                format!("oxycash_test_{}", std::process::id())
-            } else {
-                "oxycash_screenshots".to_string()
-            };
-            let dir = std::env::temp_dir().join(kind);
+        if cfg!(feature = "screenshots") {
+            let dir = std::env::temp_dir().join("oxycash_screenshots");
             let _ = std::fs::remove_dir_all(&dir);
             let _ = std::fs::create_dir_all(&dir);
             return dir;
