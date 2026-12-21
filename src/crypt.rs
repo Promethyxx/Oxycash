@@ -42,8 +42,23 @@ enum State {
 
 static STATE: Mutex<State> = Mutex::new(State::Off);
 
+#[derive(Clone, Copy)]
+struct RemoteState {
+    key: Option<Key>,
+    encrypt: bool,
+}
+
+static REMOTE_STATE: Mutex<RemoteState> = Mutex::new(RemoteState {
+    key: None,
+    encrypt: false,
+});
+
 fn state() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn remote_state() -> MutexGuard<'static, RemoteState> {
+    REMOTE_STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Called at startup, before any data file is touched.
@@ -66,6 +81,34 @@ pub fn enabled() -> bool {
 /// `Some` opens the files with this key, `None` turns encryption off.
 pub fn set_key(key: Option<Key>) {
     *state() = key.map_or(State::Off, State::Open);
+}
+
+pub fn start_remote(encrypted: bool) {
+    *remote_state() = RemoteState {
+        key: None,
+        encrypt: encrypted,
+    };
+}
+
+pub fn set_remote_key(key: Option<Key>) {
+    remote_state().key = key;
+}
+
+pub fn set_remote_encrypt(encrypt: bool) {
+    remote_state().encrypt = encrypt;
+}
+
+pub fn remote_locked() -> bool {
+    let state = *remote_state();
+    state.encrypt && state.key.is_none()
+}
+
+pub fn remote_encrypt() -> bool {
+    remote_state().encrypt
+}
+
+pub fn is_encrypted(content: &str) -> bool {
+    content.starts_with(HEADER)
 }
 
 fn random<const N: usize>() -> Option<[u8; N]> {
@@ -140,6 +183,52 @@ fn open(key: Option<&Key>, content: String) -> io::Result<String> {
         .and_then(|data| open_bytes(key?, &data))
         .and_then(|data| String::from_utf8(data).ok())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cannot decrypt"))
+}
+
+pub fn seal_with_key(key: &Key, text: &str) -> io::Result<String> {
+    if text.starts_with(HEADER) {
+        return Ok(text.to_string());
+    }
+    seal(key, text).ok_or_else(|| io::Error::other("cannot encrypt"))
+}
+
+pub fn open_with_key(key: &Key, content: String) -> io::Result<String> {
+    open(Some(key), content)
+}
+
+pub fn convert_with_key(key: &Key, content: String, encrypt: bool) -> io::Result<String> {
+    if encrypt {
+        if is_encrypted(&content) {
+            open_with_key(key, content.clone())?;
+            Ok(content)
+        } else {
+            seal_with_key(key, &content)
+        }
+    } else {
+        open_with_key(key, content)
+    }
+}
+
+fn seal_remote_with(state: RemoteState, text: &str) -> io::Result<String> {
+    if !state.encrypt || text.starts_with(HEADER) {
+        return Ok(text.to_string());
+    }
+    let key = state
+        .key
+        .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "locked"))?;
+    seal_with_key(&key, text)
+}
+
+fn open_remote_with(state: RemoteState, content: String) -> io::Result<String> {
+    open(state.key.as_ref(), content)
+}
+
+pub fn seal_remote(text: &str) -> io::Result<String> {
+    seal_remote_with(*remote_state(), text)
+}
+
+pub fn open_remote(content: String) -> io::Result<String> {
+    open_remote_with(*remote_state(), content)
 }
 
 /// Never leaves a half written file behind.
@@ -315,5 +404,31 @@ mod tests {
         assert!(!dir.join("oxycash_a.json.tmp").exists());
         assert!(replace(&dir.join("missing").join("oxycash_b.json"), "x").is_err());
         std::fs::remove_dir_all(&dir)
+    }
+
+    #[test]
+    fn remote_encryption_requires_the_open_key() {
+        let key = [23; 32];
+        let opened = RemoteState {
+            key: Some(key),
+            encrypt: true,
+        };
+        let sealed = seal_remote_with(opened, "private").unwrap();
+        assert!(is_encrypted(&sealed));
+        assert_eq!(open_remote_with(opened, sealed.clone()).unwrap(), "private");
+
+        let locked = RemoteState {
+            key: None,
+            encrypt: true,
+        };
+        assert!(seal_remote_with(locked, "private").is_err());
+        assert!(open_remote_with(locked, sealed).is_err());
+
+        let plain = RemoteState {
+            key: None,
+            encrypt: false,
+        };
+        assert_eq!(seal_remote_with(plain, "private").unwrap(), "private");
+        assert_eq!(open_remote_with(plain, "plain".into()).unwrap(), "plain");
     }
 }

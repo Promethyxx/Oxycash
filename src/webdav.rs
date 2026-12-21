@@ -7,7 +7,6 @@ use crate::config::{
     Config, DavProfile, base_dir, dav_filename, dav_marker_filename, excess_backups,
 };
 use crate::i18n::tr;
-use crate::profiles::{ProfileEntry, parse_index};
 use crate::remote::{Expect, Written};
 
 const UA: &str = "Oxycash-rs/0.1";
@@ -485,26 +484,36 @@ pub fn dav_backup_upload(
     }
 }
 
+pub fn dav_list(
+    client: &reqwest::blocking::Client,
+    dp: &DavProfile,
+    folder: &str,
+    cfg: &Config,
+) -> Result<Vec<String>, String> {
+    let url = file_url(dp, &format!("{folder}/")).ok_or("url, user or password missing")?;
+    let response = client
+        .request(method("PROPFIND")?, url)
+        .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
+        .header("Depth", "1")
+        .send()
+        .map_err(|e| format!("PROPFIND err: {e}"))?;
+    match response.status().as_u16() {
+        207 => Ok(listed_names(&limited_text(response)?)),
+        404 | 409 => Ok(Vec::new()),
+        s => {
+            log_dav(cfg, &format!("list {folder}: PROPFIND HTTP {s}"));
+            Err(format!("PROPFIND HTTP {s}"))
+        }
+    }
+}
+
 fn dav_excess_backups(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,
     cfg: &Config,
 ) -> Vec<String> {
-    let listing = || -> Result<String, String> {
-        let url = file_url(dp, "backup/").ok_or("url, user or password missing")?;
-        let response = client
-            .request(method("PROPFIND")?, url)
-            .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
-            .header("Depth", "1")
-            .send()
-            .map_err(|e| format!("PROPFIND err: {e}"))?;
-        match response.status().as_u16() {
-            207 => limited_text(response),
-            s => Err(format!("PROPFIND HTTP {s}")),
-        }
-    };
-    match listing() {
-        Ok(xml) => excess_backups(listed_names(&xml), &dp.slug),
+    match dav_list(client, dp, "backup", cfg) {
+        Ok(names) => excess_backups(names, &dp.slug),
         Err(e) => {
             log_dav(cfg, &format!("backup list: {e}"));
             Vec::new()
@@ -531,35 +540,6 @@ fn listed_names(xml: &str) -> Vec<String> {
 // ── Profile index ─────────────────────────────────────────────────────────────
 
 const INDEX: &str = "oxycash_profiles.json";
-
-/// `Ok(None)` when the server has no index yet, `Err` when it cannot be read safely.
-pub fn dav_read_index(
-    client: &reqwest::blocking::Client,
-    dp: &DavProfile,
-    cfg: &Config,
-) -> Result<Option<Vec<ProfileEntry>>, ()> {
-    let url = file_url(dp, INDEX).ok_or(())?;
-    let auth = auth_header(&dp.dav_user, &dp.dav_pass);
-    let resp = client
-        .get(&url)
-        .header("Authorization", &auth)
-        .send()
-        .map_err(|e| log_dav(cfg, &format!("profiles: GET err: {}", e)))?;
-    match resp.status().as_u16() {
-        200 => {
-            let text = limited_text(resp)
-                .map_err(|e| log_dav(cfg, &format!("profiles: body err: {}", e)))?;
-            parse_index(&text)
-                .map(Some)
-                .ok_or_else(|| log_dav(cfg, "profiles: parse err"))
-        }
-        404 | 409 => Ok(None),
-        s => {
-            log_dav(cfg, &format!("profiles: GET HTTP {}", s));
-            Err(())
-        }
-    }
-}
 
 pub fn dav_write_index(
     client: &reqwest::blocking::Client,

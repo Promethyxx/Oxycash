@@ -54,6 +54,8 @@ fn open_data(st: &mut AppState, password: &str) -> bool {
             return false;
         };
         crypt::set_key(Some(key));
+        crypt::set_remote_key(Some(key));
+        crypt::set_remote_encrypt(true);
         // Finishes an encryption that was interrupted
         encrypt_files(st, &key);
     } else if applock::verify(password, &cfg.master_hash) {
@@ -62,7 +64,12 @@ fn open_data(st: &mut AppState, password: &str) -> bool {
             st.storage.cfg.master_key = wrapped;
             save_config(&st.storage.cfg);
             crypt::set_key(Some(key));
+            crypt::set_remote_key(Some(key));
+            crypt::set_remote_encrypt(true);
             encrypt_files(st, &key);
+            if let Err(e) = convert_remote_files(st, &key, true) {
+                log_dav(&st.storage.cfg, &format!("encrypt cloud: {e}"));
+            }
         }
     } else {
         return false;
@@ -81,18 +88,47 @@ fn encrypt_files(st: &AppState, key: &crypt::Key) {
     }
 }
 
+fn convert_remote_files(st: &AppState, key: &crypt::Key, encrypt: bool) -> Result<(), String> {
+    sync::flush();
+    if st.storage.cfg.targets(&st.storage.cfg.active).is_empty() {
+        return Ok(());
+    }
+    let client = crate::webdav::make_client()?;
+    crate::remote::convert_encryption(&client, &st.storage.cfg, key, encrypt)
+}
+
 /// Set, change or remove the password. `None` when the files could not follow.
 fn change_password(st: &mut AppState, current: &str, new: &str) -> Option<()> {
     // Already open: the wrapped key only tells the key that is in use
     let old = crypt::unwrap_key(current, &st.storage.cfg.master_key);
     if new.is_empty() {
-        if let Some(key) = old {
-            st.storage.convert_files(&key, false).ok()?;
+        if st.storage.cfg.master_key.is_empty() {
+            st.storage.cfg.master_hash.clear();
+            save_config(&st.storage.cfg);
+            crypt::set_key(None);
+            crypt::set_remote_key(None);
+            crypt::set_remote_encrypt(false);
+            return Some(());
+        }
+        let key = old?;
+        st.storage.convert_files(&key, false).ok()?;
+        crypt::set_remote_key(Some(key));
+        crypt::set_remote_encrypt(false);
+        if let Err(e) = convert_remote_files(st, &key, false) {
+            crypt::set_remote_key(Some(key));
+            crypt::set_remote_encrypt(true);
+            if let Err(local) = st.storage.convert_files(&key, true) {
+                log_dav(&st.storage.cfg, &format!("encrypt: {local}"));
+            }
+            log_dav(&st.storage.cfg, &format!("decrypt cloud: {e}"));
+            return None;
         }
         st.storage.cfg.master_hash.clear();
         st.storage.cfg.master_key.clear();
         save_config(&st.storage.cfg);
         crypt::set_key(None);
+        crypt::set_remote_key(None);
+        crypt::set_remote_encrypt(false);
         return Some(());
     }
     let key = match old {
@@ -105,7 +141,12 @@ fn change_password(st: &mut AppState, current: &str, new: &str) -> Option<()> {
     // The key is saved before any file needs it
     save_config(&st.storage.cfg);
     crypt::set_key(Some(key));
+    crypt::set_remote_key(Some(key));
+    crypt::set_remote_encrypt(true);
     encrypt_files(st, &key);
+    if let Err(e) = convert_remote_files(st, &key, true) {
+        log_dav(&st.storage.cfg, &format!("encrypt cloud: {e}"));
+    }
     Some(())
 }
 

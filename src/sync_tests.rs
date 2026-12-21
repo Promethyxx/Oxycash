@@ -3,8 +3,8 @@ use crate::model::Line;
 use crate::storage::{ProfileChange, Remote, Storage, sync_profiles};
 use crate::test_dav::Server;
 use crate::webdav::{
-    dav_adopt_folder, dav_backup_upload, dav_read, dav_read_index, dav_rename, dav_test_http,
-    dav_write, dav_write_index, make_client, now_ts,
+    dav_adopt_folder, dav_backup_upload, dav_read, dav_rename, dav_test_http, dav_write,
+    dav_write_index, make_client, now_ts,
 };
 use crate::{remote::Expect, remote::Written, shared::sync_data, sync};
 
@@ -268,11 +268,12 @@ fn old_folders_and_files_are_moved_to_their_new_names() -> Outcome {
 fn the_profile_list_is_read_only_when_it_can_be_trusted() -> Outcome {
     let server = Server::start()?;
     let (client, dp, cfg) = (make_client()?, profile(&server), config(&server, "index"));
-    assert!(matches!(dav_read_index(&client, &dp, &cfg), Ok(None)));
+    let target = crate::remote::Target::Dav(dp.clone());
+    assert!(matches!(target.read_index(&client, &cfg), Ok(None)));
     server.store().put("/apps/keep.txt", "");
     dav_write_index(&client, &dp, "not a list", &cfg);
-    assert!(dav_read_index(&client, &dp, &cfg).is_err());
+    assert!(target.read_index(&client, &cfg).is_err());
     server.store().refuse = Some(500);
-    assert!(dav_read_index(&client, &dp, &cfg).is_err());
+    assert!(target.read_index(&client, &cfg).is_err());
     Ok(())
 }

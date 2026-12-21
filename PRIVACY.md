@@ -8,7 +8,7 @@ Oxycash is a monthly budget app.
 
 ## Data stored on your device
 
-Your budget entries, settings, local backups, a sync log and your WebDAV or Nextcloud address and credentials are stored on your device. If you set the optional master password, your budget entries and local backups are encrypted (XChaCha20-Poly1305, with a key protected by your password); a forgotten password cannot be recovered. Settings, the log, files you export and synchronized copies are not encrypted. WebDAV passwords and the Dropbox, OneDrive and Google Drive sign-in tokens are stored in your system's secure vault (Windows Credential Manager, the Secret Service on Linux, such as KWallet or GNOME Keyring, or the Android Keystore). If no vault is available, they are stored unencrypted in the app's local configuration file.
+Your budget entries, settings, local backups, a sync log and your WebDAV or Nextcloud address and credentials are stored on your device. If you set the optional master password, your budget entries and local backups are encrypted (XChaCha20-Poly1305, with a key protected by your password); a forgotten password cannot be recovered. Settings, the log and files you export are not encrypted. Synchronized copies and cloud backups are encrypted when the optional master password is set; otherwise they are not encrypted. Legacy synchronized copies are converted when encryption is enabled or during synchronization. WebDAV passwords and the Dropbox, OneDrive and Google Drive sign-in tokens are stored in your system's secure vault (Windows Credential Manager, the Secret Service on Linux, such as KWallet or GNOME Keyring, or the Android Keystore). If no vault is available, they are stored unencrypted in the app's local configuration file.
 
 ## Network connections
 

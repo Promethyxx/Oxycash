@@ -13,7 +13,7 @@ use crate::layout;
 use crate::merge::{Conflict, merge, patch, split};
 use crate::model::AppData;
 use crate::profiles::is_empty_data;
-use crate::remote::{Tags, Target, Written};
+use crate::remote::{Tags, Target, Written, needs_conversion};
 use crate::webdav::log_dav;
 use crate::years;
 
@@ -237,6 +237,9 @@ pub fn sync_data(
     loading: bool,
     ts: u64,
 ) -> Result<Synced, SyncError> {
+    if crypt::remote_locked() {
+        return Err(SyncError::Unreadable);
+    }
     let targets = cfg.targets(slug);
     let (Some((primary, mirrors)), Some(key)) = (targets.split_first(), target_key(cfg, slug))
     else {
@@ -297,7 +300,10 @@ pub fn sync_data(
                     return Err(SyncError::Unreadable);
                 };
                 // A single file of an earlier version is split even without any change
-                if same(&outcome.remote, &found.json) && !found.legacy {
+                if same(&outcome.remote, &found.json)
+                    && !found.legacy
+                    && !needs_conversion(&found.tags, crypt::remote_encrypt())
+                {
                     keep(&outcome);
                     return done(outcome);
                 }

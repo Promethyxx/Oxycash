@@ -8,13 +8,14 @@ use reqwest::blocking::Client;
 use crate::config::{
     Config, DavProfile, dav_filename, dav_marker_filename, excess_backups, old_folder,
 };
+use crate::crypt;
 use crate::dropbox::{self, Found, Mode};
 use crate::google;
 use crate::layout;
 use crate::onedrive;
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::webdav::{
-    dav_adopt_folder, dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename,
+    dav_adopt_folder, dav_backup_upload, dav_list, dav_move_folder, dav_read, dav_rename,
     dav_write, dav_write_index, dav_write_marker, log_dav,
 };
 use crate::years;
@@ -31,6 +32,11 @@ pub enum Expect {
 
 /// The version and the content of each file of a document, as last seen on a server.
 pub type Tags = BTreeMap<String, Found>;
+
+pub fn needs_conversion(tags: &Tags, encrypt: bool) -> bool {
+    tags.values()
+        .any(|(text, _)| crypt::is_encrypted(text) != encrypt)
+}
 
 /// A document as a server holds it.
 pub struct Snapshot {
@@ -182,6 +188,13 @@ fn inside(folder: &str, name: &str) -> String {
     }
 }
 
+fn missing(error: &str) -> bool {
+    error.contains("404")
+        || error.contains("409")
+        || error.contains("not_found")
+        || error.contains("NotFound")
+}
+
 /// Never twice the same, so that a new write is always noticed.
 fn marker_body(slug: &str, ts: u64) -> String {
     let id = jiff::Timestamp::now().as_nanosecond().to_string();
@@ -331,6 +344,154 @@ impl Target {
         }
     }
 
+    fn list_at(&self, client: &Client, path: &str, cfg: &Config) -> Result<Vec<String>, String> {
+        let result = match self {
+            Target::Dav(dp) => dav_list(client, dp, path, cfg),
+            Target::Dropbox { token, folder, .. } => dropbox::list(
+                &dropbox::Api::default(),
+                client,
+                token,
+                &inside(folder, path),
+            ),
+            Target::OneDrive { token, folder, .. } => onedrive::list(
+                &onedrive::Api::default(),
+                client,
+                token,
+                &inside(folder, path),
+            ),
+            Target::Google { token, folder, .. } => google::list(
+                &google::Api::default(),
+                client,
+                token,
+                &inside(folder, path),
+            ),
+        };
+        match result {
+            Ok(names) => Ok(names),
+            Err(e) if missing(&e) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn document_files(&self, client: &Client, cfg: &Config) -> Result<Tags, String> {
+        let doc = self.doc();
+        let (slug, year) = years::split_doc(doc);
+        let root = format!("{}/{slug}", layout::FOLDER);
+        let mut tags = Tags::new();
+        for name in self.list_at(client, &root, cfg)? {
+            if name.ends_with(".json") {
+                let path = format!("{root}/{name}");
+                if let Some(found) = self.get_file(client, &path)? {
+                    tags.insert(name, found);
+                }
+            }
+        }
+        let folder = format!("{root}/{year}");
+        for name in self.list_at(client, &folder, cfg)? {
+            if name.ends_with(".json") {
+                let path = format!("{folder}/{name}");
+                if let Some(found) = self.get_file(client, &path)? {
+                    tags.insert(format!("{year}/{name}"), found);
+                }
+            }
+        }
+        Ok(tags)
+    }
+
+    fn convert_found(
+        &self,
+        client: &Client,
+        path: &str,
+        found: Found,
+        key: &crypt::Key,
+        encrypt: bool,
+        cfg: &Config,
+    ) -> Result<bool, String> {
+        let (body, version) = found;
+        let converted = crypt::convert_with_key(key, body.clone(), encrypt)
+            .map_err(|e| format!("convert {path}: {e}"))?;
+        if converted == body {
+            return Ok(false);
+        }
+        let expect = version.map_or(Expect::Any, Expect::Version);
+        match self.put_file(client, path, &converted, &expect, cfg) {
+            Written::Done => Ok(true),
+            Written::Conflict => Err(format!("conversion conflict: {path}")),
+            Written::Failed => Err(format!("conversion write failed: {path}")),
+        }
+    }
+
+    fn convert_file(
+        &self,
+        client: &Client,
+        path: &str,
+        key: &crypt::Key,
+        encrypt: bool,
+        cfg: &Config,
+    ) -> Result<bool, String> {
+        match self
+            .get_file(client, path)
+            .map_err(|e| format!("read {path}: {e}"))?
+        {
+            Some(found) => self.convert_found(client, path, found, key, encrypt, cfg),
+            None => Ok(false),
+        }
+    }
+
+    fn convert_document(
+        &self,
+        client: &Client,
+        key: &crypt::Key,
+        encrypt: bool,
+        cfg: &Config,
+    ) -> Result<(), String> {
+        self.adopt(client, cfg).map_err(|e| format!("adopt: {e}"))?;
+        let doc = self.doc().to_string();
+        let mut changed = false;
+        for (name, found) in self.document_files(client, cfg)? {
+            changed |=
+                self.convert_found(client, &file_path(&doc, &name), found, key, encrypt, cfg)?;
+        }
+        changed |= self.convert_file(client, &dav_filename(&doc), key, encrypt, cfg)?;
+        forget(&(self.key(), doc.clone()));
+        if changed && !self.write_marker(client, crate::webdav::now_ts(), cfg) {
+            return Err(format!("marker update failed: {doc}"));
+        }
+        Ok(())
+    }
+
+    fn convert_index(
+        &self,
+        client: &Client,
+        key: &crypt::Key,
+        encrypt: bool,
+        cfg: &Config,
+    ) -> Result<(), String> {
+        self.adopt(client, cfg).map_err(|e| format!("adopt: {e}"))?;
+        self.convert_file(client, INDEX, key, encrypt, cfg)
+            .map(|_| ())
+    }
+
+    fn backup_names(&self, client: &Client, cfg: &Config) -> Result<Vec<String>, String> {
+        self.list_at(client, "backup", cfg)
+    }
+
+    fn convert_backups(
+        &self,
+        client: &Client,
+        key: &crypt::Key,
+        encrypt: bool,
+        cfg: &Config,
+    ) -> Result<(), String> {
+        self.adopt(client, cfg).map_err(|e| format!("adopt: {e}"))?;
+        for name in self.backup_names(client, cfg)? {
+            if name.ends_with(".json") {
+                self.convert_file(client, &format!("backup/{name}"), key, encrypt, cfg)?;
+            }
+        }
+        Ok(())
+    }
+
     fn files(&self, client: &Client) -> Result<Tags, String> {
         let doc = self.doc();
         let key = (self.key(), doc.to_string());
@@ -389,11 +550,18 @@ impl Target {
         let tags = self.files(client)?;
         if tags.is_empty() {
             let old = self.get_file(client, &dav_filename(doc))?;
-            return Ok(old.map(|(json, _)| Snapshot {
-                json,
-                tags,
-                legacy: true,
-            }));
+            return match old {
+                Some((json, _)) => {
+                    let json =
+                        crypt::open_remote(json).map_err(|e| format!("decrypt {doc}: {e}"))?;
+                    Ok(Some(Snapshot {
+                        json,
+                        tags,
+                        legacy: true,
+                    }))
+                }
+                None => Ok(None),
+            };
         }
         let mut files = layout::split(doc, fallback).unwrap_or_default();
         let months = layout::months_name(doc);
@@ -402,10 +570,11 @@ impl Target {
         if legacy && layout::old_names(doc).iter().any(|n| tags.contains_key(n)) {
             files.remove(&months);
         }
-        files.extend(
-            tags.iter()
-                .map(|(name, (text, _))| (name.clone(), text.clone())),
-        );
+        for (name, (text, _)) in &tags {
+            let text = crypt::open_remote(text.clone())
+                .map_err(|e| format!("decrypt {doc}/{name}: {e}"))?;
+            files.insert(name.clone(), text);
+        }
         Ok(Some(Snapshot {
             // An empty text is refused as unreadable by the merge
             json: layout::join(doc, &files).unwrap_or_default(),
@@ -432,8 +601,26 @@ impl Target {
             let expect = match known.map(|tags| tags.get(&name)) {
                 None => Expect::Any,
                 Some(None) => Expect::Absent,
-                Some(Some((text, _))) if *text == body => continue,
-                Some(Some((_, version))) => version.clone().map_or(Expect::Any, Expect::Version),
+                Some(Some((text, version))) => {
+                    let decrypted = match crypt::open_remote(text.clone()) {
+                        Ok(decrypted) => decrypted,
+                        Err(e) => {
+                            log_dav(cfg, &format!("decrypt {doc}/{name} failed: {e}"));
+                            return Written::Failed;
+                        }
+                    };
+                    if decrypted == body && crypt::is_encrypted(text) == crypt::remote_encrypt() {
+                        continue;
+                    }
+                    version.clone().map_or(Expect::Any, Expect::Version)
+                }
+            };
+            let body = match crypt::seal_remote(&body) {
+                Ok(body) => body,
+                Err(e) => {
+                    log_dav(cfg, &format!("encrypt {doc}/{name} failed: {e}"));
+                    return Written::Failed;
+                }
             };
             match self.put_file(client, &file_path(doc, &name), &body, &expect, cfg) {
                 Written::Done => {}
@@ -443,54 +630,54 @@ impl Target {
         Written::Done
     }
 
-    pub fn write_marker(&self, client: &Client, ts: u64, cfg: &Config) {
+    pub fn write_marker(&self, client: &Client, ts: u64, cfg: &Config) -> bool {
         match self {
-            Target::Dav(dp) => {
-                dav_write_marker(client, dp, &marker_body(&dp.slug, ts));
-            }
+            Target::Dav(dp) => dav_write_marker(client, dp, &marker_body(&dp.slug, ts)),
             Target::Dropbox {
                 token,
                 slug,
                 folder,
-            } => {
-                put(
-                    client,
-                    token,
-                    &inside(folder, &dav_marker_filename(slug)),
-                    &marker_body(slug, ts),
-                    cfg,
-                );
-            }
+            } => put(
+                client,
+                token,
+                &inside(folder, &dav_marker_filename(slug)),
+                &marker_body(slug, ts),
+                cfg,
+            ),
             Target::OneDrive {
                 token,
                 slug,
                 folder,
-            } => {
-                onedrive_put(
-                    client,
-                    token,
-                    &inside(folder, &dav_marker_filename(slug)),
-                    &marker_body(slug, ts),
-                    cfg,
-                );
-            }
+            } => onedrive_put(
+                client,
+                token,
+                &inside(folder, &dav_marker_filename(slug)),
+                &marker_body(slug, ts),
+                cfg,
+            ),
             Target::Google {
                 token,
                 slug,
                 folder,
-            } => {
-                google_put(
-                    client,
-                    token,
-                    &inside(folder, &dav_marker_filename(slug)),
-                    &marker_body(slug, ts),
-                    cfg,
-                );
-            }
+            } => google_put(
+                client,
+                token,
+                &inside(folder, &dav_marker_filename(slug)),
+                &marker_body(slug, ts),
+                cfg,
+            ),
         }
     }
 
     pub fn backup(&self, client: &Client, json: &str, cfg: &Config) {
+        let json = match crypt::seal_remote(json) {
+            Ok(json) => json,
+            Err(e) => {
+                log_dav(cfg, &format!("backup encryption failed: {e}"));
+                return;
+            }
+        };
+        let json = json.as_str();
         match self {
             Target::Dav(dp) => dav_backup_upload(client, dp, json, cfg),
             Target::Dropbox {
@@ -532,42 +719,31 @@ impl Target {
         client: &Client,
         cfg: &Config,
     ) -> Result<Option<Vec<ProfileEntry>>, ()> {
-        match self {
-            Target::Dav(dp) => dav_read_index(client, dp, cfg),
-            Target::Dropbox { token, folder, .. } => {
-                let text = get(client, token, &inside(folder, INDEX))
-                    .map_err(|e| log_dav(cfg, &format!("profiles: dropbox: {e}")))?;
-                match text {
-                    Some(text) => parse_index(&text)
-                        .map(Some)
-                        .ok_or_else(|| log_dav(cfg, "profiles: parse err")),
-                    None => Ok(None),
-                }
+        let found = self.get_file(client, INDEX).map_err(|e| {
+            log_dav(cfg, &format!("profiles: read {INDEX} failed: {e}"));
+        })?;
+        match found {
+            Some((text, _)) => {
+                let text = crypt::open_remote(text).map_err(|e| {
+                    log_dav(cfg, &format!("profiles: decrypt {INDEX} failed: {e}"));
+                })?;
+                parse_index(&text)
+                    .map(Some)
+                    .ok_or_else(|| log_dav(cfg, "profiles: parse err"))
             }
-            Target::OneDrive { token, folder, .. } => {
-                let text = onedrive_get(client, token, &inside(folder, INDEX))
-                    .map_err(|e| log_dav(cfg, &format!("profiles: onedrive: {e}")))?;
-                match text {
-                    Some(text) => parse_index(&text)
-                        .map(Some)
-                        .ok_or_else(|| log_dav(cfg, "profiles: parse err")),
-                    None => Ok(None),
-                }
-            }
-            Target::Google { token, folder, .. } => {
-                let text = google_get(client, token, &inside(folder, INDEX))
-                    .map_err(|e| log_dav(cfg, &format!("profiles: google: {e}")))?;
-                match text {
-                    Some(text) => parse_index(&text)
-                        .map(Some)
-                        .ok_or_else(|| log_dav(cfg, "profiles: parse err")),
-                    None => Ok(None),
-                }
-            }
+            None => Ok(None),
         }
     }
 
     pub fn write_index(&self, client: &Client, json: &str, cfg: &Config) {
+        let json = match crypt::seal_remote(json) {
+            Ok(json) => json,
+            Err(e) => {
+                log_dav(cfg, &format!("profiles: encrypt {INDEX} failed: {e}"));
+                return;
+            }
+        };
+        let json = json.as_str();
         match self {
             Target::Dav(dp) => {
                 dav_write_index(client, dp, json, cfg);
@@ -693,6 +869,45 @@ impl Target {
     }
 }
 
+pub fn convert_encryption(
+    client: &Client,
+    cfg: &Config,
+    key: &crypt::Key,
+    encrypt: bool,
+) -> Result<(), String> {
+    let mut docs = BTreeSet::new();
+    let mut slugs = BTreeSet::new();
+    for entry in cfg.entries() {
+        slugs.insert(entry.slug.clone());
+    }
+    for target in cfg.targets(&cfg.active) {
+        for slug in target.list_at(client, layout::FOLDER, cfg)? {
+            if !slug.is_empty() && !slug.contains('/') && !slug.ends_with(".json") {
+                slugs.insert(slug);
+            }
+        }
+    }
+    for slug in &slugs {
+        for year in years::all() {
+            docs.insert(years::doc(slug, year));
+        }
+    }
+    for doc in docs {
+        for target in cfg.targets(&doc) {
+            target.convert_document(client, key, encrypt, cfg)?;
+        }
+    }
+    for target in cfg.targets(&cfg.active) {
+        target.convert_index(client, key, encrypt, cfg)?;
+    }
+    for slug in slugs {
+        for target in cfg.targets(&slug) {
+            target.convert_backups(client, key, encrypt, cfg)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -747,5 +962,91 @@ mod tests {
         assert!(matches!(cfg.targets("x")[..], [Target::Google { .. }]));
         cfg.onedrive_token = "t".into();
         assert!(matches!(cfg.targets("x")[..], [Target::OneDrive { .. }]));
+    }
+
+    #[test]
+    fn format_conversion_is_detected_without_rewriting_current_files() {
+        let key = [19; 32];
+        let encrypted = crypt::seal_with_key(&key, "secret").unwrap();
+        let mut tags = Tags::new();
+        tags.insert("encrypted".into(), (encrypted, None));
+        assert!(!needs_conversion(&tags, true));
+        assert!(needs_conversion(&tags, false));
+        tags.insert("plain".into(), ("{}".into(), None));
+        assert!(needs_conversion(&tags, true));
+        assert!(needs_conversion(&tags, false));
+    }
+
+    #[test]
+    fn conversion_encrypts_and_restores_remote_files() -> Result<(), Box<dyn std::error::Error>> {
+        let server = crate::test_dav::Server::start()?;
+        let cfg = crate::sync_tests::config(&server, "remote-conversion");
+        let client = crate::webdav::make_client()?;
+        let key = [17; 32];
+        let json = r#"{"months":{},"categories":["private"]}"#;
+        let mut original = std::collections::BTreeMap::new();
+        {
+            let mut store = server.store();
+            for (name, body) in layout::split("default", json).unwrap_or_default() {
+                let path = format!("/oxycash/profiles/default/{name}");
+                store.put(&path, &body);
+                original.insert(path, body);
+            }
+            for path in [
+                "/oxycash/oxycash_default.json".to_string(),
+                "/oxycash/oxycash_profiles.json".to_string(),
+                "/oxycash/backup/oxycash_default_2026-01-01_000000.json".to_string(),
+            ] {
+                let body = if path.ends_with("profiles.json") {
+                    crate::profiles::index_json(&cfg.entries())
+                } else {
+                    json.to_string()
+                };
+                store.put(&path, &body);
+                original.insert(path, body);
+            }
+        }
+
+        convert_encryption(&client, &cfg, &key, true).map_err(|e| format!("encrypt: {e}"))?;
+        let encrypted: std::collections::BTreeMap<String, String> = server
+            .store()
+            .files
+            .iter()
+            .filter(|(path, _)| !path.ends_with(".sync.json"))
+            .map(|(path, (body, _))| (path.clone(), body.clone()))
+            .collect();
+        assert_eq!(encrypted.len(), original.len());
+        assert!(
+            server
+                .paths()
+                .iter()
+                .any(|path| path.ends_with(".sync.json"))
+        );
+        for (path, body) in &encrypted {
+            assert!(crypt::is_encrypted(body), "{path}");
+            assert!(!body.contains("private"), "{path}");
+        }
+
+        assert!(convert_encryption(&client, &cfg, &[18; 32], true).is_err());
+        assert!(convert_encryption(&client, &cfg, &[18; 32], false).is_err());
+        let after_wrong_key: std::collections::BTreeMap<String, String> = server
+            .store()
+            .files
+            .iter()
+            .filter(|(path, _)| !path.ends_with(".sync.json"))
+            .map(|(path, (body, _))| (path.clone(), body.clone()))
+            .collect();
+        assert_eq!(after_wrong_key, encrypted);
+
+        convert_encryption(&client, &cfg, &key, false).map_err(|e| format!("decrypt: {e}"))?;
+        let restored: std::collections::BTreeMap<String, String> = server
+            .store()
+            .files
+            .iter()
+            .filter(|(path, _)| !path.ends_with(".sync.json"))
+            .map(|(path, (body, _))| (path.clone(), body.clone()))
+            .collect();
+        assert_eq!(restored, original);
+        Ok(())
     }
 }
