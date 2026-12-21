@@ -359,15 +359,16 @@ component Section inherits Rectangle {
     callback toggle-section(int); callback toggle-line(int, int);
     callback update-bank(int, int, string); callback update-cash(int, int, string);
     callback update-name(int, int, string); callback delete-line(int, int);
-    callback add-line(int); callback delete-pay(int, int, int);
+    callback add-line(int, string) -> bool; callback delete-pay(int, int, int);
     callback add-pay(int, int, string, string); callback open-recurring(int, int, int);
     callback toggle-check(int, int);
 
     background: transparent;
-    VerticalLayout { spacing: 4px;
+    border-radius: 12px; border-width: 2px; border-color: accent;
+    VerticalLayout { padding: 4px; spacing: 4px;
         Rectangle { height: 40px; background: transparent;
             TouchArea { clicked => { root.toggle-section(sec-idx); } }
-            HorizontalLayout { spacing: 8px; padding-top: 10px; padding-bottom: 6px;
+            HorizontalLayout { spacing: 8px; padding-left: 8px; padding-right: 8px;
                 Text { text: icon; font-size: 16px + Palette.font-offset; vertical-alignment: center; width: 20px; }
                 Text { text: title; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.text; horizontal-stretch: 1; vertical-alignment: center; }
                 Text { text: total-str + " " + currency; font-size: 14px + Palette.font-offset; font-weight: 700; color: accent; vertical-alignment: center; }
@@ -395,11 +396,17 @@ component Section inherits Rectangle {
                 open-recurring(s,l,f)  => { root.open-recurring(s,l,f); }
                 toggle-check(s,l)    => { root.toggle-check(s,l); }
             }
-            Rectangle { height: 38px; border-radius: 10px; border-width: 1px; border-color: Palette.card-border;
-                TouchArea { clicked => { root.add-line(sec-idx); } }
-                HorizontalLayout { padding-left: 12px; spacing: 8px;
-                    Text { text: "+"; font-size: 15px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
-                    Text { text: I18n.add-entry; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+            HorizontalLayout { spacing: 6px; height: 38px;
+                Rectangle { horizontal-stretch: 1; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
+                    name-input := TextInput { x: 8px; width: parent.width - 16px; height: parent.height;
+                        font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center;
+                        accepted => { if (root.add-line(sec-idx, self.text)) { self.text = ""; } }
+                    }
+                    if name-input.text == "" && !name-input.has-focus : Text { x: 8px; height: parent.height; text: I18n.exp-name; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
+                }
+                Rectangle { width: 90px; border-radius: 6px; background: Palette.teal;
+                    TouchArea { clicked => { if (root.add-line(sec-idx, name-input.text)) { name-input.text = ""; } } }
+                    Text { text: I18n.cfg-add-profile; font-size: 14px + Palette.font-offset; font-weight: 700; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
         }
@@ -454,7 +461,7 @@ export component MonthView inherits Rectangle {
     callback save-requested(); callback toggle-section(int); callback toggle-line(int, int);
     callback update-bank(int, int, string); callback update-cash(int, int, string);
     callback update-name(int, int, string); callback delete-line(int, int);
-    callback add-line(int); callback delete-pay(int, int, int);
+    callback add-line(int, string) -> bool; callback delete-pay(int, int, int);
     callback add-pay(int, int, string, string);
     callback set-recurring(int, int, int, bool);  // sec, line, freq, include-past
     callback toggle-register-sort();
@@ -529,7 +536,7 @@ export component MonthView inherits Rectangle {
                     toggle-section(i) => { root.toggle-section(i); } toggle-line(s,l) => { root.toggle-line(s,l); }
                     update-bank(s,l,v) => { root.update-bank(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
                     update-name(s,l,v) => { root.update-name(s,l,v); } delete-line(s,l) => { root.delete-line(s,l); }
-                    add-line(i) => { root.add-line(i); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
+                    add-line(i, n) => { return root.add-line(i, n); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
                     add-pay(s,l,d,a) => { root.add-pay(s,l,d,a); }
                     toggle-check(s,l) => { root.toggle-check(s,l); }
                     open-recurring(s,l,f) => { rec-popup-sec = s; rec-popup-line = l; rec-popup-freq = f; rec-popup-past = false; rec-popup-open = true; }
@@ -538,7 +545,7 @@ export component MonthView inherits Rectangle {
                     toggle-section(i) => { root.toggle-section(i); } toggle-line(s,l) => { root.toggle-line(s,l); }
                     update-bank(s,l,v) => { root.update-bank(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
                     update-name(s,l,v) => { root.update-name(s,l,v); } delete-line(s,l) => { root.delete-line(s,l); }
-                    add-line(i) => { root.add-line(i); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
+                    add-line(i, n) => { return root.add-line(i, n); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
                     add-pay(s,l,d,a) => { root.add-pay(s,l,d,a); }
                     toggle-check(s,l) => { root.toggle-check(s,l); }
                     open-recurring(s,l,f) => { rec-popup-sec = s; rec-popup-line = l; rec-popup-freq = f; rec-popup-past = false; rec-popup-open = true; }
@@ -547,7 +554,7 @@ export component MonthView inherits Rectangle {
                     toggle-section(i) => { root.toggle-section(i); } toggle-line(s,l) => { root.toggle-line(s,l); }
                     update-bank(s,l,v) => { root.update-bank(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
                     update-name(s,l,v) => { root.update-name(s,l,v); } delete-line(s,l) => { root.delete-line(s,l); }
-                    add-line(i) => { root.add-line(i); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
+                    add-line(i, n) => { return root.add-line(i, n); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
                     add-pay(s,l,d,a) => { root.add-pay(s,l,d,a); }
                     toggle-check(s,l) => { root.toggle-check(s,l); }
                     open-recurring(s,l,f) => { rec-popup-sec = s; rec-popup-line = l; rec-popup-freq = f; rec-popup-past = false; rec-popup-open = true; }
@@ -556,7 +563,7 @@ export component MonthView inherits Rectangle {
                     toggle-section(i) => { root.toggle-section(i); } toggle-line(s,l) => { root.toggle-line(s,l); }
                     update-bank(s,l,v) => { root.update-bank(s,l,v); } update-cash(s,l,v) => { root.update-cash(s,l,v); }
                     update-name(s,l,v) => { root.update-name(s,l,v); } delete-line(s,l) => { root.delete-line(s,l); }
-                    add-line(i) => { root.add-line(i); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
+                    add-line(i, n) => { return root.add-line(i, n); } delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
                     add-pay(s,l,d,a) => { root.add-pay(s,l,d,a); }
                     toggle-check(s,l) => { root.toggle-check(s,l); }
                     open-recurring(s,l,f) => { rec-popup-sec = s; rec-popup-line = l; rec-popup-freq = f; rec-popup-past = false; rec-popup-open = true; }
