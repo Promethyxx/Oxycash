@@ -55,6 +55,8 @@ mod widget;
 #[cfg(not(target_os = "android"))]
 mod window_state;
 mod workbook;
+#[cfg(not(target_os = "android"))]
+mod workbook_read;
 mod years;
 
 use std::sync::{Arc, Mutex};
