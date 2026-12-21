@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_ci.yml"><img src="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_fuzz.yml"><img src="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_fuzz.yml/badge.svg" alt="Fuzz"></a>
 </p>
 
 <p align="center">
@@ -22,7 +23,51 @@
   <a href="https://github.com/Promethyxx/Oxycash/issues"><img src="https://img.shields.io/badge/testers-wanted-brightgreen" alt="Testers wanted"></a>
 </p>
 
-- **Languages:** English · French · Amharic · Bengali · Chinese (Simplified) · Dutch · German · Hausa · Hindi · Indonesian · Italian · Japanese · Korean · Marathi · Nigerian Pidgin · Polish · Portuguese (Brazil) · Russian · Spanish · Swahili · Tagalog · Tamil · Telugu · Thai · Turkish · Ukrainian · Vietnamese
+<details>
+<summary><b>Languages</b> (27)</summary>
+<br>
+<table align="center">
+  <tr>
+    <td align="center">English</td>
+    <td align="center">Français</td>
+    <td align="center">Deutsch</td>
+    <td align="center">Español</td>
+    <td align="center">Italiano</td>
+  </tr>
+  <tr>
+    <td align="center">Nederlands</td>
+    <td align="center">Polski</td>
+    <td align="center">Português (Brasil)</td>
+    <td align="center">Türkçe</td>
+    <td align="center">Русский</td>
+  </tr>
+  <tr>
+    <td align="center">Українська</td>
+    <td align="center">简体中文</td>
+    <td align="center">日本語</td>
+    <td align="center">한국어</td>
+    <td align="center">ไทย</td>
+  </tr>
+  <tr>
+    <td align="center">Tiếng Việt</td>
+    <td align="center">Bahasa Indonesia</td>
+    <td align="center">Tagalog</td>
+    <td align="center">हिन्दी</td>
+    <td align="center">বাংলা</td>
+  </tr>
+  <tr>
+    <td align="center">मराठी</td>
+    <td align="center">தமிழ்</td>
+    <td align="center">తెలుగు</td>
+    <td align="center">አማርኛ</td>
+    <td align="center">Hausa</td>
+  </tr>
+  <tr>
+    <td align="center">Kiswahili</td>
+    <td align="center">Naijá</td>
+  </tr>
+</table>
+</details>
 
 Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.md](PRIVACY.md)
 
