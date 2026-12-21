@@ -114,7 +114,8 @@ jobs:
           - --socket=wayland
           - --socket=fallback-x11
           - --device=dri
-          - --filesystem=home
+          - --filesystem=xdg-documents/oxycash:create
+          - --filesystem=xdg-data/oxycash:create
         modules:
           - name: Oxycash
             buildsystem: simple
