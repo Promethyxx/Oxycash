@@ -358,7 +358,7 @@ export component AppWindow inherits Window {
     callback update-cash(int, int, string);
     callback update-name(int, int, string);
     callback delete-line(int, int);
-    callback add-line(int);
+    callback add-line(int, string) -> bool;
     callback delete-pay(int, int, int);
     callback add-pay(int, int, string, string);
     callback set-recurring(int, int, int, bool);
@@ -584,7 +584,7 @@ export component AppWindow inherits Window {
                 update-cash(s, l, v)   => { root.update-cash(s, l, v); }
                 update-name(s, l, v)   => { root.update-name(s, l, v); }
                 delete-line(s, l)      => { root.delete-line(s, l); }
-                add-line(i)            => { root.add-line(i); }
+                add-line(i, n)         => { return root.add-line(i, n); }
                 delete-pay(s, l, i)    => { root.delete-pay(s, l, i); }
                 add-pay(s, l, d, a)    => { root.add-pay(s, l, d, a); }
                 set-recurring(s, l, f, p) => { root.set-recurring(s, l, f, p); }

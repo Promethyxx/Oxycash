@@ -5,7 +5,6 @@ use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 
 use crate::compute::{rename_debt, sync_expenses_from_months};
-use crate::i18n::tr;
 use crate::model::today;
 use crate::model::{Line, MONTHS, Payment, Recurring, shift_due};
 use crate::money::{self, Money};
@@ -264,16 +263,16 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_add_line(move |si| {
+        window.on_add_line(move |si, name| {
             let Some(w) = ww.upgrade() else {
-                return;
+                return false;
             };
+            let name = name.trim();
             let mut st = lock(&state_ref);
-            let new_name = tr(&st.storage.cfg.lang, "new_entry");
-            if st.sec_lines(si as usize).iter().any(|l| l.name == new_name) {
-                return;
+            if name.is_empty() || st.sec_lines(si as usize).iter().any(|l| l.name == name) {
+                return false;
             }
-            st.sec_lines_mut(si as usize).push(Line::new(&new_name));
+            st.sec_lines_mut(si as usize).push(Line::new(name));
             st.sec_lines_mut(si as usize)
                 .sort_by_key(|a| a.name.to_lowercase());
             st.sections_open[si as usize] = true;
@@ -282,6 +281,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             sync_expenses_from_months(&mut st);
             st.storage.save();
             push_month(&w, &st);
+            true
         });
     }
 
