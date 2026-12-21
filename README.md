@@ -10,6 +10,7 @@
 <p align="center">
   <a href="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_ci.yml"><img src="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_fuzz.yml"><img src="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_fuzz.yml/badge.svg" alt="Fuzz"></a>
+  <a href="https://github.com/Promethyxx/Oxycash/actions/workflows/oxycash_coverage.yml"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FPromethyxx%2FOxycash%2Fbadges%2Fcoverage.json" alt="Coverage"></a>
   <a href="https://www.bestpractices.dev/projects/18467"><img src="https://www.bestpractices.dev/projects/18467/badge" alt="OpenSSF Best Practices"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Promethyxx/Oxycash"><img src="https://api.scorecard.dev/projects/github.com/Promethyxx/Oxycash/badge" alt="OpenSSF Scorecard"></a>
 </p>
