@@ -23,22 +23,32 @@ use crate::webdav::{dav_test_http, make_client};
 use crate::years::ProfileBundle;
 use crate::{AppWindow, Palette};
 
+#[cfg(not(target_os = "android"))]
 fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8]) {
-    #[cfg(not(target_os = "android"))]
-    let path = rfd::FileDialog::new()
+    let Some(path) = rfd::FileDialog::new()
         .add_filter(extension, &[extension])
         .set_file_name(file)
-        .save_file();
-    #[cfg(target_os = "android")]
-    let path = {
-        let _ = extension;
-        dirs::data_local_dir().map(|dir| dir.join(file))
-    };
-    let Some(path) = path else {
+        .save_file()
+    else {
         return;
     };
     match std::fs::write(&path, bytes) {
         Ok(()) => show_toast(w, &tr(lang, "t_exported")),
+        Err(e) => show_toast(w, &format!("{}: {}", tr(lang, "t_error"), e)),
+    }
+}
+
+#[cfg(target_os = "android")]
+fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8]) {
+    let mime = match extension {
+        "csv" => "text/csv",
+        _ => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    };
+    match crate::downloads::save(file, mime, bytes) {
+        Ok(()) => show_toast(
+            w,
+            &format!("{}: {}", tr(lang, "t_exported"), crate::downloads::FOLDER),
+        ),
         Err(e) => show_toast(w, &format!("{}: {}", tr(lang, "t_error"), e)),
     }
 }

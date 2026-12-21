@@ -15,6 +15,8 @@ mod callbacks_settings;
 mod compute;
 mod config;
 mod crypt;
+#[cfg(target_os = "android")]
+mod downloads;
 mod dropbox;
 mod fonts;
 mod google;
