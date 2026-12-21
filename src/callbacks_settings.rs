@@ -23,6 +23,26 @@ use crate::webdav::{dav_test_http, make_client};
 use crate::years::ProfileBundle;
 use crate::{AppWindow, Palette};
 
+fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8]) {
+    #[cfg(not(target_os = "android"))]
+    let path = rfd::FileDialog::new()
+        .add_filter(extension, &[extension])
+        .set_file_name(file)
+        .save_file();
+    #[cfg(target_os = "android")]
+    let path = {
+        let _ = extension;
+        dirs::data_local_dir().map(|dir| dir.join(file))
+    };
+    let Some(path) = path else {
+        return;
+    };
+    match std::fs::write(&path, bytes) {
+        Ok(()) => show_toast(w, &tr(lang, "t_exported")),
+        Err(e) => show_toast(w, &format!("{}: {}", tr(lang, "t_error"), e)),
+    }
+}
+
 fn lang_of(state: &Arc<Mutex<AppState>>) -> String {
     lock(state).storage.cfg.lang.clone()
 }
@@ -716,20 +736,24 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     return;
                 }
             };
-            #[cfg(not(target_os = "android"))]
-            let path = rfd::FileDialog::new()
-                .add_filter("xlsx", &["xlsx"])
-                .set_file_name(&file)
-                .save_file();
-            #[cfg(target_os = "android")]
-            let path = dirs::data_local_dir().map(|dir| dir.join(&file));
-            let Some(path) = path else {
+            save_file(&w, &lang, &file, "xlsx", &bytes);
+        });
+    }
+
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        window.on_do_export_csv(move || {
+            let Some(w) = ww.upgrade() else {
                 return;
             };
-            match std::fs::write(&path, bytes) {
-                Ok(()) => show_toast(&w, &tr(&lang, "t_exported")),
-                Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),
-            }
+            let st = lock(&state_ref);
+            let lang = st.storage.cfg.lang.clone();
+            let year = st.storage.cfg.year;
+            let text = crate::report::csv(&st.storage.data, &lang);
+            let file = format!("Oxycash_{}_{year}.csv", st.storage.active_profile().slug);
+            drop(st);
+            save_file(&w, &lang, &file, "csv", text.as_bytes());
         });
     }
 

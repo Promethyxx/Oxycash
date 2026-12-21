@@ -366,6 +366,7 @@ export component SettingsView inherits Rectangle {
     callback switch-profile(int);
     callback delete-profile(int);
     callback do-export-report();
+    callback do-export-csv();
     callback add-profile(string, string);
     callback set-mode(string);
     callback rename-profile(string);
@@ -909,6 +910,15 @@ export component SettingsView inherits Rectangle {
                     width: 140px;
                     bg-color: Palette.gold; text-color: #1a1a1a;
                     clicked => { root.do-import(root.io-profile, root.io-year); }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                ActionBtn {
+                    label: "📄 " + I18n.cfg-export-csv;
+                    width: 220px;
+                    bg-color: Palette.teal; text-color: #1a1a1a;
+                    clicked => { root.do-export-csv(); }
                 }
             }
             HorizontalLayout {

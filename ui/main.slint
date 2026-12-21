@@ -403,6 +403,7 @@ export component AppWindow inherits Window {
     callback save-month-start();
     callback do-export(string, string);
     callback do-export-report();
+    callback do-export-csv();
     callback set-year(string);
     callback do-import(string, string);
     callback do-import-folder(string, string);
@@ -735,6 +736,7 @@ export component AppWindow inherits Window {
                 save-month-start   => { root.save-month-start(); }
                 do-export(slug, year) => { root.do-export(slug, year); }
                 do-export-report => { root.do-export-report(); }
+                do-export-csv => { root.do-export-csv(); }
                 io-years:               settings-io-years;
                 year:                   settings-year;
                 profile-choices:        settings-profile-choices;

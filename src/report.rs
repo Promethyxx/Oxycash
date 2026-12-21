@@ -12,6 +12,13 @@ const MONTH_KEYS: [&str; 12] = [
     "jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
 ];
 
+const SECTIONS: [(&str, &str); 4] = [
+    ("sec_income", "income"),
+    ("sec_withdrawals", "withdrawals"),
+    ("sec_fixed", "fixed"),
+    ("sec_variable", "variables"),
+];
+
 fn names(data: &AppData) -> BTreeMap<&str, &str> {
     data.categories
         .iter()
@@ -22,6 +29,126 @@ fn names(data: &AppData) -> BTreeMap<&str, &str> {
 fn amount(line: &Line) -> Money {
     let (bank, cash) = line.budget();
     bank + cash
+}
+
+fn category_name(names: &BTreeMap<&str, &str>, id: &str) -> String {
+    names
+        .get(id)
+        .map_or_else(|| id.to_string(), |n| n.to_string())
+}
+
+/// Quoted when needed, and never read as a formula by a spreadsheet
+fn csv_text(text: &str) -> String {
+    let text = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{text}")
+    } else {
+        text.to_string()
+    };
+    if text.contains([';', '"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text
+    }
+}
+
+/// One row per line of the year, semicolon separated, with a BOM so that Excel reads UTF-8
+pub fn csv(data: &AppData, lang: &str) -> String {
+    let names = names(data);
+    let header = [
+        "tut_2_title",
+        "reg_section",
+        "deb_name",
+        "det_category",
+        "col_bank",
+        "col_cash",
+        "deb_paid",
+        "det_due",
+        "det_doc",
+    ]
+    .map(|key| csv_text(&tr(lang, key)));
+    let mut out = format!("\u{feff}{}\r\n", header.join(";"));
+    for (month_key, label_key) in MONTHS.iter().zip(MONTH_KEYS) {
+        let Some(month) = data.months.get(*month_key) else {
+            continue;
+        };
+        let label = tr(lang, label_key);
+        for (title, section) in SECTIONS {
+            let title = tr(lang, title);
+            for line in month.section(section) {
+                let (bank, cash) = line.budget();
+                let row = [
+                    csv_text(&label),
+                    csv_text(&title),
+                    csv_text(&line.name),
+                    csv_text(&category_name(&names, &line.category)),
+                    format!("{:.2}", bank.to_f64()),
+                    format!("{:.2}", cash.to_f64()),
+                    format!("{:.2}", line.paid().to_f64()),
+                    csv_text(&line.due),
+                    csv_text(&line.doc_number),
+                ];
+                out.push_str(&row.join(";"));
+                out.push_str("\r\n");
+            }
+        }
+    }
+    out
+}
+
+fn month_sheets(book: &mut Workbook, data: &AppData, lang: &str) -> Result<(), XlsxError> {
+    let head = Format::new().set_bold();
+    let money = Format::new().set_num_format("#,##0.00");
+    let total_money = Format::new().set_bold().set_num_format("#,##0.00");
+    let names = names(data);
+    let columns = [
+        "deb_name",
+        "det_category",
+        "col_bank",
+        "col_cash",
+        "col_total",
+        "deb_paid",
+        "det_due",
+        "det_doc",
+    ]
+    .map(|key| tr(lang, key));
+    for (month_key, label_key) in MONTHS.iter().zip(MONTH_KEYS) {
+        let sheet = book.add_worksheet().set_name(tr(lang, label_key))?;
+        let month = data.months.get(*month_key);
+        let mut r = 0u32;
+        for (title, section) in SECTIONS {
+            sheet.write_with_format(r, 0, tr(lang, title), &head)?;
+            r += 1;
+            for (c, label) in columns.iter().enumerate() {
+                sheet.write_with_format(r, c as u16, label, &head)?;
+            }
+            r += 1;
+            let mut sums = [Money::ZERO; 4];
+            for line in month.map(|m| m.section(section)).into_iter().flatten() {
+                let (bank, cash) = line.budget();
+                let values = [bank, cash, bank + cash, line.paid()];
+                sheet.write(r, 0, &line.name)?;
+                sheet.write(r, 1, category_name(&names, &line.category))?;
+                for (i, (sum, value)) in sums.iter_mut().zip(values).enumerate() {
+                    *sum += value;
+                    sheet.write_with_format(r, i as u16 + 2, value.to_f64(), &money)?;
+                }
+                sheet.write(r, 6, &line.due)?;
+                sheet.write(r, 7, &line.doc_number)?;
+                r += 1;
+            }
+            sheet.write_with_format(r, 0, tr(lang, "col_total"), &head)?;
+            for (i, sum) in sums.iter().enumerate() {
+                sheet.write_with_format(r, i as u16 + 2, sum.to_f64(), &total_money)?;
+            }
+            r += 2;
+        }
+        sheet.set_column_width(0, 28)?;
+        sheet.set_column_width(1, 20)?;
+        for c in 2..8 {
+            sheet.set_column_width(c, 14)?;
+        }
+    }
+    Ok(())
 }
 
 fn by_category(
@@ -38,9 +165,7 @@ fn by_category(
         for line in pick(month) {
             let name = match line.category.as_str() {
                 "" => tr(lang, "det_none"),
-                id => names
-                    .get(id)
-                    .map_or_else(|| id.to_string(), |n| n.to_string()),
+                id => category_name(&names, id),
             };
             rows.entry(name).or_insert([Money::ZERO; 12])[i] += amount(line);
         }
@@ -217,12 +342,40 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
         sheet.set_column_width(1, 24)?;
     }
 
+    month_sheets(&mut book, data, lang)?;
+
     book.save_to_buffer()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn one_line() -> AppData {
+        let mut data = AppData::new_empty();
+        let month = data.months.entry("FEB".into()).or_default();
+        month.fixed.push(Line {
+            name: "=Rent; \"flat\"".into(),
+            bank: 1000.0.into(),
+            ..Default::default()
+        });
+        data
+    }
+
+    #[test]
+    fn a_csv_row_is_escaped_and_carries_its_month() {
+        let text = csv(&one_line(), "en");
+        assert!(text.starts_with('\u{feff}'));
+        assert_eq!(text.lines().count(), 2);
+        assert!(text.contains("February;Fixed;\"'=Rent; \"\"flat\"\"\";;1000.00;0.00;0.00;;"));
+    }
+
+    #[test]
+    fn the_report_builds_in_every_language() {
+        for (lang, _) in crate::i18n::languages() {
+            assert!(build(&one_line(), &lang, 2026).is_ok(), "{lang}");
+        }
+    }
 
     #[test]
     fn a_report_is_a_zip_with_one_sheet_per_part() {
