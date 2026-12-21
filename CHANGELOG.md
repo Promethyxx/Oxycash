@@ -1,3 +1,42 @@
+## [3.8.0] - 2026-12-21
+
+### 🚀 Features
+
+- Add name field under each month list and frame sections
+- Add monthly sheets to the report and a CSV export
+- Date each line and debt when it changes
+- Keep both values when two devices change the same one
+- Add a screen to settle sync conflicts
+- Read OFX, CSV and XLSX bank statements
+- Add a preview screen to import bank statements on desktop
+- Export one editable sheet for each part of the app
+- Read the exported workbook back
+- Reimport an edited Excel export on desktop
+
+### 🐛 Bug Fixes
+
+- Stop ignoring the fuzz targets folder
+- Save Android exports to Download/Oxycash
+
+### 📚 Documentation
+
+- Update README badges and fix image paths
+- Update changelog
+- Require tests for new functionality
+- Add usage documentation and OpenSSF badge
+- Add OpenSSF Scorecard badge
+
+### 🧪 Testing
+
+- Add fuzz targets for data and input parsing
+- Add interface tests for the main flows
+
+### ⚙️ Miscellaneous Tasks
+
+- Fix wrong location
+- Run fuzzing only on demand
+- Add manual OpenSSF Scorecard workflow
+- Pin actions by SHA and limit write permissions
 ## [3.7.0] - 2026-12-20
 
 ### 🚀 Features
@@ -57,11 +96,6 @@
 - Bump version to 3.6.0
 ## [3.5.0] - 2026-12-19
 
-### ⚙️ Miscellaneous Tasks
-
-- Bump version to 3.5.0
-## [3.5.0] - 2026-12-19
-
 ### 🚀 Features
 
 - *(tabs)* Keep the visible tabs per profile
@@ -77,12 +111,14 @@
 
 - Mention OneDrive sync
 - Mention Google Drive sync
+- Update changelog
 
 ### ⚙️ Miscellaneous Tasks
 
 - Bump version to 3.2.0
 - Bump version to 3.3.0
 - Bump version to 3.4.0.
+- Bump version to 3.5.0
 ## [3.1.1] - 2026-12-17
 
 ### 🚜 Refactor
@@ -395,3 +431,4 @@
 - Replace chrono with jiff
 - Bump action-gh-release to v3
 - Use NDK 30 for Android build
+## [Latest] - 2026-03-19
