@@ -1,7 +1,7 @@
 #![no_main]
 #![allow(dead_code)]
 
-#[path = "../../src/model.rs"]
+#[path = "../../src/model/mod.rs"]
 mod model;
 #[path = "../../src/money.rs"]
 mod money;
