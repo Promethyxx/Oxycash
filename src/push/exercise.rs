@@ -1,7 +1,8 @@
 use slint::Global;
 
+use crate::exercise::{carried, statement};
 use crate::i18n::tr;
-use crate::model::MONTHS;
+use crate::model::{MONTHS, fmt, fmt_sign};
 use crate::state::AppState;
 use crate::{AppWindow, Exercise};
 
@@ -26,4 +27,39 @@ pub fn push_exercise(window: &AppWindow, state: &AppState) {
         .into(),
     );
     view.set_label(books.exercise_label(exercise).into());
+    let year = state.storage.cfg.year;
+    let opening = books.opening_exercise == exercise;
+    let show = |amount| {
+        if opening {
+            fmt(amount).into()
+        } else {
+            "".into()
+        }
+    };
+    view.set_opening_bank(show(books.opening_bank));
+    view.set_opening_cash(show(books.opening_cash));
+    let sheet = statement(&state.storage.data, year, exercise);
+    view.set_bank(fmt_sign(sheet.funds.bank).into());
+    view.set_cash(fmt_sign(sheet.funds.cash).into());
+    view.set_receivables(fmt(sheet.receivables).into());
+    view.set_debts(fmt(sheet.debts).into());
+    view.set_net(fmt_sign(sheet.net()).into());
+    push_carried(window, state);
+}
+
+/// The carried balance shown under the cards of a month.
+pub fn push_carried(window: &AppWindow, state: &AppState) {
+    let shown = MONTHS.iter().position(|&m| m == state.current_month);
+    let year = state.storage.cfg.year;
+    let data = &state.storage.data;
+    let view = Exercise::get(window);
+    let before = shown.and_then(|month| carried(data, year, (year, month)));
+    let after =
+        shown.and_then(|month| carried(data, year, (year + (month / 11) as i16, (month + 1) % 12)));
+    view.set_has_carried(after.is_some());
+    let before = before.unwrap_or_default();
+    let after = after.unwrap_or_default();
+    view.set_carried_bank(fmt_sign(before.bank).into());
+    view.set_carried_cash(fmt_sign(before.cash).into());
+    view.set_available(fmt_sign(after.total()).into());
 }

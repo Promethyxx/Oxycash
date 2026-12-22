@@ -1,12 +1,33 @@
 import { Palette } from "palette.slint";
 import { I18n } from "i18n.slint";
-import { Card, Stepper } from "settings_widgets.slint";
+import { Card, Stepper, InputField, ActionBtn } from "settings_widgets.slint";
 
 export global Exercise {
     in property <int> start-month: 1;
     in property <string> label;
     in property <string> start-name;
+    in-out property <string> opening-bank;
+    in-out property <string> opening-cash;
+    in property <string> bank;
+    in property <string> cash;
+    in property <string> receivables;
+    in property <string> debts;
+    in property <string> net;
+    in property <bool> has-carried;
+    in property <string> carried-bank;
+    in property <string> carried-cash;
+    in property <string> available;
+    callback set-opening(string, string);
     callback set-start-month(int);
+}
+
+component Figure inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> strong;
+    height: 24px;
+    Text { text: label; font-size: 14px + Palette.font-offset; color: Palette.text2; horizontal-stretch: 1; vertical-alignment: center; }
+    Text { text: value; font-size: (strong ? 18px : 15px) + Palette.font-offset; font-weight: strong ? 700 : 500; color: Palette.text; vertical-alignment: center; }
 }
 
 export component ExerciseView inherits Flickable {
@@ -25,6 +46,21 @@ export component ExerciseView inherits Flickable {
                 value: Exercise.start-name;
                 step(d) => { Exercise.set-start-month(Exercise.start-month + d); }
             }
+        }
+
+        Card {
+            title: I18n.ex-opening;
+            InputField { label-text: I18n.col-bank; value <=> Exercise.opening-bank; }
+            InputField { label-text: I18n.col-cash; value <=> Exercise.opening-cash; }
+            ActionBtn { label: I18n.ex-apply; clicked => { Exercise.set-opening(Exercise.opening-bank, Exercise.opening-cash); } }
+        }
+        Card {
+            title: I18n.ex-statement;
+            Figure { label: I18n.col-bank; value: Exercise.bank; }
+            Figure { label: I18n.col-cash; value: Exercise.cash; }
+            Figure { label: I18n.ex-receivables; value: Exercise.receivables; }
+            Figure { label: I18n.ex-debts; value: Exercise.debts; }
+            Figure { label: I18n.ex-net; value: Exercise.net; strong: true; }
         }
     }
 }

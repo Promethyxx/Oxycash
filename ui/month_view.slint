@@ -1,3 +1,4 @@
+import { Exercise } from "exercise_view.slint";
 // oxycash-rs - ui/month_view.slint
 
 import { Palette } from "palette.slint";
@@ -518,6 +519,7 @@ export component MonthView inherits Rectangle {
                     SummaryCard { width: (root.width - 40px) / 2; label: I18n.card-forecast; row1-label: I18n.col-bank; row2-label: I18n.col-cash; row1-val: sum-forecast-b; row2-val: sum-forecast-c; total: sum-forecast; total-color: sum-forecast-col; big: true; }
                     SummaryCard { width: (root.width - 40px) / 2; label: I18n.card-balance; row1-label: I18n.col-bank; row2-label: I18n.col-cash; row1-val: sum-balance-b; row2-val: sum-balance-c; total: sum-balance; total-color: sum-balance-col; big: true; }
                 }
+                if Exercise.has-carried : SummaryCard { label: I18n.card-available; row1-label: I18n.col-bank; row2-label: I18n.col-cash; row1-val: Exercise.carried-bank; row2-val: Exercise.carried-cash; total: Exercise.available; total-color: Palette.teal; }
 
                 // Bar chart
                 Rectangle { border-radius: 12px; background: Palette.card; border-width: 1px; border-color: Palette.card-border; height: 200px;

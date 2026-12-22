@@ -221,23 +221,33 @@ impl Storage {
 
     /// The years of the active profile other than the shown one.
     pub fn other_years(&self) -> Vec<AppData> {
+        self.other_numbered_years()
+            .into_iter()
+            .map(|(_, data)| data)
+            .collect()
+    }
+
+    fn other_numbered_years(&self) -> Vec<(i16, AppData)> {
         let slug = &self.cfg.active;
         let shown = years::doc(slug, self.cfg.year);
         years::docs(&self.cfg, slug)
             .iter()
             .filter(|doc| **doc != shown)
-            .filter_map(|doc| self.read_doc(doc))
+            .filter_map(|doc| Some((years::split_doc(doc).1, self.read_doc(doc)?)))
             .collect()
     }
 
     fn refresh_paid_elsewhere(&mut self) {
         let mut total = std::collections::HashMap::new();
-        for year in self.other_years() {
+        let mut months = std::collections::BTreeMap::new();
+        for (number, year) in self.other_numbered_years() {
             for (id, paid) in years::debt_payments(&year) {
                 *total.entry(id).or_default() += paid;
             }
+            months.insert(number, year.months);
         }
         self.data.paid_elsewhere = total;
+        self.data.other_months = months;
     }
 
     pub fn switch_year(&mut self, year: i16) {

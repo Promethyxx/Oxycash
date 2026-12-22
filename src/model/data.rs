@@ -42,6 +42,9 @@ pub struct AppData {
     /// Paid on each debt during the other years
     #[serde(skip)]
     pub paid_elsewhere: HashMap<String, Money>,
+    /// The months of the years other than the shown one
+    #[serde(skip)]
+    pub other_months: BTreeMap<i16, HashMap<String, Month>>,
 }
 
 pub(super) fn new_id() -> String {

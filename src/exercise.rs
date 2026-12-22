@@ -1,5 +1,102 @@
 //! A financial year may start in any month, while the months stay filed by calendar year.
-use crate::model::Books;
+use std::collections::HashMap;
+
+use crate::compute::{compute_summary, debt_charges, debt_stats};
+use crate::model::{AppData, Books, MONTHS, Month};
+use crate::money::Money;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Funds {
+    pub bank: Money,
+    pub cash: Money,
+}
+
+impl Funds {
+    pub fn total(&self) -> Money {
+        self.bank + self.cash
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Statement {
+    pub funds: Funds,
+    pub receivables: Money,
+    pub debts: Money,
+}
+
+impl Statement {
+    pub fn net(&self) -> Money {
+        self.funds.total() + self.receivables - self.debts
+    }
+}
+
+/// The money carried into a month: the opening balance and every earlier month.
+/// `shown` is the year of `data.months`. None before the books begin.
+pub fn carried(data: &AppData, shown: i16, at: (i16, usize)) -> Option<Funds> {
+    let books = &data.books;
+    let start = if books.opening_exercise == 0 {
+        let first = data.other_months.keys().next().copied().unwrap_or(shown);
+        (first.min(shown), 0)
+    } else {
+        books.months_of(books.opening_exercise).next()?
+    };
+    if at < start {
+        return None;
+    }
+    let mut funds = Funds {
+        bank: books.opening_bank,
+        cash: books.opening_cash,
+    };
+    let mut add = |year: i16, months: &HashMap<String, Month>| {
+        for (index, key) in MONTHS.iter().enumerate() {
+            if (year, index) < start || (year, index) >= at {
+                continue;
+            }
+            if let Some(month) = months.get(*key) {
+                let summary = compute_summary(month);
+                funds.bank += summary.balance_b;
+                funds.cash += summary.balance_c;
+            }
+        }
+    };
+    add(shown, &data.months);
+    for (&year, months) in &data.other_months {
+        if year != shown {
+            add(year, months);
+        }
+    }
+    Some(funds)
+}
+
+/// The money, the receivables and the debts at the end of a financial year.
+pub fn statement(data: &AppData, shown: i16, exercise: i16) -> Statement {
+    let end = data
+        .books
+        .months_of(exercise)
+        .last()
+        .map(|(year, month)| (year + (month / 11) as i16, (month + 1) % 12));
+    let mut statement = Statement {
+        funds: end
+            .and_then(|end| carried(data, shown, end))
+            .unwrap_or_default(),
+        ..Statement::default()
+    };
+    for debt in &data.debts {
+        let target = if debt.balance_ok > Money::ZERO {
+            debt.balance_ok
+        } else {
+            debt.balance
+        };
+        let charges = debt_charges(data, debt, MONTHS.len() - 1).total;
+        let left = (target + charges - debt_stats(data, &debt.id).paid).max(Money::ZERO);
+        if debt.receivable {
+            statement.receivables += left;
+        } else {
+            statement.debts += left;
+        }
+    }
+    statement
+}
 
 impl Books {
     /// The calendar year in which the financial year holding this month begins.
@@ -32,7 +129,10 @@ mod tests {
 
     #[test]
     fn a_year_from_august_spans_two_calendar_years() {
-        let books = Books { fiscal_start: 8 };
+        let books = Books {
+            fiscal_start: 8,
+            ..Books::default()
+        };
         assert_eq!(books.exercise_of(2026, 7), 2026);
         assert_eq!(books.exercise_of(2027, 6), 2026);
         let months: Vec<_> = books.months_of(2026).collect();
@@ -40,5 +140,29 @@ mod tests {
         assert_eq!(months.last(), Some(&(2027, 6)));
         assert_eq!(books.exercise_label(2026), "2026/2027");
         assert_eq!(Books::default().exercise_label(2026), "2026");
+    }
+
+    #[test]
+    fn the_balance_is_carried_from_the_opening() {
+        let mut data = AppData::new_empty();
+        data.books.opening_exercise = 2026;
+        data.books.opening_bank = 100.0.into();
+        let mut march = Month::default();
+        let mut line = crate::model::Line::default();
+        line.bank = 50.0.into();
+        line.payments.push(crate::model::Payment {
+            amount: 50.0.into(),
+            date: String::new(),
+            quick: false,
+            bank_id: String::new(),
+        });
+        march.income.push(line);
+        data.months.insert("MAR".into(), march);
+        let before = carried(&data, 2026, (2026, 2)).unwrap_or_default();
+        assert_eq!(before.total(), 100.0.into());
+        let after = carried(&data, 2026, (2026, 3)).unwrap_or_default();
+        assert_eq!(after.total(), 150.0.into());
+        assert_eq!(statement(&data, 2026, 2026).net(), 150.0.into());
+        assert_eq!(carried(&data, 2026, (2025, 11)), None);
     }
 }

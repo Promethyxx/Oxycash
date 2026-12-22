@@ -279,4 +279,11 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_mon_dec, "mon_dec");
     set!(set_tab_exercise, "tab_exercise");
     set!(set_ex_start, "ex_start");
+    set!(set_ex_opening, "ex_opening");
+    set!(set_ex_apply, "ex_apply");
+    set!(set_ex_statement, "ex_statement");
+    set!(set_ex_receivables, "ex_receivables");
+    set!(set_ex_debts, "ex_debts");
+    set!(set_ex_net, "ex_net");
+    set!(set_card_available, "card_available");
 }
