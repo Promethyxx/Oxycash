@@ -4,6 +4,7 @@ use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 
 use crate::AppWindow;
+use crate::callbacks_settings::save_file;
 use crate::compute::{
     debts_for_export, move_debt_lines, recurrence_amounts, rename_debt, set_debt_months,
     sync_expenses_from_months,
@@ -123,29 +124,6 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
         sync_expenses_from_months(st);
     }
     true
-}
-
-#[cfg(not(target_os = "android"))]
-fn save_export(w: &AppWindow, lang: &str, fname: &str, json: &str) {
-    let path = rfd::FileDialog::new()
-        .set_file_name(fname)
-        .add_filter("JSON", &["json"])
-        .save_file();
-    if let Some(p) = path {
-        match std::fs::write(&p, json) {
-            Ok(_) => show_toast(w, &tr(lang, "t_exported")),
-            Err(e) => show_toast(w, &format!("{}: {}", tr(lang, "t_error"), e)),
-        }
-    }
-}
-
-#[cfg(target_os = "android")]
-fn save_export(w: &AppWindow, lang: &str, fname: &str, json: &str) {
-    let path = dirs::data_local_dir().unwrap_or_default().join(fname);
-    match std::fs::write(&path, json) {
-        Ok(_) => show_toast(w, &tr(lang, "t_exported")),
-        Err(e) => show_toast(w, &format!("{}: {}", tr(lang, "t_error"), e)),
-    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -376,7 +354,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 show_toast(&w, &tr(&lang, "t_nothing"));
                 return;
             }
-            save_export(&w, &lang, &fname, &debts_to_json(&list));
+            save_file(&w, &lang, &fname, "json", debts_to_json(&list).as_bytes());
         });
     }
 
@@ -429,7 +407,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 show_toast(&w, &tr(&lang, "t_nothing"));
                 return;
             }
-            save_export(&w, &lang, &fname, &savings_to_json(&list));
+            save_file(&w, &lang, &fname, "json", savings_to_json(&list).as_bytes());
         });
     }
 
