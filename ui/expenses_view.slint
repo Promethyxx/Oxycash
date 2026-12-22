@@ -5,16 +5,16 @@ import { I18n } from "i18n.slint";
 
 export struct ExpenseLine {
     name:   string,
-    m0:  float, m1:  float, m2:  float, m3:  float,
-    m4:  float, m5:  float, m6:  float, m7:  float,
-    m8:  float, m9:  float, m10: float, m11: float,
-    total: float,
+    m0:  string, m1:  string, m2:  string, m3:  string,
+    m4:  string, m5:  string, m6:  string, m7:  string,
+    m8:  string, m9:  string, m10: string, m11: string,
+    total: string,
 }
 
 export struct ExpenseSection {
     label:  string,
     lines:  [ExpenseLine],
-    total:  float,
+    total:  string,
 }
 
 component Cell inherits Rectangle {
@@ -138,19 +138,19 @@ component ExpenseTable inherits Rectangle {
                     spacing: 0px;
                     height: row-h;
                     NameCell { txt: line.name; }
-                    Cell { txt: line.m0  > 0.0 ? line.m0  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m1  > 0.0 ? line.m1  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m2  > 0.0 ? line.m2  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m3  > 0.0 ? line.m3  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m4  > 0.0 ? line.m4  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m5  > 0.0 ? line.m5  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m6  > 0.0 ? line.m6  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m7  > 0.0 ? line.m7  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m8  > 0.0 ? line.m8  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m9  > 0.0 ? line.m9  : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m10 > 0.0 ? line.m10 : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.m11 > 0.0 ? line.m11 : ""; cell-color: accent; width: col-w; }
-                    Cell { txt: line.total > 0.0 ? line.total : ""; cell-color: accent; width: tot-w; bold: true; }
+                    Cell { txt: line.m0; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m1; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m2; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m3; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m4; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m5; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m6; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m7; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m8; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m9; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m10; cell-color: accent; width: col-w; }
+                    Cell { txt: line.m11; cell-color: accent; width: col-w; }
+                    Cell { txt: line.total; cell-color: accent; width: tot-w; bold: true; }
                 }
             }
         }
@@ -159,9 +159,9 @@ component ExpenseTable inherits Rectangle {
 
 export component ExpensesView inherits Flickable {
     in property <string>         currency:   "CHF";
-    in property <ExpenseSection> fixed:      { label: "",      lines: [], total: 0.0 };
-    in property <ExpenseSection> occasional: { label: "", lines: [], total: 0.0 };
-    in property <ExpenseSection> withdrawals:{ label: "",lines: [], total: 0.0 };
+    in property <ExpenseSection> fixed:      { label: "",      lines: [], total: "" };
+    in property <ExpenseSection> occasional: { label: "", lines: [], total: "" };
+    in property <ExpenseSection> withdrawals:{ label: "",lines: [], total: "" };
 
     property <length> min-table-w: 90px + 12 * 58px + 86px + 28px;
     content-width:  max(self.width, min-table-w);

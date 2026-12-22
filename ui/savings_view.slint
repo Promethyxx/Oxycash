@@ -7,16 +7,18 @@ import { I18n } from "i18n.slint";
 
 export struct SavingsRowItem {
     name: string,
-    saved: float,
-    target: float,
+    saved: string,
+    target: string,
+    has-target: bool,
     percent: int,
     idx: int,
 }
 
 export struct SavingsEntry {
     label: string,
-    saved: float,
-    target: float,
+    saved: string,
+    target: string,
+    has-target: bool,
     percent: int,
     idx: int,
     open: bool,
@@ -156,7 +158,7 @@ export component SavingsView inherits Flickable {
                 }
 
                 // Progress bar (project level)
-                if proj.target > 0.0 : VerticalLayout {
+                if proj.has-target : VerticalLayout {
                     spacing: 2px;
                     Rectangle {
                         height: 8px; border-radius: 4px; background: Palette.card-border;
@@ -246,7 +248,7 @@ export component SavingsView inherits Flickable {
                             }
 
                             // Row progress
-                            if row.target > 0.0 : VerticalLayout {
+                            if row.has-target : VerticalLayout {
                                 spacing: 2px;
                                 Rectangle {
                                     height: 6px; border-radius: 3px; background: Palette.card-border;

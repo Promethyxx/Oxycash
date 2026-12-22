@@ -237,7 +237,8 @@ pub fn push_register(window: &AppWindow, state: &AppState) {
             date: d.clone().into(),
             label: l.clone().into(),
             section: s.clone().into(),
-            amount: a.to_f32(),
+            amount: fmt(*a).into(),
+            positive: *a >= Money::ZERO,
         })
         .collect();
 

@@ -21,8 +21,8 @@ pub fn make_line_items(lines: &[Line], data: &AppData) -> ModelRc<LineItem> {
             let rec_freq = l.recurring.as_ref().map(|r| r.freq as i32).unwrap_or(0);
             LineItem {
                 name: l.name.clone().into(),
-                bank: l.bank.to_f32(),
-                cash: l.cash.to_f32(),
+                bank: fmt(l.bank).into(),
+                cash: fmt(l.cash).into(),
                 paid: fmt(paid).into(),
                 remaining: fmt(remaining).into(),
                 remaining_val: remaining.to_f32(),
@@ -52,7 +52,8 @@ pub fn make_payment_items(lines: &[Line]) -> ModelRc<ModelRc<PaymentItem>> {
                 .enumerate()
                 .map(|(i, p)| PaymentItem {
                     date: p.date.clone().into(),
-                    amount: p.amount.to_f32(),
+                    amount: fmt(p.amount).into(),
+                    positive: p.amount >= Money::ZERO,
                     idx: i as i32,
                 })
                 .collect();

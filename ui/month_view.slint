@@ -6,13 +6,13 @@ import { I18n } from "i18n.slint";
 import { I18n } from "i18n.slint";
 
 export struct LineItem {
-    name: string, bank: float, cash: float, paid: string, remaining: string,
+    name: string, bank: string, cash: string, paid: string, remaining: string,
     remaining-val: float, idx: int, has-recurring: bool, recurring-freq: int,
     checked: bool, has-debt: bool,
     due: string, doc-number: string, category: string, category-id: string, vat: string,
 }
-export struct PaymentItem { date: string, amount: float, idx: int, }
-export struct RegisterEntry { date: string, label: string, section: string, amount: float, }
+export struct PaymentItem { date: string, amount: string, positive: bool, idx: int, }
+export struct RegisterEntry { date: string, label: string, section: string, amount: string, positive: bool, }
 
 // ── Summary card ─────────────────────────────────────────────────
 component SummaryCard inherits Rectangle {
@@ -165,7 +165,7 @@ component SubPanel inherits Rectangle {
         padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 10px; spacing: 0px;
         if payments.length == 0 : Text { text: I18n.pay-no; font-size: 14px + Palette.font-offset; color: Palette.text3; horizontal-alignment: center; height: 28px; }
         for pay in payments : PayRow {
-            date: pay.date; amount-str: pay.amount + " " + currency; positive: pay.amount >= 0.0; idx: pay.idx;
+            date: pay.date; amount-str: pay.amount + " " + currency; positive: pay.positive; idx: pay.idx;
             delete-clicked(i) => { root.delete-pay(sec-idx, line-idx, i); }
         }
         Rectangle { height: 1px; background: Palette.card-border; }
@@ -282,19 +282,19 @@ component LineRow inherits Rectangle {
                         accepted => { root.update-name(sec-idx, line.idx, self.text); }
                     }
                     if Details.inline-category : CategoryCell { line: line; sec-idx: sec-idx; align: left; }
-                    Rectangle { width: 58px; height: 28px; border-radius: 5px; border-width: 1px;
+                    Rectangle { width: Details.inline-category ? 72px : 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
                         TextInput { text: line.bank; font-size: 14px + Palette.font-offset; color: Palette.blue;
                             horizontal-alignment: right; input-type: decimal; vertical-alignment: center;
                             accepted => { root.update-bank(sec-idx, line.idx, self.text); } }
                     }
-                    Rectangle { width: 58px; height: 28px; border-radius: 5px; border-width: 1px;
+                    Rectangle { width: Details.inline-category ? 72px : 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
                         TextInput { text: line.cash; font-size: 14px + Palette.font-offset; color: Palette.amber;
                             horizontal-alignment: right; input-type: decimal; vertical-alignment: center;
                             accepted => { root.update-cash(sec-idx, line.idx, self.text); } }
                     }
-                    Rectangle { width: 58px; height: 28px; background: transparent;
+                    Rectangle { width: Details.inline-category ? 72px : 58px; height: 28px; background: transparent;
                         Text { text: line.paid; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.teal; horizontal-alignment: right; vertical-alignment: center; }
                     }
                     Rectangle { width: 52px; height: 28px; background: transparent;
@@ -378,9 +378,9 @@ component Section inherits Rectangle {
         if open : VerticalLayout { spacing: 4px;
             HorizontalLayout { padding-left: 12px; padding-right: 8px; spacing: 4px; height: 18px;
                 Rectangle { horizontal-stretch: 1; }
-                Text { text: I18n.col-bank; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.blue; width: 58px; horizontal-alignment: center; }
-                Text { text: I18n.col-cash; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.amber; width: 58px; horizontal-alignment: center; }
-                Text { text: I18n.card-paid; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.teal; width: 58px; horizontal-alignment: center; }
+                Text { text: I18n.col-bank; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.blue; width: Details.inline-category ? 72px : 58px; horizontal-alignment: center; }
+                Text { text: I18n.col-cash; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.amber; width: Details.inline-category ? 72px : 58px; horizontal-alignment: center; }
+                Text { text: I18n.card-paid; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.teal; width: Details.inline-category ? 72px : 58px; horizontal-alignment: center; }
                 Text { text: I18n.col-left; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.gold; width: 52px; horizontal-alignment: center; }
             }
             for line[i] in lines : LineRow {
@@ -416,14 +416,14 @@ component Section inherits Rectangle {
 // ── Register row ─────────────────────────────────────────────────
 component RegisterRow inherits Rectangle {
     in property <string> date; in property <string> label;
-    in property <string> section; in property <float> amount; in property <string> currency;
+    in property <string> section; in property <string> amount; in property <bool> positive; in property <string> currency;
     height: 32px; background: transparent;
     HorizontalLayout { spacing: 6px; padding-left: 8px; padding-right: 8px;
         Text { text: date; font-size: 14px + Palette.font-offset; color: Palette.text3; width: 80px; vertical-alignment: center; }
         Text { text: label; font-size: 14px + Palette.font-offset; color: Palette.text; horizontal-stretch: 1; vertical-alignment: center; }
         Text { text: section; font-size: 14px + Palette.font-offset; color: Palette.text3; width: 60px; vertical-alignment: center; }
         Text { text: amount + " " + currency; font-size: 14px + Palette.font-offset; font-weight: 600;
-            color: amount >= 0.0 ? Palette.green : Palette.danger;
+            color: positive ? Palette.green : Palette.danger;
             width: 80px; horizontal-alignment: right; vertical-alignment: center; }
     }
 }
@@ -589,7 +589,7 @@ export component MonthView inherits Rectangle {
                         Text { text: I18n.pay-amount; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text3; width: 80px; horizontal-alignment: right; }
                     }
                     if register-entries.length == 0 : Text { text: I18n.reg-no-payments; font-size: 14px + Palette.font-offset; color: Palette.text3; horizontal-alignment: center; height: 28px; }
-                    for entry in register-entries : RegisterRow { date: entry.date; label: entry.label; section: entry.section; amount: entry.amount; currency: currency; }
+                    for entry in register-entries : RegisterRow { date: entry.date; label: entry.label; section: entry.section; amount: entry.amount; positive: entry.positive; currency: currency; }
                 }
             }
 
