@@ -317,6 +317,7 @@ pub fn migrate(cfg: &Config) {
 }
 
 /// Write a profile as a folder, unencrypted like every export.
+#[cfg(test)]
 pub fn export(dir: &Path, bundle: &ProfileBundle) -> io::Result<()> {
     let mut base = bundle.shared.clone();
     if let Some(year) = bundle.years.get(&BASE_YEAR) {

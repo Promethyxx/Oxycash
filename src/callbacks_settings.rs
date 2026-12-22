@@ -4,7 +4,7 @@
 use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
-use crate::config::{DAV_FOLDER, base_dir, save_config};
+use crate::config::save_config;
 use crate::fonts;
 use crate::i18n::{self, tr};
 use crate::layout;
@@ -42,6 +42,7 @@ fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8
 fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8]) {
     let mime = match extension {
         "csv" => "text/csv",
+        "json" => "application/json",
         _ => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     };
     match crate::downloads::save(file, mime, bytes) {
@@ -680,48 +681,11 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 slug.to_string()
             };
             let lang = st.storage.cfg.lang.clone();
-            let bundle = if year == "all" {
-                st.storage
-                    .export_profile(&slug)
-                    .and_then(|json| serde_json::from_str::<ProfileBundle>(&json).ok())
-            } else {
-                year_bundle(
-                    &st.storage,
-                    &slug,
-                    year.parse().unwrap_or(st.storage.cfg.year),
-                )
-            };
-            let Some(bundle) = bundle else {
-                show_toast(&w, &tr(&lang, "t_nothing"));
-                return;
-            };
+            let export = json_export(&st.storage, &slug, &year);
             drop(st);
-            #[cfg(not(target_os = "android"))]
-            let parent = rfd::FileDialog::new().pick_folder();
-            #[cfg(target_os = "android")]
-            let parent = dirs::data_local_dir();
-            let Some(parent) = parent else {
-                return;
-            };
-            // Laid out as on the server, so that the years of a profile share one folder
-            let root = if parent.ends_with(DAV_FOLDER) {
-                parent
-            } else {
-                parent.join(DAV_FOLDER)
-            };
-            // An export is not encrypted and must never land on the data of the app
-            let own = base_dir(&lock(&state_ref).storage.cfg);
-            if root
-                .canonicalize()
-                .is_ok_and(|root| own.canonicalize().is_ok_and(|own| own == root))
-            {
-                show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), root.display()));
-                return;
-            }
-            let dir = root.join(layout::FOLDER).join(&slug);
-            match layout::export(&dir, &bundle) {
-                Ok(()) => show_toast(&w, &tr(&lang, "t_exported")),
-                Err(e) => show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e)),
+            match export {
+                Some((file, json)) => save_file(&w, &lang, &file, "json", json.as_bytes()),
+                None => show_toast(&w, &tr(&lang, "t_nothing")),
             }
         });
     }
@@ -852,17 +816,15 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
 // ── Private helpers ───────────────────────────────────────────────────────────
 
-/// One year of a profile with its shared lists.
-fn year_bundle(storage: &Storage, slug: &str, year: i16) -> Option<ProfileBundle> {
-    let data = AppData::from_json(&storage.export_json(slug, year)?).ok()?;
-    let name = storage.cfg.profiles.iter().find(|p| p.slug == slug)?;
-    let mut shared = data.clone();
-    shared.set_year_part(AppData::default());
-    Some(ProfileBundle {
-        name: name.name.clone(),
-        shared,
-        years: [(year, data.year_part())].into(),
-    })
+/// The file name and content of a JSON export, for one year or for all of them.
+fn json_export(storage: &Storage, slug: &str, year: &str) -> Option<(String, String)> {
+    if year == "all" {
+        let json = storage.export_profile(slug)?;
+        return Some((format!("Oxycash_{slug}.json"), json));
+    }
+    let year = year.parse().unwrap_or(storage.cfg.year);
+    let json = storage.export_json(slug, year)?;
+    Some((format!("Oxycash_{slug}_{year}.json"), json))
 }
 
 /// A profile folder creates a new profile.
@@ -1029,6 +991,18 @@ mod tests {
         import(&app.window, &app.state, &file, "", "2026");
         assert_eq!(lines(&app), ["Rent"]);
         assert_eq!(profiles(&app), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_json_export_is_one_file_for_a_year_or_the_profile() -> Outcome {
+        let app = filled()?;
+        let st = lock(&app.state);
+        let (file, _) = json_export(&st.storage, "default", "2026").ok_or("no export")?;
+        assert_eq!(file, "Oxycash_default_2026.json");
+        let (file, json) = json_export(&st.storage, "default", "all").ok_or("no export")?;
+        assert_eq!(file, "Oxycash_default.json");
+        assert!(serde_json::from_str::<ProfileBundle>(&json).is_ok());
         Ok(())
     }
 
