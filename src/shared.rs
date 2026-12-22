@@ -5,6 +5,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use sha2::{Digest, Sha256};
+
 use reqwest::blocking::Client;
 use serde_json::Value;
 
@@ -99,17 +101,14 @@ pub fn combine(base: &str, local: &str, remote: &str) -> Option<String> {
 
 /// Settle conflicts in the reference copy, so that the next exchange no longer finds them.
 pub fn settle_base(cfg: &Config, doc: &str, conflicts: &[Conflict]) {
-    let Some(target) = target_key(cfg, doc) else {
-        return;
-    };
-    let Some(mut base) = read_base(cfg, doc, target).and_then(|json| value(&json)) else {
+    let Some(mut base) = read_base(cfg, doc).and_then(|json| value(&json)) else {
         return;
     };
     for conflict in conflicts {
         patch(&mut base, &conflict.path, conflict.remote.as_ref());
     }
     if let Some(json) = text(base) {
-        write_base(cfg, doc, target, &json);
+        write_base(cfg, doc, &json);
     }
 }
 
@@ -117,6 +116,28 @@ pub fn target_key(cfg: &Config, slug: &str) -> Option<u64> {
     let mut hasher = DefaultHasher::new();
     cfg.targets(slug).first()?.key().hash(&mut hasher);
     Some(hasher.finish())
+}
+
+/// What a reference copy belongs to. It has to stay the same from one run and one build to
+/// the next, so it holds no sign-in token.
+fn base_id(target: &Target) -> String {
+    let name = match target {
+        Target::Dav(_) => target.key(),
+        Target::Dropbox { folder, .. } => format!("dropbox {folder}"),
+        Target::OneDrive { folder, .. } => format!("onedrive {folder}"),
+        Target::Google { folder, .. } => format!("google {folder}"),
+    };
+    let digest = Sha256::digest(name.as_bytes());
+    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Whether a reference copy kept by 3.9.0 or earlier belongs to `target`. OneDrive replaces
+/// its token, so the old mark cannot be recomputed for it.
+fn legacy_base(target: &Target, mark: &str) -> bool {
+    let mut hasher = DefaultHasher::new();
+    target.key().hash(&mut hasher);
+    mark.parse::<u64>()
+        .is_ok_and(|mark| mark == hasher.finish() || matches!(target, Target::OneDrive { .. }))
 }
 
 pub const BASE_FILE: &str = "last_sync.json";
@@ -154,18 +175,25 @@ fn prune(path: &Path) {
     }
 }
 
-fn read_base(cfg: &Config, slug: &str, target: u64) -> Option<String> {
+fn read_base(cfg: &Config, slug: &str) -> Option<String> {
+    let targets = cfg.targets(slug);
+    let target = targets.first()?;
     let text = crypt::read(&base_file(cfg, slug)).ok()?;
-    let (key, json) = text.split_once('\n')?;
-    (key.parse() == Ok(target)).then(|| json.to_string())
+    let (mark, json) = text.split_once('\n')?;
+    (mark == base_id(target) || legacy_base(target, mark)).then(|| json.to_string())
 }
 
-pub fn write_base(cfg: &Config, slug: &str, target: u64, json: &str) {
+pub fn write_base(cfg: &Config, slug: &str, json: &str) {
+    let targets = cfg.targets(slug);
+    let Some(target) = targets.first() else {
+        return;
+    };
+    let id = base_id(target);
     let path = base_file(cfg, slug);
     let written = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| crypt::write(&path, &format!("{target}\n{json}")));
+        .and_then(|()| crypt::write(&path, &format!("{id}\n{json}")));
     if let Err(e) = written {
         log_dav(cfg, &format!("sync: keep reference copy failed: {e}"));
     }
@@ -252,7 +280,7 @@ pub fn sync_data(
         }
         return Err(SyncError::from_read(&e));
     }
-    let base = read_base(cfg, slug, key);
+    let base = read_base(cfg, slug);
     let done = |outcome: Reconciled| {
         Ok(Synced {
             slug: slug.to_string(),
@@ -268,7 +296,7 @@ pub fn sync_data(
         if same(&outcome.local, local)
             && let Some(base) = &outcome.base
         {
-            write_base(cfg, slug, key, base);
+            write_base(cfg, slug, base);
         }
     };
 
@@ -327,6 +355,40 @@ mod tests {
     use super::*;
 
     use std::collections::BTreeMap;
+
+    fn signed_in(name: &str) -> Config {
+        let dir = std::env::temp_dir().join(format!("oxycash-base-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn the_reference_copy_survives_a_renewed_token() {
+        let mut cfg = signed_in("renewed");
+        cfg.onedrive_token = "first".into();
+        write_base(&cfg, "default", "{}");
+        cfg.onedrive_token = "second".into();
+        assert_eq!(read_base(&cfg, "default").as_deref(), Some("{}"));
+        cfg.folder = "elsewhere".into();
+        assert_eq!(read_base(&cfg, "default"), None);
+    }
+
+    #[test]
+    fn a_reference_copy_of_an_earlier_version_is_still_read() -> std::io::Result<()> {
+        let mut cfg = signed_in("legacy");
+        let path = base_file(&cfg, "default");
+        std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
+        std::fs::write(&path, "42\n{}")?;
+        cfg.dropbox_token = "token".into();
+        assert_eq!(read_base(&cfg, "default"), None);
+        cfg.dropbox_token.clear();
+        cfg.onedrive_token = "token".into();
+        assert_eq!(read_base(&cfg, "default").as_deref(), Some("{}"));
+        Ok(())
+    }
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
@@ -552,7 +614,7 @@ mod tests {
         std::fs::write(dir.join(".oxycash_peter-2027.base.json"), "1\n{}")?;
         adopt_base(&cfg, "peter-2027");
         assert!(dir.join("profiles/peter/2027/last_sync.json").is_file());
-        assert_eq!(read_base(&cfg, "peter-2027", 1).as_deref(), Some("{}"));
+        assert!(base_file(&cfg, "peter-2027").is_file());
         forget_base(&cfg, "peter-2027");
         assert!(!dir.join("profiles/peter").exists());
         std::fs::remove_dir_all(dir)

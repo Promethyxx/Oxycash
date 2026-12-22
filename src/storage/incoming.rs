@@ -55,7 +55,7 @@ impl Storage {
             }
         }
         if let Some(base) = &synced.base {
-            shared::write_base(&self.cfg, doc, synced.target, base);
+            shared::write_base(&self.cfg, doc, base);
         }
         self.conflicts
             .insert(doc.to_string(), synced.conflicts.clone());

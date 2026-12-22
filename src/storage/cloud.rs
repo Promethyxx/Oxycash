@@ -39,6 +39,9 @@ impl Storage {
 
     /// An empty token signs out of Dropbox.
     pub fn save_dropbox_token(&mut self, token: &str) {
+        if self.cfg.dropbox_token != token {
+            self.forget_references();
+        }
         self.cfg.dropbox_token = token.to_string();
         if token.is_empty() {
             forget_password(&self.cfg, secrets::DROPBOX);
@@ -48,6 +51,9 @@ impl Storage {
 
     /// An empty token signs out of OneDrive.
     pub fn save_onedrive_token(&mut self, token: &str) {
+        if self.cfg.onedrive_token != token {
+            self.forget_references();
+        }
         self.cfg.onedrive_token = token.to_string();
         if token.is_empty() {
             forget_password(&self.cfg, secrets::ONEDRIVE);
@@ -57,11 +63,23 @@ impl Storage {
 
     /// An empty token signs out of Google Drive.
     pub fn save_google_token(&mut self, token: &str) {
+        if self.cfg.google_token != token {
+            self.forget_references();
+        }
         self.cfg.google_token = token.to_string();
         if token.is_empty() {
             forget_password(&self.cfg, secrets::GOOGLE);
         }
         save_config(&self.cfg);
+    }
+
+    /// A sign-in or sign-out may change the account behind a service.
+    fn forget_references(&self) {
+        for profile in &self.cfg.profiles {
+            for doc in years::docs(&self.cfg, &profile.slug) {
+                shared::forget_base(&self.cfg, &doc);
+            }
+        }
     }
 
     // ── Load ──────────────────────────────────────────────────────────────────
