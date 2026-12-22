@@ -2,9 +2,9 @@ use slint::Global;
 
 use crate::exercise::{carried, statement};
 use crate::i18n::tr;
-use crate::model::{MONTHS, fmt, fmt_sign};
+use crate::model::{MONTHS, Mode, fmt, fmt_sign};
 use crate::state::AppState;
-use crate::{AppWindow, Exercise};
+use crate::{AppWindow, Details, Exercise};
 
 const MONTH_KEYS: [&str; 12] = [
     "jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
@@ -26,6 +26,7 @@ pub fn push_exercise(window: &AppWindow, state: &AppState) {
         )
         .into(),
     );
+    Details::get(window).set_accounting(state.storage.data.mode() == Mode::Accounting);
     view.set_closed(books.closed_on(exercise).unwrap_or_default().into());
     view.set_frozen(!books.closed.is_empty());
     view.set_label(books.exercise_label(exercise).into());
@@ -56,14 +57,12 @@ pub fn push_carried(window: &AppWindow, state: &AppState) {
     let year = state.storage.cfg.year;
     let data = &state.storage.data;
     let view = Exercise::get(window);
-    let before = shown.and_then(|month| carried(data, year, (year, month)));
-    let after =
+    let end =
         shown.and_then(|month| carried(data, year, (year + (month / 11) as i16, (month + 1) % 12)));
     view.set_locked(shown.is_some_and(|month| data.books.is_closed(year, month)));
-    view.set_has_carried(after.is_some());
-    let before = before.unwrap_or_default();
-    let after = after.unwrap_or_default();
-    view.set_carried_bank(fmt_sign(before.bank).into());
-    view.set_carried_cash(fmt_sign(before.cash).into());
-    view.set_available(fmt_sign(after.total()).into());
+    view.set_has_carried(end.is_some());
+    let end = end.unwrap_or_default();
+    view.set_carried_bank(fmt_sign(end.bank).into());
+    view.set_carried_cash(fmt_sign(end.cash).into());
+    view.set_available(fmt_sign(end.total()).into());
 }

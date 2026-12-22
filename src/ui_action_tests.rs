@@ -506,3 +506,17 @@ fn holdings_are_added_changed_and_removed() -> Outcome {
     assert!(lock(&app.state).storage.data.holdings.is_empty());
     Ok(())
 }
+
+#[test]
+fn the_fiscal_year_tab_knows_the_accounting_mode_and_closes() -> Result<(), slint::PlatformError> {
+    let app = App::start()?;
+    lock(&app.state).storage.data.mode = Some(crate::model::Mode::Accounting);
+    app.window.invoke_tab_changed(Tab::Exercise);
+    assert!(crate::Details::get(&app.window).get_accounting());
+    let view = crate::Exercise::get(&app.window);
+    view.invoke_toggle_closed();
+    assert!(!view.get_closed().is_empty());
+    view.invoke_toggle_closed();
+    assert!(view.get_closed().is_empty());
+    Ok(())
+}

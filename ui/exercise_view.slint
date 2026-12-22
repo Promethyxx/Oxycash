@@ -48,6 +48,8 @@ export component ExerciseView inherits Flickable {
         Text { text: I18n.tab-exercise + " " + Exercise.label; font-size: 22px + Palette.font-offset; font-weight: 700; color: Palette.text; }
 
         Card {
+            title: I18n.tab-exercise;
+            heading: true;
             Stepper {
                 label: I18n.ex-start;
                 value: Exercise.start-name;
@@ -57,12 +59,14 @@ export component ExerciseView inherits Flickable {
 
         Card {
             title: I18n.ex-opening;
+            heading: true;
             InputField { label-text: I18n.col-bank; value <=> Exercise.opening-bank; }
             InputField { label-text: I18n.col-cash; value <=> Exercise.opening-cash; }
             ActionBtn { label: I18n.ex-apply; clicked => { Exercise.set-opening(Exercise.opening-bank, Exercise.opening-cash); } }
         }
         Card {
             title: I18n.ex-statement;
+            heading: true;
             Figure { label: I18n.col-bank; value: Exercise.bank; }
             Figure { label: I18n.col-cash; value: Exercise.cash; }
             Figure { label: I18n.ex-receivables; value: Exercise.receivables; }
@@ -71,6 +75,8 @@ export component ExerciseView inherits Flickable {
         }
 
         Card {
+            title: I18n.ex-report;
+            heading: true;
             if Exercise.closed != "" : Text { text: I18n.ex-closed + " " + Exercise.closed; font-size: 14px + Palette.font-offset; color: Palette.amber; }
             ActionBtn { label: Exercise.closed == "" ? I18n.ex-close : I18n.ex-reopen; clicked => { Exercise.toggle-closed(); } }
             ActionBtn { label: I18n.ex-pdf; bg-color: Palette.teal; text-color: #1a1a1a; clicked => { Exercise.export-report(); } }
