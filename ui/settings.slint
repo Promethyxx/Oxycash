@@ -892,63 +892,48 @@ export component SettingsView inherits Rectangle {
                 current: root.io-year == "" ? root.year : root.io-year;
                 chosen(code) => { root.io-year = code; }
             }
+            Text { text: I18n.cfg-export; font-size: 12px + Palette.font-offset; color: Palette.text2; }
             HorizontalLayout {
-                spacing: 8px; alignment: start;
+                spacing: 8px;
                 ActionBtn {
-                    label: "📤 " + I18n.cfg-export-short;
-                    width: 120px;
+                    label: "📤 JSON";
+                    bg-color: Palette.teal; text-color: #1a1a1a;
                     clicked => { root.do-export(root.io-profile, root.io-year); }
                 }
                 ActionBtn {
-                    label: "📊 " + I18n.cfg-export-report;
-                    width: 190px;
+                    label: "📊 Excel";
                     bg-color: Palette.teal; text-color: #1a1a1a;
                     clicked => { root.do-export-report(); }
                 }
                 ActionBtn {
-                    label: "📂 " + I18n.cfg-browse;
-                    width: 140px;
-                    bg-color: Palette.gold; text-color: #1a1a1a;
-                    clicked => { root.do-import(root.io-profile, root.io-year); }
-                }
-            }
-            HorizontalLayout {
-                alignment: start; spacing: 8px;
-                ActionBtn {
-                    label: "📄 " + I18n.cfg-export-csv;
-                    width: 220px;
+                    label: "📄 CSV";
                     bg-color: Palette.teal; text-color: #1a1a1a;
                     clicked => { root.do-export-csv(); }
                 }
+            }
+            Text { text: I18n.cfg-import; font-size: 12px + Palette.font-offset; color: Palette.text2; }
+            HorizontalLayout {
+                spacing: 8px;
+                ActionBtn {
+                    label: "📥 JSON";
+                    bg-color: Palette.gold; text-color: #1a1a1a;
+                    clicked => { root.do-import(root.io-profile, root.io-year); }
+                }
                 if Import.available : ActionBtn {
-                    label: "📥 " + I18n.wb-import;
-                    width: 260px;
+                    label: "📥 Excel";
                     bg-color: Palette.gold; text-color: #1a1a1a;
                     clicked => { Restore.pick(); }
                 }
             }
-            HorizontalLayout {
-                alignment: start;
-                ActionBtn {
-                    label: "📁 " + I18n.cfg-import-folder;
-                    width: 220px;
-                    bg-color: Palette.gold; text-color: #1a1a1a;
-                    clicked => { root.do-import-folder(root.io-profile, root.io-year); }
-                }
+            ActionBtn {
+                label: "📁 " + I18n.cfg-import-folder;
+                bg-color: Palette.gold; text-color: #1a1a1a;
+                clicked => { root.do-import-folder(root.io-profile, root.io-year); }
             }
-        }
-
-        if Import.available : Card {
-            title: "🏦  " + I18n.imp-open.to-uppercase();
-            caps: true;
-            HorizontalLayout {
-                alignment: start;
-                ActionBtn {
-                    label: "📥 " + I18n.cfg-browse;
-                    width: 140px;
-                    bg-color: Palette.gold; text-color: #1a1a1a;
-                    clicked => { Import.pick(); }
-                }
+            if Import.available : ActionBtn {
+                label: "🏦 " + I18n.imp-open;
+                bg-color: Palette.gold; text-color: #1a1a1a;
+                clicked => { Import.pick(); }
             }
         }
 

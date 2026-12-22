@@ -24,14 +24,14 @@ Each profile has its own data, in either budget or accounting mode.
 
 | Export | Format | Content |
 |---|---|---|
-| Export (Config) | Folder of JSON files | A profile, one year or all years |
-| Export report (Config) | `.xlsx` | The displayed year: editable sheets for each part of the app, summary sheets marked `Σ`, and a hidden sheet with a full copy of the data |
-| Export CSV (Config) | `.csv` | The lines of the displayed year |
+| JSON (Config, Export) | `.json` | A profile, one year or all years, in one file |
+| Excel (Config, Export) | `.xlsx` | The displayed year: editable sheets for each part of the app, summary sheets marked `Σ`, and a hidden sheet with a full copy of the data |
+| CSV (Config, Export) | `.csv` | The lines of the displayed year |
 | Export (Debts, Savings) | `.json` | The debts or the savings |
 
-The CSV file is UTF-8 with a BOM, separated by semicolons, with a dot as decimal separator. Its columns are, in order: month, section, name, category, bank, cash, paid, due date, document number. The headers follow the language of the application.
+The CSV file is UTF-8 with a BOM, separated by semicolons, with a dot as decimal separator. Its columns are, in order: month, section, name, category, bank, cash, paid, payment dates, due date, document number. The headers follow the language of the application.
 
-On Android, the report and the CSV file are saved in `Download/Oxycash`.
+On Android, the JSON, Excel and CSV files are saved in `Download/Oxycash`.
 
 ## Imports
 
@@ -39,9 +39,9 @@ Imports are available on desktop.
 
 | Import | Accepted input | Effect |
 |---|---|---|
-| Browse (import and export card) | `.json` | A whole profile creates a new profile, other data goes into the selected year |
+| JSON (Config, Import) | `.json` | A whole profile creates a new profile, other data goes into the selected year |
 | Import a folder | Exported profile or year folder | A profile folder creates a new profile, a year folder goes into the selected profile and year |
-| Reimport an Excel export | `.xlsx` written by Oxycash | Shows the changes, then replaces the data of the displayed year once confirmed |
+| Excel (Config, Import) | `.xlsx` written by Oxycash | Shows the changes, then replaces the data of the displayed year once confirmed |
 | Import a bank statement | `.csv`, `.ofx`, `.qfx`, `.xlsx`, `.xlsm` | Files each operation in its month, ignoring those already imported |
 | Import (Debts, Savings) | `.json` | The debts or the savings |
 
