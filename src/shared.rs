@@ -1,11 +1,9 @@
 // oxycash-rs - shared.rs
 // One synchronisation of a profile: read the server, merge, write back.
 use crate::error::Error;
-use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
@@ -256,32 +254,7 @@ fn reconcile(base: Option<&str>, local: &str, remote: &str, loading: bool) -> Op
     })
 }
 
-/// A cloud copy at every change would cost several requests each time. Closing the app
-/// makes one more.
-const BACKUP_EVERY: Duration = Duration::from_secs(3600);
-
-fn backup_due(key: String, now: Instant) -> bool {
-    static LAST: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
-    let Ok(mut last) = LAST.lock() else {
-        return true;
-    };
-    if last
-        .get(&key)
-        .is_some_and(|at| now.duration_since(*at) < BACKUP_EVERY)
-    {
-        return false;
-    }
-    last.insert(key, now);
-    true
-}
-
-fn backup(client: &Client, cfg: &Config, target: &Target, slug: &str, json: &str) {
-    if cfg.backup_webdav && backup_due(format!("{} {slug}", target.key()), Instant::now()) {
-        target.backup(client, json, cfg);
-    }
-}
-
-fn mirror(client: &Client, cfg: &Config, slug: &str, mirrors: &[&Target], json: &str, ts: u64) {
+fn mirror(client: &Client, cfg: &Config, mirrors: &[&Target], json: &str, ts: u64) {
     for target in mirrors {
         let known = match target.read(client, cfg, json) {
             Ok(Some(found)) => Some(found.tags),
@@ -290,7 +263,9 @@ fn mirror(client: &Client, cfg: &Config, slug: &str, mirrors: &[&Target], json: 
         };
         if target.write(client, json, known.as_ref(), cfg) == Written::Done {
             target.write_marker(client, ts, cfg);
-            backup(client, cfg, target, slug, json);
+            if cfg.backup_webdav {
+                target.backup(client, json, cfg);
+            }
         }
     }
 }
@@ -316,7 +291,7 @@ pub fn sync_data(
     if let Err(e) = primary.adopt(client, cfg) {
         log_once(cfg, &format!("sync: {e}"));
         if !loading {
-            mirror(client, cfg, slug, &mirrors, local, ts);
+            mirror(client, cfg, &mirrors, local, ts);
         }
         return Err(SyncError::from_read(&e));
     }
@@ -347,7 +322,7 @@ pub fn sync_data(
             Err(e) => {
                 log_once(cfg, &format!("sync: {e}"));
                 if !loading {
-                    mirror(client, cfg, slug, &mirrors, local, ts);
+                    mirror(client, cfg, &mirrors, local, ts);
                 }
                 return Err(SyncError::from_read(&e));
             }
@@ -376,8 +351,10 @@ pub fn sync_data(
         match primary.write(client, &outcome.remote, known, cfg) {
             Written::Done => {
                 primary.write_marker(client, ts, cfg);
-                backup(client, cfg, primary, slug, &outcome.remote);
-                mirror(client, cfg, slug, &mirrors, &outcome.remote, ts);
+                if cfg.backup_webdav {
+                    primary.backup(client, &outcome.remote, cfg);
+                }
+                mirror(client, cfg, &mirrors, &outcome.remote, ts);
                 keep(&outcome);
                 return done(outcome);
             }
@@ -401,18 +378,6 @@ mod tests {
             data_dir: dir.to_string_lossy().into_owned(),
             ..Config::default()
         }
-    }
-
-    #[test]
-    fn a_cloud_copy_is_made_once_an_hour() {
-        let start = Instant::now();
-        assert!(backup_due("hourly".into(), start));
-        assert!(!backup_due(
-            "hourly".into(),
-            start + Duration::from_secs(60)
-        ));
-        assert!(backup_due("hourly".into(), start + BACKUP_EVERY));
-        assert!(backup_due("another".into(), start));
     }
 
     #[test]
