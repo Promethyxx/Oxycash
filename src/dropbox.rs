@@ -206,6 +206,17 @@ pub fn list(
     refresh_token: &str,
     folder: &str,
 ) -> Result<Vec<String>, Error> {
+    let entries = versions(api, client, refresh_token, folder)?;
+    Ok(entries.into_iter().map(|(name, _)| name).collect())
+}
+
+/// The names of a folder, and the revision of each file.
+pub fn versions(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    folder: &str,
+) -> Result<Vec<(String, Option<String>)>, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let mut url = format!("{}/list_folder", api.rpc_url);
     let mut argument = serde_json::json!({ "path": format!("/{folder}") });
@@ -222,11 +233,10 @@ pub fn list(
         }
         let page: serde_json::Value = serde_json::from_str(&limited_text(response)?)?;
         let entries = page["entries"].as_array().ok_or("no entries")?;
-        names.extend(
-            entries
-                .iter()
-                .filter_map(|entry| Some(entry["name"].as_str()?.to_string())),
-        );
+        names.extend(entries.iter().filter_map(|entry| {
+            let revision = entry["rev"].as_str().map(String::from);
+            Some((entry["name"].as_str()?.to_string(), revision))
+        }));
         if page["has_more"] != true {
             return Ok(names);
         }

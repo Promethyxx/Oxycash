@@ -102,6 +102,40 @@ fn a_line_saved_on_one_device_reaches_another() -> Outcome {
 }
 
 #[test]
+fn only_the_files_that_changed_are_read_again() -> Outcome {
+    let server = Server::start()?;
+    let mut first = device(config(&server, "changed-first"));
+    add_fixed(&mut first, "Rent");
+    first.save();
+    sync::flush();
+    let mut second = device(config(&server, "changed-second"));
+    open(&mut second)?;
+
+    let targets = second.cfg.targets("default");
+    let target = targets.first().ok_or("no server")?;
+    let mut read = || -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        target.forget_memory();
+        server.store().requests.clear();
+        open(&mut second)?;
+        let requests = server.store().requests.clone();
+        Ok(requests
+            .into_iter()
+            .filter(|r| r.starts_with("GET ") && r.contains("/profiles/default/"))
+            .collect())
+    };
+    assert_eq!(read()?, Vec::<String>::new());
+
+    add_fixed(&mut first, "Water");
+    first.save();
+    sync::flush();
+    let again = read()?;
+    assert_eq!(again.len(), 1, "{again:?}");
+    assert!(again.iter().all(|r| r.ends_with("months.json")));
+    assert_eq!(fixed(&second), ["Rent", "Water"]);
+    Ok(())
+}
+
+#[test]
 fn a_year_other_than_the_first_is_synchronised_too() -> Outcome {
     let server = Server::start()?;
     let mut first = device(config(&server, "year-first"));

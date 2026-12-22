@@ -2,21 +2,25 @@
 // The places a profile is synchronised to: the main service (WebDAV, Dropbox, OneDrive or Google Drive) and WebDAV 2.
 use crate::error::Error;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use reqwest::blocking::Client;
+use serde::{Deserialize, Serialize};
 
 use crate::config::{
     Config, DavProfile, dav_filename, dav_marker_filename, excess_backups, old_folder,
 };
+use crate::crypt;
 use crate::dropbox::{self, Found, Mode};
 use crate::google;
 use crate::layout;
 use crate::onedrive;
 use crate::profiles::{ProfileEntry, parse_index};
+use crate::shared;
 use crate::webdav::{
     dav_adopt_folder, dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename,
-    dav_write, dav_write_index, dav_write_marker, log_dav,
+    dav_versions, dav_write, dav_write_index, dav_write_marker, log_dav,
 };
 use crate::years;
 
@@ -30,6 +34,18 @@ pub enum Expect {
     Version(String),
 }
 
+/// Name of the files holding what was last read from a server, before the server's mark.
+pub const SEEN_FILE: &str = "seen_";
+
+impl Cache {
+    fn tags(&self) -> Tags {
+        self.files
+            .iter()
+            .map(|(name, known)| (name.clone(), known.found.clone()))
+            .collect()
+    }
+}
+
 /// The version and the content of each file of a document, as last seen on a server.
 pub type Tags = BTreeMap<String, Found>;
 
@@ -41,12 +57,37 @@ pub struct Snapshot {
     pub legacy: bool,
 }
 
-/// Spares reading every file again while the marker does not change.
-static SEEN: Mutex<BTreeMap<(String, String), (String, Tags)>> = Mutex::new(BTreeMap::new());
+/// A file as last read, with the version the folder listing gave for it then.
+#[derive(Clone, Serialize, Deserialize)]
+struct Known {
+    listed: Option<String>,
+    found: Found,
+}
 
-fn forget(key: &(String, String)) {
-    if let Ok(mut seen) = SEEN.lock() {
-        seen.remove(key);
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Cache {
+    /// Only trusted within one run: a folder listing is checked after a restart
+    #[serde(skip)]
+    marker: Option<String>,
+    files: BTreeMap<String, Known>,
+}
+
+/// Spares reading again the files that did not change. Also kept on disk.
+static SEEN: Mutex<BTreeMap<(String, String), Cache>> = Mutex::new(BTreeMap::new());
+
+/// Documents whose next read ignores the listings, after a refused write.
+static DOUBTED: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+
+/// The version of each file of the folders that have any.
+struct Listing {
+    folders: BTreeSet<String>,
+    versions: BTreeMap<String, Option<String>>,
+}
+
+impl Listing {
+    fn absent(&self, name: &str) -> bool {
+        let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
+        self.folders.contains(folder) && !self.versions.contains_key(name)
     }
 }
 
@@ -332,28 +373,169 @@ impl Target {
         }
     }
 
-    fn files(&self, client: &Client) -> Result<Tags, Error> {
+    fn versions(
+        &self,
+        client: &Client,
+        folder: &str,
+    ) -> Result<Vec<(String, Option<String>)>, Error> {
+        match self {
+            Target::Dav(dp) => dav_versions(client, dp, folder),
+            Target::Dropbox {
+                token,
+                folder: root,
+                ..
+            } => dropbox::versions(
+                &dropbox::Api::default(),
+                client,
+                token,
+                &inside(root, folder),
+            ),
+            Target::OneDrive {
+                token,
+                folder: root,
+                ..
+            } => onedrive::versions(
+                &onedrive::Api::default(),
+                client,
+                token,
+                &inside(root, folder),
+            ),
+            Target::Google {
+                token,
+                folder: root,
+                ..
+            } => google::versions(
+                &google::Api::default(),
+                client,
+                token,
+                &inside(root, folder),
+            ),
+        }
+    }
+
+    /// `None` when the server cannot say, every file is then read.
+    fn listing(&self, client: &Client) -> Option<Listing> {
+        let doc = self.doc();
+        let folders: BTreeSet<String> = layout::names(doc)
+            .iter()
+            .map(|name| name.rsplit_once('/').map_or("", |(f, _)| f).to_string())
+            .collect();
+        let mut listing = Listing {
+            folders: BTreeSet::new(),
+            versions: BTreeMap::new(),
+        };
+        for folder in folders {
+            let path = file_path(doc, &folder);
+            let entries = self.versions(client, path.trim_end_matches('/')).ok()?;
+            for (name, version) in entries {
+                let name = inside(&folder, &name);
+                if layout::names(doc).contains(&name) || layout::old_names(doc).contains(&name) {
+                    listing.folders.insert(folder.clone());
+                    listing.versions.insert(name, version);
+                }
+            }
+        }
+        Some(listing)
+    }
+
+    /// Where the files last read from this server are kept.
+    fn cache_file(&self, cfg: &Config) -> PathBuf {
+        let (slug, year) = years::split_doc(self.doc());
+        layout::profile_dir(cfg, slug)
+            .join(year.to_string())
+            .join(format!("{}{}.json", SEEN_FILE, shared::target_id(self)))
+    }
+
+    fn cached(&self, cfg: &Config) -> Cache {
+        let key = (self.key(), self.doc().to_string());
+        if let Some(cache) = SEEN.lock().ok().and_then(|seen| seen.get(&key).cloned()) {
+            return cache;
+        }
+        crypt::read(&self.cache_file(cfg))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    fn remember(&self, cfg: &Config, cache: Cache) {
+        let path = self.cache_file(cfg);
+        if path.parent().is_some_and(std::path::Path::is_dir)
+            && let Ok(text) = serde_json::to_string(&cache)
+            && crypt::read(&path).ok().as_ref() != Some(&text)
+            && let Err(e) = crypt::write(&path, &text)
+        {
+            log_dav(cfg, &format!("sync: keep server versions failed: {e}"));
+        }
+        if let Ok(mut seen) = SEEN.lock() {
+            seen.insert((self.key(), self.doc().to_string()), cache);
+        }
+    }
+
+    /// As after a restart.
+    #[cfg(test)]
+    pub(crate) fn forget_memory(&self) {
+        if let Ok(mut seen) = SEEN.lock() {
+            seen.remove(&(self.key(), self.doc().to_string()));
+        }
+    }
+
+    fn files(&self, client: &Client, cfg: &Config) -> Result<Tags, Error> {
         let doc = self.doc();
         let key = (self.key(), doc.to_string());
-        let marker = self
-            .get_file(client, &dav_marker_filename(doc))?
-            .map(|(body, _)| body);
-        if let Some(marker) = &marker
-            && let Ok(seen) = SEEN.lock()
-            && let Some((known, tags)) = seen.get(&key)
-            && known == marker
-        {
-            return Ok(tags.clone());
+        let mut cache = self.cached(cfg);
+        let doubted = DOUBTED.lock().is_ok_and(|mut doubted| doubted.remove(&key));
+        let listing = if doubted { None } else { self.listing(client) };
+        let mut marker = None;
+        if listing.is_none() {
+            marker = self
+                .get_file(client, &dav_marker_filename(doc))?
+                .map(|(body, _)| body);
+            if !doubted && marker.is_some() && cache.marker == marker {
+                return Ok(cache.tags());
+            }
+            cache.files.clear();
         }
-        let mut tags = self.fetch(client, &layout::names(doc))?;
+        let mut tags = self.read_changed(client, &layout::names(doc), &cache, listing.as_ref())?;
         if !tags.contains_key(&layout::months_name(doc)) {
-            tags.extend(self.fetch(client, &layout::old_names(doc))?);
+            let old =
+                self.read_changed(client, &layout::old_names(doc), &cache, listing.as_ref())?;
+            tags.extend(old);
         }
-        if let Some(marker) = marker
-            && let Ok(mut seen) = SEEN.lock()
-        {
-            seen.insert(key, (marker, tags.clone()));
+        cache.marker = marker;
+        cache.files = tags
+            .iter()
+            .map(|(name, found)| {
+                let listed = listing
+                    .as_ref()
+                    .and_then(|l| l.versions.get(name).cloned().flatten());
+                let found = found.clone();
+                (name.clone(), Known { listed, found })
+            })
+            .collect();
+        self.remember(cfg, cache);
+        Ok(tags)
+    }
+
+    fn read_changed(
+        &self,
+        client: &Client,
+        names: &[String],
+        cache: &Cache,
+        listing: Option<&Listing>,
+    ) -> Result<Tags, Error> {
+        let mut tags = Tags::new();
+        let mut wanted = Vec::new();
+        for name in names {
+            let listed = listing.and_then(|l| l.versions.get(name).cloned().flatten());
+            match cache.files.get(name) {
+                _ if listing.is_some_and(|l| l.absent(name)) => {}
+                Some(known) if listed.is_some() && known.listed == listed => {
+                    tags.insert(name.clone(), known.found.clone());
+                }
+                _ => wanted.push(name.clone()),
+            }
         }
+        tags.extend(self.fetch(client, &wanted)?);
         Ok(tags)
     }
 
@@ -385,9 +567,14 @@ impl Target {
 
     /// The document, `Ok(None)` when it is not there yet. A file the server does not
     /// have is taken from `fallback`, so that it never reads as a removal.
-    pub fn read(&self, client: &Client, fallback: &str) -> Result<Option<Snapshot>, Error> {
+    pub fn read(
+        &self,
+        client: &Client,
+        cfg: &Config,
+        fallback: &str,
+    ) -> Result<Option<Snapshot>, Error> {
         let doc = self.doc();
-        let tags = self.files(client)?;
+        let tags = self.files(client, cfg)?;
         if tags.is_empty() {
             let old = self.get_file(client, &dav_filename(doc))?;
             return Ok(old.map(|(json, _)| Snapshot {
@@ -424,7 +611,12 @@ impl Target {
         cfg: &Config,
     ) -> Written {
         let doc = self.doc();
-        forget(&(self.key(), doc.to_string()));
+        let key = (self.key(), doc.to_string());
+        if let Ok(mut seen) = SEEN.lock()
+            && let Some(cache) = seen.get_mut(&key)
+        {
+            cache.marker = None;
+        }
         let Some(mut files) = layout::split(doc, json) else {
             return Written::Failed;
         };
@@ -438,7 +630,12 @@ impl Target {
             };
             match self.put_file(client, &file_path(doc, &name), &body, &expect, cfg) {
                 Written::Done => {}
-                other => return other,
+                other => {
+                    if let Ok(mut doubted) = DOUBTED.lock() {
+                        doubted.insert(key);
+                    }
+                    return other;
+                }
             }
         }
         Written::Done

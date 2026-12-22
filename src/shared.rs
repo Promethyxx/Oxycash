@@ -16,6 +16,7 @@ use crate::layout;
 use crate::merge::{Conflict, merge, patch, split};
 use crate::model::AppData;
 use crate::profiles::is_empty_data;
+use crate::remote::SEEN_FILE;
 use crate::remote::{Tags, Target, Written};
 use crate::webdav::log_dav;
 use crate::years;
@@ -120,7 +121,7 @@ pub fn target_key(cfg: &Config, slug: &str) -> Option<u64> {
 
 /// What a reference copy belongs to. It has to stay the same from one run and one build to
 /// the next, so it holds no sign-in token.
-fn base_id(target: &Target) -> String {
+pub fn target_id(target: &Target) -> String {
     let name = match target {
         Target::Dav(_) => target.key(),
         Target::Dropbox { folder, .. } => format!("dropbox {folder}"),
@@ -180,7 +181,7 @@ fn read_base(cfg: &Config, slug: &str) -> Option<String> {
     let target = targets.first()?;
     let text = crypt::read(&base_file(cfg, slug)).ok()?;
     let (mark, json) = text.split_once('\n')?;
-    (mark == base_id(target) || legacy_base(target, mark)).then(|| json.to_string())
+    (mark == target_id(target) || legacy_base(target, mark)).then(|| json.to_string())
 }
 
 pub fn write_base(cfg: &Config, slug: &str, json: &str) {
@@ -188,7 +189,7 @@ pub fn write_base(cfg: &Config, slug: &str, json: &str) {
     let Some(target) = targets.first() else {
         return;
     };
-    let id = base_id(target);
+    let id = target_id(target);
     let path = base_file(cfg, slug);
     let written = path
         .parent()
@@ -201,6 +202,7 @@ pub fn write_base(cfg: &Config, slug: &str, json: &str) {
 
 pub fn move_base(cfg: &Config, from: &str, to: &str) {
     let (from, to) = (base_file(cfg, from), base_file(cfg, to));
+    forget_seen(&from);
     if from.exists() {
         move_file(cfg, &from, &to);
         prune(&from);
@@ -210,7 +212,20 @@ pub fn move_base(cfg: &Config, from: &str, to: &str) {
 pub fn forget_base(cfg: &Config, slug: &str) {
     let path = base_file(cfg, slug);
     let _ = std::fs::remove_file(&path);
+    forget_seen(&path);
     prune(&path);
+}
+
+/// Remove what was kept of the servers next to a reference copy.
+fn forget_seen(base: &Path) {
+    let Some(entries) = base.parent().and_then(|dir| std::fs::read_dir(dir).ok()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(SEEN_FILE) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// An unreachable server is logged once, not at every attempt.
@@ -241,7 +256,7 @@ fn reconcile(base: Option<&str>, local: &str, remote: &str, loading: bool) -> Op
 
 fn mirror(client: &Client, cfg: &Config, mirrors: &[&Target], json: &str, ts: u64) {
     for target in mirrors {
-        let known = match target.read(client, json) {
+        let known = match target.read(client, cfg, json) {
             Ok(Some(found)) => Some(found.tags),
             Ok(None) => Some(Tags::new()),
             Err(_) => None,
@@ -302,7 +317,7 @@ pub fn sync_data(
 
     let mut rejected = None;
     for attempt in 0..3 {
-        let found = match primary.read(client, base.as_deref().unwrap_or(local)) {
+        let found = match primary.read(client, cfg, base.as_deref().unwrap_or(local)) {
             Ok(found) => found,
             Err(e) => {
                 log_once(cfg, &format!("sync: {e}"));

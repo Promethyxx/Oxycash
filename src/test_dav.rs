@@ -50,9 +50,13 @@ impl Store {
     fn listing(&self, dir: &str) -> String {
         let entries: String = self
             .files
-            .keys()
-            .filter(|path| parent(path) == dir)
-            .map(|path| format!("<d:response><d:href>{path}</d:href></d:response>"))
+            .iter()
+            .filter(|(path, _)| parent(path) == dir)
+            .map(|(path, (_, version))| {
+                format!(
+                    "<d:response><d:href>{path}</d:href><d:getetag>\"{version}\"</d:getetag></d:response>"
+                )
+            })
             .collect();
         format!("<d:multistatus xmlns:d=\"DAV:\">{entries}</d:multistatus>")
     }

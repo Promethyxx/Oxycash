@@ -100,8 +100,12 @@ fn find(
     }))
 }
 
-/// Every file of the app data folder: its id and its name.
-fn entries(api: &Api, client: &Client, token: &str) -> Result<Vec<(String, String)>, Error> {
+/// Every file of the app data folder: its id, its name and its version, newest first.
+fn entries(
+    api: &Api,
+    client: &Client,
+    token: &str,
+) -> Result<Vec<(String, String, Option<String>)>, Error> {
     let mut found = Vec::new();
     let mut page = String::new();
     loop {
@@ -109,7 +113,8 @@ fn entries(api: &Api, client: &Client, token: &str) -> Result<Vec<(String, Strin
             ("spaces", "appDataFolder"),
             ("q", "trashed = false"),
             ("pageSize", "1000"),
-            ("fields", "nextPageToken,files(id,name)"),
+            ("orderBy", "modifiedTime desc"),
+            ("fields", "nextPageToken,files(id,name,version)"),
         ];
         if !page.is_empty() {
             params.push(("pageToken", &page));
@@ -124,6 +129,7 @@ fn entries(api: &Api, client: &Client, token: &str) -> Result<Vec<(String, Strin
             Some((
                 file["id"].as_str()?.to_string(),
                 file["name"].as_str()?.to_string(),
+                file["version"].as_str().map(String::from),
             ))
         }));
         match answer["nextPageToken"].as_str() {
@@ -221,7 +227,7 @@ pub fn rename(
 ) -> Result<(), Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let inside = format!("{from}/");
-    for (id, name) in entries(api, client, &token)? {
+    for (id, name, _) in entries(api, client, &token)? {
         let renamed = if name == from {
             to.to_string()
         } else if let Some(rest) = name.strip_prefix(&inside) {
@@ -246,6 +252,17 @@ pub fn list(
     refresh_token: &str,
     folder: &str,
 ) -> Result<Vec<String>, Error> {
+    let entries = versions(api, client, refresh_token, folder)?;
+    Ok(entries.into_iter().map(|(name, _)| name).collect())
+}
+
+/// The names of the files of a folder, and the version of each.
+pub fn versions(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    folder: &str,
+) -> Result<Vec<(String, Option<String>)>, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let prefix = if folder.is_empty() {
         String::new()
@@ -254,8 +271,8 @@ pub fn list(
     };
     Ok(entries(api, client, &token)?
         .into_iter()
-        .filter_map(|(_, name)| name.strip_prefix(&prefix).map(String::from))
-        .filter(|name| !name.is_empty() && !name.contains('/'))
+        .filter_map(|(_, name, version)| Some((name.strip_prefix(&prefix)?.to_string(), version)))
+        .filter(|(name, _)| !name.is_empty() && !name.contains('/'))
         .collect())
 }
 

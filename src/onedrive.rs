@@ -179,11 +179,22 @@ pub fn list(
     refresh_token: &str,
     folder: &str,
 ) -> Result<Vec<String>, Error> {
+    let entries = versions(api, client, refresh_token, folder)?;
+    Ok(entries.into_iter().map(|(name, _)| name).collect())
+}
+
+/// The names of a folder, and the tag of each file.
+pub fn versions(
+    api: &Api,
+    client: &Client,
+    refresh_token: &str,
+    folder: &str,
+) -> Result<Vec<(String, Option<String>)>, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let mut url = if folder.is_empty() {
-        format!("{}/children?$select=name&$top=200", api.root)
+        format!("{}/children?$select=name,eTag&$top=200", api.root)
     } else {
-        format!("{}:/children?$select=name&$top=200", item(api, folder))
+        format!("{}:/children?$select=name,eTag&$top=200", item(api, folder))
     };
     let mut names = Vec::new();
     loop {
@@ -194,11 +205,10 @@ pub fn list(
         }
         let page = json(response)?;
         let entries = page["value"].as_array().ok_or("no entries")?;
-        names.extend(
-            entries
-                .iter()
-                .filter_map(|entry| Some(entry["name"].as_str()?.to_string())),
-        );
+        names.extend(entries.iter().filter_map(|entry| {
+            let tag = entry["eTag"].as_str().map(String::from);
+            Some((entry["name"].as_str()?.to_string(), tag))
+        }));
         match page["@odata.nextLink"].as_str() {
             Some(next) if same_origin(next, &api.root) => url = next.to_string(),
             // The token must not follow a link elsewhere
