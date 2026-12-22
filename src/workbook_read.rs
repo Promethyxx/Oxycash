@@ -11,7 +11,7 @@ use crate::model::{
     parse_due, parse_percent,
 };
 use crate::money::{Money, parse_number};
-use crate::workbook::{Cell, Kind, META, Meta, Table, VERSION, tables};
+use crate::workbook::{Cell, Kind, META, Meta, Sheet, Table, VERSION, tables};
 
 pub struct Workbook {
     pub meta: Meta,
@@ -82,15 +82,10 @@ pub fn read(bytes: &[u8]) -> Result<Workbook, Error> {
             .rows()
             .map(|row| row.iter().map(cell).collect::<Vec<_>>());
         let headers: Vec<String> = rows.next().unwrap_or_default().iter().map(text).collect();
-        let width = sheet.headers.len();
-        if headers.len() < width - sheet.hidden
-            || sheet.headers[..width - sheet.hidden]
-                .iter()
-                .zip(&headers)
-                .any(|(wanted, found)| wanted.trim() != found)
-        {
+        if !headers_match(sheet, &headers) {
             return Err(Error::Unreadable);
         }
+        let width = sheet.headers.len();
         let rows = rows
             .map(|mut row| {
                 row.resize(width, Cell::from(""));
@@ -103,6 +98,19 @@ pub fn read(bytes: &[u8]) -> Result<Workbook, Error> {
         });
     }
     Ok(Workbook { meta, base, tables })
+}
+
+/// Whether the visible headers are still there. The sheet description comes from the file
+/// itself, so it is not trusted to be consistent.
+fn headers_match(sheet: &Sheet, found: &[String]) -> bool {
+    let visible = sheet.headers.len().checked_sub(sheet.hidden);
+    visible.is_some_and(|visible| {
+        found.len() >= visible
+            && sheet.headers[..visible]
+                .iter()
+                .zip(found)
+                .all(|(wanted, found)| wanted.trim() == found)
+    })
 }
 
 fn text(cell: &Cell) -> String {
@@ -741,3 +749,21 @@ pub fn changes(current: &AppData, next: &AppData, book: &Workbook) -> Vec<Change
 #[cfg(test)]
 #[path = "workbook_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn more_hidden_columns_than_headers_is_refused() {
+        let mut sheet = Sheet {
+            kind: Kind::VatRates,
+            title: "Debts".into(),
+            headers: vec!["Name".into()],
+            hidden: 1,
+        };
+        assert!(headers_match(&sheet, &[]));
+        sheet.hidden = 2;
+        assert!(!headers_match(&sheet, &["Name".to_string()]));
+    }
+}
