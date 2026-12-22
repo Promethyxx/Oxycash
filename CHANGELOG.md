@@ -1,3 +1,9 @@
+## [3.8.1] - 2026-12-22
+
+### 🚜 Refactor
+
+- *(android)* Replace Java with Kotlin for the reminder job
+
 ## [3.8.0] - 2026-12-21
 
 ### 🚀 Features
