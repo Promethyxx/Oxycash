@@ -68,6 +68,18 @@ pub struct Month {
     pub fixed: Vec<Line>,
     #[serde(default)]
     pub variables: Vec<Line>,
+    /// The lines deleted from books, left out of every total
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cancelled: Vec<Cancelled>,
+}
+
+/// A deleted line, kept as a trace of the correction.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Cancelled {
+    pub id: String,
+    pub section: Section,
+    pub line: Line,
+    pub date: String, // YYYY-MM-DD
 }
 
 impl Month {
@@ -87,5 +99,18 @@ impl Month {
             Section::Fixed => &mut self.fixed,
             Section::Variables => &mut self.variables,
         }
+    }
+
+    /// Keep the trace of a deleted line. A line that never held anything leaves none.
+    pub fn cancel(&mut self, section: Section, line: Line, date: String) {
+        if line.budget_total().is_zero() && line.payments.is_empty() {
+            return;
+        }
+        self.cancelled.push(Cancelled {
+            id: line.id.clone(),
+            section,
+            line,
+            date,
+        });
     }
 }

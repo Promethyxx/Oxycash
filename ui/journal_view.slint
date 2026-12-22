@@ -1,7 +1,7 @@
 import { Palette } from "palette.slint";
 import { I18n } from "i18n.slint";
 
-export struct JournalRow { month: string, name: string, detail: string, amount: string, income: bool, settled: bool }
+export struct JournalRow { month: string, name: string, detail: string, amount: string, income: bool, settled: bool, cancelled: bool }
 
 component Chip inherits Rectangle {
     in property <string> label;
@@ -75,10 +75,10 @@ export component JournalView inherits Flickable {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     alignment: center;
-                    Text { text: row.name; font-size: 15px + Palette.font-offset; font-weight: 600; color: Palette.text; overflow: elide; }
+                    Text { text: row.name; font-size: 15px + Palette.font-offset; font-weight: 600; color: row.cancelled ? Palette.text3 : Palette.text; overflow: elide; }
                     Text { text: row.detail; font-size: 12px + Palette.font-offset; color: Palette.text3; overflow: elide; }
                 }
-                Text { text: row.amount; font-size: 15px + Palette.font-offset; font-weight: 700; color: row.income ? Palette.green : Palette.text; vertical-alignment: center; }
+                Text { text: row.amount; font-size: 15px + Palette.font-offset; font-weight: 700; color: row.cancelled ? Palette.text3 : row.income ? Palette.green : Palette.text; vertical-alignment: center; }
                 Text { text: row.settled ? "✓" : ""; font-size: 15px + Palette.font-offset; color: Palette.green; vertical-alignment: center; width: 14px; }
             }
         }

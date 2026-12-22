@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::compute::{rename_debt, sync_expenses_from_months};
 use crate::model::today;
-use crate::model::{Line, MONTHS, Payment, Recurring, Section, shift_due};
+use crate::model::{Line, MONTHS, Mode, Payment, Recurring, Section, shift_due};
 use crate::money::{self, Money};
 use crate::push::{
     push_categories, push_charts, push_debts, push_exercise, push_expenses, push_journal,
@@ -249,8 +249,13 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             }
 
             let sec = st.sec_lines_mut(si as usize);
-            if (li as usize) < sec.len() {
-                sec.remove(li as usize);
+            let removed = ((li as usize) < sec.len()).then(|| sec.remove(li as usize));
+            if let Some(line) = removed
+                && st.storage.data.mode() == Mode::Accounting
+                && let Some(month) = st.storage.data.months.get_mut(&mk)
+            {
+                let today = jiff::ZonedDateTime::now().date().to_string();
+                month.cancel(section, line, today);
             }
             st.collapse_lines(si as usize);
             st.ensure_expanded();

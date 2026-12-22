@@ -1,7 +1,7 @@
 use slint::{ModelRc, VecModel};
 
 use crate::i18n::tr;
-use crate::model::{AppData, Line, MONTHS, fmt};
+use crate::model::{AppData, Line, MONTHS, Section, fmt};
 use crate::money::Money;
 use crate::state::AppState;
 use crate::{AppWindow, JournalRow};
@@ -18,6 +18,7 @@ pub struct Entry {
     pub amount: Money,
     pub income: bool,
     pub settled: bool,
+    pub cancelled: bool,
 }
 
 fn matches(entry: &Entry, query: &str) -> bool {
@@ -70,10 +71,30 @@ pub fn entries(
                     amount: bank + cash,
                     income: is_income,
                     settled: line.settled(),
+                    cancelled: false,
                 };
                 if matches(&entry, query) {
                     found.push(entry);
                 }
+            }
+        }
+        for trace in &month.cancelled {
+            let is_income = trace.section == Section::Income;
+            if (is_income && !income) || (!is_income && !expenses) {
+                continue;
+            }
+            let (bank, cash) = trace.line.budget();
+            let entry = Entry {
+                month: label.clone(),
+                name: trace.line.name.clone(),
+                detail: format!("{} {}", tr(lang, "jr_cancelled"), trace.date),
+                amount: bank + cash,
+                income: is_income,
+                settled: false,
+                cancelled: true,
+            };
+            if matches(&entry, query) {
+                found.push(entry);
             }
         }
     }
@@ -92,7 +113,7 @@ pub fn push_journal(
     let total = |wanted: bool| -> Money {
         found
             .iter()
-            .filter(|e| e.income == wanted)
+            .filter(|e| e.income == wanted && !e.cancelled)
             .map(|e| e.amount)
             .sum()
     };
@@ -107,6 +128,7 @@ pub fn push_journal(
             amount: fmt(e.amount).into(),
             income: e.income,
             settled: e.settled,
+            cancelled: e.cancelled,
         })
         .collect();
     window.set_journal_rows(ModelRc::new(VecModel::from(rows)));
@@ -135,5 +157,23 @@ mod tests {
         assert_eq!(entries(&data, "en", "rent", true, true).len(), 1);
         assert_eq!(entries(&data, "en", "jan", true, true).len(), 2);
         assert!(entries(&data, "en", "zzz", true, true).is_empty());
+    }
+
+    #[test]
+    fn a_cancelled_line_stays_in_the_journal_only() {
+        let mut data = AppData::new_empty();
+        let month = data.months.entry("JAN".to_string()).or_default();
+        let line = Line {
+            name: "Rent".into(),
+            bank: 40.0.into(),
+            ..Line::default()
+        };
+        month.cancel(Section::Fixed, line, "2026-01-05".into());
+        month.cancel(Section::Fixed, Line::default(), "2026-01-05".into());
+        assert_eq!(month.cancelled.len(), 1);
+        assert_eq!(crate::compute::compute_summary(month).expenses, Money::ZERO);
+        let found = entries(&data, "en", "", true, true);
+        assert!(found.iter().all(|e| e.cancelled));
+        assert_eq!(found.len(), 1);
     }
 }
