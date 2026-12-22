@@ -5,6 +5,36 @@ mod year_tests {
     use crate::money::Money;
 
     #[test]
+    fn a_closed_year_keeps_its_months() {
+        let dir = std::env::temp_dir().join(format!("oxycash-closed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+        };
+        storage.load();
+        storage.data.months.entry("JAN".into()).or_default().name = "January".into();
+        storage.save();
+        let year = storage.cfg.year;
+        storage.data.books.close(year, "2026-12-31".into());
+        storage.data.months.entry("JAN".into()).or_default().name = "Changed".into();
+        storage.save();
+        assert_eq!(storage.data.months["JAN"].name, "January");
+        storage.data.books.reopen(year, "2027-01-02");
+        storage.data.months.entry("JAN".into()).or_default().name = "Changed".into();
+        storage.save();
+        assert_eq!(storage.data.months["JAN"].name, "Changed");
+    }
+
+    #[test]
     fn each_year_keeps_its_months_and_shares_the_rest() {
         let has_category =
             |data: &AppData, name: &str| data.categories.iter().any(|c| c.name == name);

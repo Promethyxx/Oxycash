@@ -17,7 +17,12 @@ export global Exercise {
     in property <string> carried-bank;
     in property <string> carried-cash;
     in property <string> available;
+    in property <string> closed;
+    in property <bool> frozen;
+    in property <bool> locked;
     callback set-opening(string, string);
+    callback toggle-closed();
+    callback export-report();
     callback set-start-month(int);
 }
 
@@ -61,6 +66,12 @@ export component ExerciseView inherits Flickable {
             Figure { label: I18n.ex-receivables; value: Exercise.receivables; }
             Figure { label: I18n.ex-debts; value: Exercise.debts; }
             Figure { label: I18n.ex-net; value: Exercise.net; strong: true; }
+        }
+
+        Card {
+            if Exercise.closed != "" : Text { text: I18n.ex-closed + " " + Exercise.closed; font-size: 14px + Palette.font-offset; color: Palette.amber; }
+            ActionBtn { label: Exercise.closed == "" ? I18n.ex-close : I18n.ex-reopen; clicked => { Exercise.toggle-closed(); } }
+            ActionBtn { label: I18n.ex-pdf; bg-color: Palette.teal; text-color: #1a1a1a; clicked => { Exercise.export-report(); } }
         }
     }
 }

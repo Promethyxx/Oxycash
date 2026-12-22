@@ -504,6 +504,7 @@ export component MonthView inherits Rectangle {
                         }
                     }
                 }
+                if Exercise.locked : Text { text: I18n.ex-locked; font-size: 13px + Palette.font-offset; color: Palette.amber; wrap: word-wrap; }
                 // Cards row 1
                 HorizontalLayout { spacing: 8px;
                     SummaryCard { width: (root.width - 40px) / 2; label: I18n.card-income; row1-label: I18n.col-bank; row2-label: I18n.col-cash; row1-val: sum-income-b; row2-val: sum-income-c; total: sum-income; total-color: sum-income-col; }

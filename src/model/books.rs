@@ -14,6 +14,17 @@ pub struct Books {
     pub opening_bank: Money,
     #[serde(default)]
     pub opening_cash: Money,
+    /// Every closing of a financial year, the reopened ones included
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub closed: Vec<Closing>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Closing {
+    pub exercise: i16,
+    pub date: String, // YYYY-MM-DD
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reopened: String,
 }
 
 impl Books {

@@ -2,7 +2,7 @@
 use std::collections::HashMap;
 
 use crate::compute::{compute_summary, debt_charges, debt_stats};
-use crate::model::{AppData, Books, MONTHS, Month};
+use crate::model::{AppData, Books, Closing, MONTHS, Month};
 use crate::money::Money;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -68,6 +68,15 @@ pub fn carried(data: &AppData, shown: i16, at: (i16, usize)) -> Option<Funds> {
     Some(funds)
 }
 
+pub fn month_at(data: &AppData, shown: i16, (year, month): (i16, usize)) -> Option<&Month> {
+    let months = if year == shown {
+        &data.months
+    } else {
+        data.other_months.get(&year)?
+    };
+    months.get(*MONTHS.get(month)?)
+}
+
 /// The money, the receivables and the debts at the end of a financial year.
 pub fn statement(data: &AppData, shown: i16, exercise: i16) -> Statement {
     let end = data
@@ -112,6 +121,35 @@ impl Books {
     pub fn months_of(&self, exercise: i16) -> impl Iterator<Item = (i16, usize)> {
         let first = usize::from(self.start_month()) - 1;
         (first..first + 12).map(move |m| (exercise + (m / 12) as i16, m % 12))
+    }
+
+    pub fn closed_on(&self, exercise: i16) -> Option<&str> {
+        self.closed
+            .iter()
+            .find(|c| c.exercise == exercise && c.reopened.is_empty())
+            .map(|c| c.date.as_str())
+    }
+
+    pub fn is_closed(&self, year: i16, month: usize) -> bool {
+        self.closed_on(self.exercise_of(year, month)).is_some()
+    }
+
+    pub fn close(&mut self, exercise: i16, date: String) {
+        if self.closed_on(exercise).is_none() {
+            self.closed.push(Closing {
+                exercise,
+                date,
+                reopened: String::new(),
+            });
+        }
+    }
+
+    pub fn reopen(&mut self, exercise: i16, date: &str) {
+        for closing in &mut self.closed {
+            if closing.exercise == exercise && closing.reopened.is_empty() {
+                closing.reopened = date.to_string();
+            }
+        }
     }
 
     pub fn exercise_label(&self, exercise: i16) -> String {

@@ -26,6 +26,8 @@ pub fn push_exercise(window: &AppWindow, state: &AppState) {
         )
         .into(),
     );
+    view.set_closed(books.closed_on(exercise).unwrap_or_default().into());
+    view.set_frozen(!books.closed.is_empty());
     view.set_label(books.exercise_label(exercise).into());
     let year = state.storage.cfg.year;
     let opening = books.opening_exercise == exercise;
@@ -56,6 +58,7 @@ pub fn push_carried(window: &AppWindow, state: &AppState) {
     let before = shown.and_then(|month| carried(data, year, (year, month)));
     let after =
         shown.and_then(|month| carried(data, year, (year + (month / 11) as i16, (month + 1) % 12)));
+    view.set_locked(shown.is_some_and(|month| data.books.is_closed(year, month)));
     view.set_has_carried(after.is_some());
     let before = before.unwrap_or_default();
     let after = after.unwrap_or_default();

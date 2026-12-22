@@ -6,6 +6,7 @@ mod ui {
 }
 pub use ui::*;
 
+mod annual_report;
 mod applock;
 mod callbacks_budget;
 mod callbacks_cloud;
@@ -40,6 +41,7 @@ mod nextcloud;
 mod notify;
 mod oauth;
 mod onedrive;
+mod pdf;
 mod profiles;
 mod push;
 mod rates;

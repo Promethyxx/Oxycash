@@ -287,4 +287,17 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_ex_net, "ex_net");
     set!(set_card_available, "card_available");
     set!(set_jr_cancelled, "jr_cancelled");
+    set!(set_ex_report, "ex_report");
+    set!(set_ex_opening_balance, "ex_opening_balance");
+    set!(set_ex_income, "ex_income");
+    set!(set_ex_spending, "ex_spending");
+    set!(set_ex_result, "ex_result");
+    set!(set_ex_journal, "ex_journal");
+    set!(set_ex_other, "ex_other");
+    set!(set_ex_signatures, "ex_signatures");
+    set!(set_ex_closed, "ex_closed");
+    set!(set_ex_close, "ex_close");
+    set!(set_ex_reopen, "ex_reopen");
+    set!(set_ex_locked, "ex_locked");
+    set!(set_ex_pdf, "ex_pdf");
 }

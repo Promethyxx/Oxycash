@@ -25,7 +25,7 @@ use crate::years::ProfileBundle;
 use crate::{AppWindow, Palette};
 
 #[cfg(not(target_os = "android"))]
-fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8]) {
+pub(crate) fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8]) {
     let Some(path) = rfd::FileDialog::new()
         .add_filter(extension, &[extension])
         .set_file_name(file)
@@ -40,10 +40,11 @@ fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8
 }
 
 #[cfg(target_os = "android")]
-fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8]) {
+pub(crate) fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, bytes: &[u8]) {
     let mime = match extension {
         "csv" => "text/csv",
         "json" => "application/json",
+        "pdf" => "application/pdf",
         _ => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     };
     match crate::downloads::save(file, mime, bytes) {

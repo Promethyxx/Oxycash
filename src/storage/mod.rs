@@ -294,6 +294,7 @@ impl Storage {
         let slug = self.cfg.active.clone();
         self.data.assign_ids();
         self.data.apply_rebates();
+        self.keep_closed_months();
         self.stamp_changes();
 
         let dir = base_dir(&self.cfg);
@@ -313,6 +314,26 @@ impl Storage {
             SyncStatus::Dav
         } else {
             SyncStatus::Local
+        }
+    }
+
+    /// The months of a closed financial year stay as they were written.
+    fn keep_closed_months(&mut self) {
+        if self.data.books.closed.is_empty() {
+            return;
+        }
+        let year = self.cfg.year;
+        let Some(disk) = self.read_doc(&years::doc(&self.cfg.active, year)) else {
+            return;
+        };
+        for (index, key) in crate::model::MONTHS.iter().enumerate() {
+            if !self.data.books.is_closed(year, index) {
+                continue;
+            }
+            match disk.months.get(*key) {
+                Some(month) => self.data.months.insert((*key).to_string(), month.clone()),
+                None => self.data.months.remove(*key),
+            };
         }
     }
 
