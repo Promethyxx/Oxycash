@@ -20,7 +20,11 @@ const CONFIG: &str = "config.json";
 const MONTHLY: &str = "months.json";
 
 /// File name and key in the budget. These belong to every year.
-const SHARED: [(&str, &str); 2] = [("dettes.json", "dettes"), ("epargne.json", "epargne")];
+const SHARED: [(&str, &str); 3] = [
+    ("dettes.json", "dettes"),
+    ("epargne.json", "epargne"),
+    ("holdings.json", "holdings"),
+];
 
 /// The same for the files found in the folder of each year.
 const YEARLY: [(&str, &str); 3] = [
@@ -444,6 +448,11 @@ mod tests {
     fn budget() -> AppData {
         let mut data = AppData::new_empty();
         data.categories.push("home".into());
+        data.holdings.push(crate::model::Holding {
+            id: "h1".into(),
+            asset: "XAU".into(),
+            amount: 2.5,
+        });
         let month = data.months.entry("FEB".into()).or_default();
         month.fixed.push(Line::new("rent"));
         data
@@ -460,13 +469,15 @@ mod tests {
             let mut data = budget();
             if doc != "home" {
                 data.categories.clear();
+                data.holdings.clear();
             }
             let files = split(doc, &data.to_json()).unwrap_or_default();
             assert!(files.keys().all(|name| names(doc).contains(name)));
             assert_eq!(value(join(doc, &files)), value(Some(data.to_json())));
         }
         assert!(names("home").contains(&"2026/months.json".to_string()));
-        assert_eq!(names("home").len(), 7);
+        assert_eq!(names("home").len(), 8);
+        assert!(names("home").contains(&"holdings.json".to_string()));
         assert_eq!(names("home-2027").len(), 4);
         assert!(!names("home-2027").contains(&CONFIG.to_string()));
         assert!(names("home-2027").contains(&"2027/rabais.json".to_string()));
