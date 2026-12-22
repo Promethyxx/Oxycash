@@ -1,3 +1,18 @@
+## [3.8.2] - 2026-12-22
+
+### 🐛 Bug Fixes
+
+- *(export)* Save the JSON export as a single .json file
+- *(export)* Add payment dates to the CSV export
+
+### 📚 Documentation
+
+- Update roadmap
+
+### 🚜 Refactor
+
+- *(ui)* Group exports above imports in the settings
+
 ## [3.8.1] - 2026-12-22
 
 ### 🚜 Refactor
