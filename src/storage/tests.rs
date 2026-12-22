@@ -1,0 +1,262 @@
+#[cfg(test)]
+mod year_tests {
+    use super::super::*;
+    use crate::model::{Debt, Line, Payment};
+    use crate::money::Money;
+
+    #[test]
+    fn each_year_keeps_its_months_and_shares_the_rest() {
+        let has_category =
+            |data: &AppData, name: &str| data.categories.iter().any(|c| c.name == name);
+        let dir = std::env::temp_dir().join(format!("oxycash-years-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+        };
+        let fixed = |data: &AppData| -> Vec<(String, Money)> {
+            data.months
+                .get("JAN")
+                .map(|m| m.fixed.iter().map(|l| (l.name.clone(), l.paid())).collect())
+                .unwrap_or_default()
+        };
+
+        storage.load();
+        let month = storage.data.months.entry("JAN".into()).or_default();
+        month.fixed.push(Line {
+            bank: 100.0.into(),
+            debt_id: None,
+            payments: vec![Payment {
+                date: "2026-01-02".into(),
+                amount: 100.0.into(),
+                quick: false,
+                bank_id: String::new(),
+            }],
+            ..Line::new("rent")
+        });
+        month.variables.push(Line {
+            bank: 40.0.into(),
+            debt_id: Some("d1".into()),
+            payments: vec![Payment {
+                date: "2026-01-03".into(),
+                amount: 40.0.into(),
+                quick: false,
+                bank_id: String::new(),
+            }],
+            ..Line::new("loan")
+        });
+        storage.data.debts.push(Debt {
+            id: "d1".into(),
+            ..Debt::default()
+        });
+        storage.save();
+
+        storage.cfg.year = 2027;
+        storage.load();
+        assert_eq!(fixed(&storage.data), [("rent".to_string(), Money::ZERO)]);
+        assert_eq!(storage.data.debts.len(), 1);
+        assert_eq!(storage.data.paid_elsewhere.get("d1"), Some(&40.0.into()));
+
+        storage.data.categories.push("home".into());
+        let month = storage.data.months.entry("JAN".into()).or_default();
+        month.fixed.push(Line::new("new in 2027"));
+        storage.save();
+
+        storage.cfg.year = BASE_YEAR;
+        storage.load();
+        assert_eq!(fixed(&storage.data), [("rent".to_string(), 100.0.into())]);
+        assert!(has_category(&storage.data, "home"));
+
+        let exported = storage
+            .export_json("default", 2027)
+            .and_then(|json| AppData::from_json(&json).ok())
+            .unwrap_or_default();
+        assert_eq!(fixed(&exported).len(), 2);
+        assert!(has_category(&exported, "home"));
+        assert!(storage.export_json("default", 2030).is_none());
+
+        // A whole profile becomes a new one
+        let bundle = storage
+            .export_profile("default")
+            .and_then(|json| serde_json::from_str::<ProfileBundle>(&json).ok());
+        assert!(bundle.is_some());
+        let slug = bundle
+            .map(|b| storage.import_profile(b))
+            .unwrap_or_default();
+        assert_eq!(slug, "default_2");
+        let copy = storage
+            .export_json(&slug, 2027)
+            .and_then(|json| AppData::from_json(&json).ok())
+            .unwrap_or_default();
+        assert_eq!(fixed(&copy).len(), 2);
+        assert!(has_category(&copy, "home"));
+
+        // A single year goes into another profile without replacing its lists
+        let club = storage.add_profile("club");
+        storage.store(
+            &club,
+            AppData {
+                categories: vec!["club".into()],
+                ..AppData::new_empty()
+            },
+        );
+        assert!(storage.import_year(&club, 2015, &exported));
+        let imported = storage
+            .export_json(&club, 2015)
+            .and_then(|json| AppData::from_json(&json).ok())
+            .unwrap_or_default();
+        assert_eq!(fixed(&imported).len(), 2);
+        assert!(has_category(&imported, "club"));
+        assert_eq!(imported.debts.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod reset_tests {
+    use super::super::*;
+
+    #[test]
+    fn a_reset_empties_every_year_and_keeps_a_copy() {
+        let dir = std::env::temp_dir().join(format!("oxycash-reset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+        };
+        storage.load();
+        storage.data.categories.push("home".into());
+        storage.save();
+        let mut later = AppData::new_empty();
+        later
+            .months
+            .entry("JAN".into())
+            .or_default()
+            .fixed
+            .push(crate::model::Line::new("rent"));
+        storage.store("default-2027", later);
+
+        assert!(storage.reset());
+        let categories = storage.read_doc("default").map(|d| d.categories);
+        let fixed = storage
+            .read_doc("default-2027")
+            .and_then(|d| d.months.get("JAN").map(|m| m.fixed.len()));
+        let copies = std::fs::read_dir(backup_dir(&storage.cfg)).map(|d| d.count());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(categories, Some(Vec::new()));
+        assert_eq!(fixed, Some(0));
+        assert_eq!(copies.ok(), Some(1));
+    }
+}
+
+#[cfg(test)]
+mod corruption_tests {
+    use super::super::*;
+
+    #[test]
+    fn a_corrupted_file_is_kept_aside() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-corrupt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("oxycash_default.json"), "{\"months\":")?;
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+        };
+        storage.load();
+
+        let mut kept = Vec::new();
+        for entry in std::fs::read_dir(&dir)? {
+            let path = entry?.path();
+            if path.to_string_lossy().contains(".json.corrupt-") {
+                kept.push(std::fs::read_to_string(path)?);
+            }
+        }
+        std::fs::remove_dir_all(&dir)?;
+        assert_eq!(kept, ["{\"months\":"]);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::super::*;
+
+    #[test]
+    fn local_edits_follow_a_remote_rename() {
+        let dir = std::env::temp_dir().join(format!("oxycash-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let profile = |slug: &str, name: &str| Profile {
+            slug: slug.into(),
+            name: name.into(),
+            updated: 0,
+        };
+        let storage_cfg = Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            profiles: vec![profile("old", "Old")],
+            active: "old".into(),
+            ..Config::default()
+        };
+        let mut storage = Storage {
+            cfg: storage_cfg,
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+        };
+        storage.store(
+            "old",
+            AppData {
+                categories: vec!["offline edit".into()],
+                ..AppData::new_empty()
+            },
+        );
+
+        let remote = [
+            ProfileEntry::tombstone("old", 10, Some("new".into())),
+            ProfileEntry {
+                slug: "new".into(),
+                name: "New".into(),
+                updated: 10,
+                deleted: false,
+                renamed_to: None,
+            },
+        ];
+        let sync = ProfileSync::new(&storage.cfg.entries(), &remote, false);
+        assert_eq!(storage.apply_profiles(&sync), ProfileChange::Active);
+        assert_eq!(storage.cfg.active, "new");
+
+        let kept = storage
+            .read_doc("new")
+            .map(|data| data.categories)
+            .unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(kept, ["offline edit"]);
+    }
+}
