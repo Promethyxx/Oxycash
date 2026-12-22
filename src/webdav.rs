@@ -161,11 +161,20 @@ pub fn log_dav(cfg: &Config, msg: &str) {
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_LOG_BYTES) {
         let _ = std::fs::rename(&path, path.with_extension("log.1"));
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
     {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    if let Ok(mut f) = options.open(&path) {
+        // A log written by an earlier version may be readable by others
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
         use std::io::Write;
         let _ = f.write_all(line.as_bytes());
     }
@@ -763,6 +772,27 @@ mod tests {
     fn an_oversized_body_is_refused_not_truncated() {
         assert!(read_limited("abcd".as_bytes(), 4).is_ok_and(|text| text == "abcd"));
         assert!(read_limited("abcde".as_bytes(), 4).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_log_is_private() -> std::io::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("oxycash-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cfg = Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            ..Config::default()
+        };
+        log_dav(&cfg, "first");
+        let path = base_dir(&cfg).join("dav.log");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))?;
+        log_dav(&cfg, "second");
+        assert_eq!(
+            std::fs::metadata(&path)?.permissions().mode() & 0o777,
+            0o600
+        );
+        std::fs::remove_dir_all(&dir)
     }
 
     #[test]
