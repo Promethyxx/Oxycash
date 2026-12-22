@@ -46,6 +46,7 @@ mod onedrive;
 mod pdf;
 mod profiles;
 mod push;
+mod qr_bill;
 mod rates;
 mod rebates;
 mod reminders;

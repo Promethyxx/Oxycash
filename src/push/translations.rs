@@ -311,4 +311,11 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_ex_add_member, "ex_add_member");
     set!(set_ex_create_fees, "ex_create_fees");
     set!(set_ex_fee_label, "ex_fee_label");
+    set!(set_ex_payee, "ex_payee");
+    set!(set_ex_iban, "ex_iban");
+    set!(set_ex_invoices, "ex_invoices");
+    set!(set_ex_qr_iban, "ex_qr_iban");
+    set!(set_ex_qr_currency, "ex_qr_currency");
+    set!(set_ex_qr_address, "ex_qr_address");
+    set!(set_ex_qr_amount, "ex_qr_amount");
 }

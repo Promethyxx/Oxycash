@@ -4,6 +4,8 @@ import { Card, ActionBtn } from "settings_widgets.slint";
 
 export struct MemberRow { name: string, street: string, number: string, zip: string, city: string, country: string, fee: string, state: int }
 
+export struct InvoiceRow { id: string, name: string, amount: string }
+
 export component Field inherits VerticalLayout {
     in property <string> label;
     in property <string> value;
@@ -36,6 +38,11 @@ export global Members {
     callback delete(int);
     callback edit(int, string, string);
     callback create-fees();
+    in property <[InvoiceRow]> invoices;
+    in property <MemberRow> payee;
+    in property <string> iban;
+    callback edit-payee(string, string);
+    callback qr-bill(string);
 }
 
 export component MembersCard inherits Card {
@@ -66,4 +73,33 @@ export component MembersCard inherits Card {
 
     ActionBtn { label: I18n.ex-add-member; clicked => { Members.add(); } }
     ActionBtn { label: I18n.ex-create-fees; clicked => { Members.create-fees(); } }
+}
+
+export component PayeeCard inherits Card {
+    title: I18n.ex-payee;
+
+    Field { label: I18n.ex-iban; value: Members.iban; commit(v) => { Members.edit-payee("iban", v); } }
+    Field { label: I18n.ex-name; value: Members.payee.name; commit(v) => { Members.edit-payee("name", v); } }
+    HorizontalLayout {
+        spacing: 6px;
+        Field { label: I18n.ex-street; value: Members.payee.street; horizontal-stretch: 1; commit(v) => { Members.edit-payee("street", v); } }
+        Field { label: I18n.ex-number; value: Members.payee.number; width: 60px; commit(v) => { Members.edit-payee("number", v); } }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Field { label: I18n.ex-zip; value: Members.payee.zip; width: 80px; commit(v) => { Members.edit-payee("zip", v); } }
+        Field { label: I18n.ex-city; value: Members.payee.city; horizontal-stretch: 1; commit(v) => { Members.edit-payee("city", v); } }
+        Field { label: I18n.ex-country; value: Members.payee.country; width: 60px; commit(v) => { Members.edit-payee("country", v); } }
+    }
+}
+
+export component InvoicesCard inherits Card {
+    title: I18n.ex-invoices;
+
+    for invoice in Members.invoices : HorizontalLayout {
+        spacing: 8px;
+        Text { text: invoice.name; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; font-size: 14px + Palette.font-offset; color: Palette.text; }
+        Text { text: invoice.amount; vertical-alignment: center; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.text; }
+        ActionBtn { label: "QR"; clicked => { Members.qr-bill(invoice.id); } }
+    }
 }

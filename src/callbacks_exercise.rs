@@ -7,6 +7,7 @@ use crate::members;
 use crate::model::{MONTHS, Member};
 use crate::money;
 use crate::push::push_exercise;
+use crate::qr_bill::{self, Bill, Problem};
 use crate::state::{AppState, Shared, lock};
 use crate::ui_helpers::show_toast;
 use crate::{AppWindow, Exercise, Members};
@@ -173,6 +174,77 @@ fn register_members(window: &AppWindow, state: &Shared) {
             }
         });
     }
+    {
+        let state = state.clone();
+        view.on_edit_payee(move |field, value| {
+            let mut st = lock(&state);
+            let books = &mut st.storage.data.books;
+            let before = books.clone();
+            if field == "iban" {
+                books.iban = qr_bill::compact(&value);
+            } else {
+                if books.payee.country.is_empty() {
+                    books.payee.country = "CH".to_string();
+                }
+                books.payee.set(&field, &value);
+            }
+            if *books != before {
+                st.storage.save();
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        let weak = window.as_weak();
+        view.on_qr_bill(move |id| {
+            let Some(w) = weak.upgrade() else {
+                return;
+            };
+            let st = lock(&state);
+            let lang = st.storage.cfg.lang.clone();
+            let result = bill_of(&st, &id);
+            drop(st);
+            match result {
+                Ok((file, bytes)) => save_file(&w, &lang, &file, "pdf", &bytes),
+                Err(problem) => show_toast(&w, &tr(&lang, problem)),
+            }
+        });
+    }
+}
+
+/// The file of the QR-bill of an invoice, or the key of what is missing for it.
+fn bill_of(state: &AppState, id: &str) -> Result<(String, Vec<u8>), &'static str> {
+    let data = &state.storage.data;
+    let (debt, left) = members::open_invoices(data)
+        .into_iter()
+        .find(|(d, _)| d.id == id)
+        .ok_or("ex_qr_amount")?;
+    let debtor = members::client_of(&data.members, debt).ok_or("ex_qr_address")?;
+    let today = jiff::ZonedDateTime::now().date().to_string();
+    let bill = Bill {
+        iban: &data.books.iban,
+        creditor: &data.books.payee,
+        debtor,
+        amount: left,
+        currency: &state.storage.cfg.currency,
+        invoice: &debt.id,
+        message: &debt.rep,
+        date: &today,
+        due: &debt.date,
+    };
+    bill.check().map_err(|problem| match problem {
+        Problem::Iban => "ex_qr_iban",
+        Problem::Currency => "ex_qr_currency",
+        Problem::Address => "ex_qr_address",
+        Problem::Amount => "ex_qr_amount",
+    })?;
+    let name: String = debtor
+        .name
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect();
+    let bytes = qr_bill::document(&bill, &state.storage.cfg.lang).map_err(|_| "t_error")?;
+    Ok((format!("QR_{name}_{today}.pdf"), bytes))
 }
 
 fn shown_exercise(state: &AppState) -> i16 {

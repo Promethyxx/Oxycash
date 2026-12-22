@@ -29,6 +29,7 @@ jiff = "1"
 keyring-core = "1.1"
 lopdf = { version = "0.48.0", default-features = false }
 png = { version = "0.18", optional = true }
+qrcode = { version = "0.15.0", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "blocking", "json"] }
 roxmltree = "0.21.3"
 rust_xlsxwriter = { version = "0.106.0", default-features = false }
