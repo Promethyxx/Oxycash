@@ -169,3 +169,16 @@ fn a_cell_that_cannot_be_read_is_named() {
 fn another_file_is_refused() {
     assert!(read(b"not a workbook").is_err());
 }
+
+#[test]
+fn more_hidden_columns_than_headers_is_refused() {
+    let mut sheet = Sheet {
+        kind: Kind::VatRates,
+        title: "Debts".into(),
+        headers: vec!["Name".into()],
+        hidden: 1,
+    };
+    assert!(headers_match(&sheet, &[]));
+    sheet.hidden = 2;
+    assert!(!headers_match(&sheet, &["Name".to_string()]));
+}
