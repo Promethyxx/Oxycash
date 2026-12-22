@@ -62,6 +62,7 @@ pub fn read(file: &str, bytes: &[u8]) -> Option<Statement> {
     let extension = file.rsplit('.').next().unwrap_or_default().to_lowercase();
     let statement = match extension.as_str() {
         "xlsx" | "xlsm" => Statement::Table(table(sheet(bytes)?)?),
+        "xml" => Statement::Operations(crate::camt::read(&decode(bytes))),
         "ofx" | "qfx" => Statement::Operations(ofx(&decode(bytes))),
         _ => Statement::Table(table(csv(&decode(bytes)))?),
     };
@@ -79,12 +80,12 @@ fn decode(bytes: &[u8]) -> String {
     }
 }
 
-fn identifier(parts: &[&str]) -> String {
+pub(crate) fn identifier(parts: &[&str]) -> String {
     let digest = Sha256::digest(parts.join("\u{1f}").as_bytes());
     digest.iter().take(12).map(|b| format!("{b:02x}")).collect()
 }
 
-fn label_of(text: &str) -> String {
+pub(crate) fn label_of(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ").chars().take(LABEL_LENGTH).collect()
 }

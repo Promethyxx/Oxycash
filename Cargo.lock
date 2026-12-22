@@ -25,6 +25,7 @@ dependencies = [
  "png",
  "reqwest",
  "rfd",
+ "roxmltree",
  "rust_xlsxwriter",
  "rustls",
  "serde",

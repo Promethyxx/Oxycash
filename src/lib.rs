@@ -17,6 +17,7 @@ mod callbacks_misc;
 mod callbacks_rates;
 mod callbacks_rebates;
 mod callbacks_settings;
+mod camt;
 mod compute;
 mod config;
 mod conflicts;

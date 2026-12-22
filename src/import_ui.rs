@@ -109,8 +109,8 @@ fn open(window: &AppWindow, state: &AppState, pending: &mut Pending) {
     let lang = &state.storage.cfg.lang;
     let Some(path) = rfd::FileDialog::new()
         .add_filter(
-            "OFX, CSV, XLSX",
-            &["ofx", "qfx", "csv", "txt", "xlsx", "xlsm"],
+            "camt.053, OFX, CSV, XLSX",
+            &["xml", "ofx", "qfx", "csv", "txt", "xlsx", "xlsm"],
         )
         .pick_file()
     else {
