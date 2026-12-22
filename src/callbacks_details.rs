@@ -21,7 +21,7 @@ const MAX_REMINDER_DAYS: i32 = 60;
 /// Lock the screen if a master password is set, otherwise announce right away.
 pub fn start(window: &AppWindow, state: &AppState) {
     let cfg = &state.storage.cfg;
-    let locked = !cfg.master_hash.is_empty() || !cfg.master_key.is_empty();
+    let locked = cfg.has_password();
     AppLock::get(window).set_locked(locked);
     if !locked {
         opened(state);
@@ -58,12 +58,13 @@ fn open_data(st: &mut AppState, password: &str) -> bool {
         encrypt_files(st, &key);
     } else if applock::verify(password, &cfg.master_hash) {
         // A password set before the files were encrypted
-        if let Some((key, wrapped)) = new_key(password) {
-            st.storage.cfg.master_key = wrapped;
-            save_config(&st.storage.cfg);
-            crypt::set_key(Some(key));
-            encrypt_files(st, &key);
-        }
+        let Some((key, wrapped)) = new_key(password) else {
+            return false;
+        };
+        st.storage.cfg.master_key = wrapped;
+        save_config(&st.storage.cfg);
+        crypt::set_key(Some(key));
+        encrypt_files(st, &key);
     } else {
         return false;
     }
@@ -86,8 +87,13 @@ fn change_password(st: &mut AppState, current: &str, new: &str) -> Option<()> {
     // Already open: the wrapped key only tells the key that is in use
     let old = crypt::unwrap_key(current, &st.storage.cfg.master_key);
     if new.is_empty() {
-        if let Some(key) = old {
-            st.storage.convert_files(&key, false).ok()?;
+        if let Some(key) = old
+            && let Err(e) = st.storage.convert_files(&key, false)
+        {
+            log_dav(&st.storage.cfg, &format!("decrypt: {e}"));
+            // The password stays, so do the encrypted files
+            encrypt_files(st, &key);
+            return None;
         }
         st.storage.cfg.master_hash.clear();
         st.storage.cfg.master_key.clear();

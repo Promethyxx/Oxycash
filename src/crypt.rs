@@ -223,8 +223,8 @@ fn data_files(folder: &Path, any_json: bool) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// Encrypt, or decrypt, every data file of these folders.
-/// A file written with another key is left as it is.
+/// Encrypt, or decrypt, every data file of these folders. Decrypting fails on a file that
+/// cannot be opened with this key, except a copy already set aside as corrupt.
 pub fn convert(folders: &[PathBuf], key: &Key, encrypt: bool) -> io::Result<()> {
     for folder in folders {
         for path in data_files(folder, false)? {
@@ -259,8 +259,15 @@ fn convert_file(path: &Path, key: &Key, encrypt: bool) -> io::Result<()> {
     if encrypt {
         let sealed = seal(key, &content).ok_or_else(|| io::Error::other("cannot encrypt"))?;
         replace(path, &sealed)?;
-    } else if let Ok(text) = open(Some(key), content) {
-        replace(path, &text)?;
+    } else {
+        match open(Some(key), content) {
+            Ok(text) => replace(path, &text)?,
+            Err(_) if path.to_string_lossy().contains(".json.corrupt-") => {}
+            Err(e) => {
+                let text = format!("{}: {e}", path.display());
+                return Err(io::Error::new(e.kind(), text));
+            }
+        }
     }
     Ok(())
 }
@@ -313,6 +320,25 @@ mod tests {
 
         convert(std::slice::from_ref(&dir), &key, false)?;
         assert_eq!(std::fs::read_to_string(&data)?, "rent 1200");
+        std::fs::remove_dir_all(&dir)
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_decrypted_stops_the_removal() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-foreign-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        let copy = dir.join("oxycash_a.json.corrupt-1");
+        std::fs::write(&copy, "rent 1200")?;
+        convert(std::slice::from_ref(&dir), &[2; 32], true)?;
+        convert(std::slice::from_ref(&dir), &[1; 32], false)?;
+
+        let data = dir.join("oxycash_a.json");
+        std::fs::write(&data, "rent 1200")?;
+        convert(std::slice::from_ref(&dir), &[2; 32], true)?;
+        let sealed = std::fs::read_to_string(&data)?;
+        assert!(convert(std::slice::from_ref(&dir), &[1; 32], false).is_err());
+        assert_eq!(std::fs::read_to_string(&data)?, sealed);
         std::fs::remove_dir_all(&dir)
     }
 

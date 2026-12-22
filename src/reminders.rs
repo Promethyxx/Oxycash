@@ -154,7 +154,7 @@ pub struct Message {
 impl Snapshot {
     /// With a master password, only the due dates leave the encrypted files.
     pub fn new(years: &[&AppData], cfg: &Config) -> Self {
-        let hidden = !cfg.master_hash.is_empty() || !cfg.master_key.is_empty();
+        let hidden = cfg.has_password();
         let mut entries: Vec<Entry> = years
             .iter()
             .flat_map(|data| {

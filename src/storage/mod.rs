@@ -123,7 +123,7 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
 impl Storage {
     pub fn new() -> Self {
         let cfg = load_config();
-        crypt::start(!cfg.master_key.is_empty());
+        crypt::start(cfg.has_password());
         Self {
             cfg,
             data: AppData::default(),

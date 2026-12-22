@@ -278,6 +278,11 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Whether the data asks for a password, including one set before files were encrypted.
+    pub fn has_password(&self) -> bool {
+        !self.master_hash.is_empty() || !self.master_key.is_empty()
+    }
+
     /// The tabs shown before they became a setting of each profile.
     pub fn legacy_tabs(&self) -> Tabs {
         Tabs {
@@ -818,6 +823,14 @@ pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_password_set_before_encryption_still_locks() {
+        let mut cfg = Config::default();
+        assert!(!cfg.has_password());
+        cfg.master_hash = "set".into();
+        assert!(cfg.has_password());
+    }
 
     #[test]
     fn only_the_thirty_newest_backups_of_a_document_are_kept() {
