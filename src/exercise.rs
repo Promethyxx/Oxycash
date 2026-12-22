@@ -186,8 +186,10 @@ mod tests {
         data.books.opening_exercise = 2026;
         data.books.opening_bank = 100.0.into();
         let mut march = Month::default();
-        let mut line = crate::model::Line::default();
-        line.bank = 50.0.into();
+        let mut line = crate::model::Line {
+            bank: 50.0.into(),
+            ..Default::default()
+        };
         line.payments.push(crate::model::Payment {
             amount: 50.0.into(),
             date: String::new(),

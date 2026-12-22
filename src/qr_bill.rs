@@ -151,7 +151,7 @@ fn grouped(text: &str, size: usize, from_end: bool) -> String {
     let first = if from_end { chars.len() % size } else { 0 };
     let mut out = String::new();
     for (i, c) in chars.iter().enumerate() {
-        if i > 0 && (i + size - first) % size == 0 {
+        if i > 0 && (i + size - first).is_multiple_of(size) {
             out.push(' ');
         }
         out.push(*c);
@@ -357,7 +357,7 @@ pub fn document(bill: &Bill, lang: &str) -> Result<Vec<u8>, Error> {
         y,
         sizes,
         words.reference,
-        &[reference.clone()],
+        std::slice::from_ref(&reference),
     );
     block(&mut page, 5.0, y, sizes, words.payer, &payer);
     page.text(5.0 * MM, 33.0 * MM, 6.0, true, words.currency);

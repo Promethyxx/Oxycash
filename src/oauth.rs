@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use url::{Url, form_urlencoded};
 
 pub const PORT: u16 = 53682;
-/// Start of the error returned when the sign-in cannot listen on `PORT`.
 
 const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\">\
 <title>Oxycash</title><p style=\"font:18px sans-serif;text-align:center;margin-top:20vh\">✅ Oxycash<br><br>\

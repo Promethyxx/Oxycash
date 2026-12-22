@@ -479,13 +479,20 @@ mod tests {
             if doc != "home" {
                 data.categories.clear();
                 data.holdings.clear();
+            } else {
+                data.books.fiscal_start = 8;
+                data.members.push(crate::model::Member {
+                    name: "Anne".into(),
+                    ..Default::default()
+                });
             }
             let files = split(doc, &data.to_json()).unwrap_or_default();
             assert!(files.keys().all(|name| names(doc).contains(name)));
             assert_eq!(value(join(doc, &files)), value(Some(data.to_json())));
         }
         assert!(names("home").contains(&"2026/months.json".to_string()));
-        assert_eq!(names("home").len(), 8);
+        assert_eq!(names("home").len(), 9);
+        assert!(names("home").contains(&"membres.json".to_string()));
         assert!(names("home").contains(&"holdings.json".to_string()));
         assert_eq!(names("home-2027").len(), 4);
         assert!(!names("home-2027").contains(&CONFIG.to_string()));
