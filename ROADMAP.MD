@@ -6,7 +6,6 @@
 #### chore:
 - WinGet release
 #### feat:
-- Import from CSV, OFX and XLSX
 - Shares tracking
 
 ### 🔵 LATER
