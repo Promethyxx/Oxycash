@@ -1,24 +1,44 @@
-## [3.8.2] - 2026-12-22
+## [3.9.0] - 2026-12-22
+
+### 🚀 Features
+
+- *(rates)* Add a tab for currencies and precious metals from Frankfurter
+- *(books)* Let the fiscal year start in any month
+- *(books)* Add an opening balance, carry it over and show a statement of assets
+- *(books)* Keep a trace of the lines deleted in accounting mode
+- *(books)* Close a fiscal year and export a PDF report for the general assembly
+- *(import)* Read camt.053 and camt.054 statements
+- *(members)* Add members and clients and invoice their yearly fees
+- *(invoices)* Create Swiss QR-bills for open invoices
 
 ### 🐛 Bug Fixes
 
 - *(export)* Save the JSON export as a single .json file
 - *(export)* Add payment dates to the CSV export
+- *(rates)* Download the rates of entries added during a refresh
+- *(rates)* Save and synchronize the holdings with the profile
+- *(ui)* Pass amounts as formatted text to keep every cent
+- Repair what the full checks found
+- *(fuzz)* Follow the model into its folder
+- Build the screenshots feature again
+- *(books)* Show the accounting cards and a carried balance that adds up
 
 ### 📚 Documentation
 
 - Update roadmap
-
-### 🚜 Refactor
-
-- *(ui)* Group exports above imports in the settings
-
-## [3.8.1] - 2026-12-22
+- Describe the fiscal year screen and the camt import
 
 ### 🚜 Refactor
 
 - *(android)* Replace Java with Kotlin for the reminder job
-
+- *(ui)* Group exports above imports in the settings
+- *(model)* Replace section name strings with an enum
+- Replace string errors with a crate error type
+- Move the application into the library and keep main thin
+- *(model)* Split the model into submodules
+- *(storage)* Split the storage into submodules
+- *(settings)* Split the settings callbacks by topic
+- *(ui)* Split the settings view
 ## [3.8.0] - 2026-12-21
 
 ### 🚀 Features
@@ -38,6 +58,7 @@
 
 - Stop ignoring the fuzz targets folder
 - Save Android exports to Download/Oxycash
+- *(security)* Restrict local file permissions
 
 ### 📚 Documentation
 
@@ -51,6 +72,10 @@
 
 - Add fuzz targets for data and input parsing
 - Add interface tests for the main flows
+- Give each test its own data folder
+- Cover synchronisation against a local WebDAV server
+- Cover budget, debt, savings and settings actions
+- Cover import, restore and conflict settling
 
 ### ⚙️ Miscellaneous Tasks
 
@@ -58,6 +83,11 @@
 - Run fuzzing only on demand
 - Add manual OpenSSF Scorecard workflow
 - Pin actions by SHA and limit write permissions
+- Update deps
+- Sort cargo toml
+- Add test coverage and badge
+- Show per-file coverage in the coverage run
+- Lock Cargo dependency resolution
 ## [3.7.0] - 2026-12-20
 
 ### 🚀 Features
