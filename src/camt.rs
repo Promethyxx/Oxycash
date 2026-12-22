@@ -1,4 +1,6 @@
 //! The XML account statements of ISO 20022: camt.053, and camt.054 for the details.
+use std::collections::HashMap;
+
 use roxmltree::Node;
 
 use crate::import::{Operation, identifier, label_of, parse_date};
@@ -55,6 +57,10 @@ fn label(entry: Node, detail: Option<Node>, debit: bool) -> String {
     label_of(&parts.join(" "))
 }
 
+fn reference<'a>(entry: Node<'a, '_>) -> Option<&'a str> {
+    text(entry, &["AcctSvcrRef"]).or_else(|| text(entry, &["NtryRef"]))
+}
+
 fn entry_operations(account: &str, entry: Node) -> Vec<Operation> {
     let pending = text(entry, &["Sts", "Cd"]).or_else(|| text(entry, &["Sts"]));
     let booked = [["BookgDt", "Dt"], ["BookgDt", "DtTm"], ["ValDt", "Dt"]]
@@ -66,7 +72,7 @@ fn entry_operations(account: &str, entry: Node) -> Vec<Operation> {
     if pending == Some("PDNG") {
         return Vec::new();
     }
-    let reference = text(entry, &["AcctSvcrRef"]).or_else(|| text(entry, &["NtryRef"]));
+    let reference = reference(entry);
     let details: Vec<Node> = all(entry, "TxDtls").collect();
     // A collective entry is split only when its parts add up to it
     let parts: Option<Vec<f64>> = details.iter().map(|d| amount(*d)).collect();
@@ -110,9 +116,24 @@ pub fn read(text_of_file: &str) -> Vec<Operation> {
     let account = all(root, "Acct")
         .find_map(|a| text(a, &["Id", "IBAN"]))
         .unwrap_or_default();
-    all(root, "Ntry")
-        .flat_map(|entry| entry_operations(account, entry))
-        .collect()
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut operations = Vec::new();
+    for entry in all(root, "Ntry") {
+        let unreferenced = reference(entry).is_none();
+        for mut operation in entry_operations(account, entry) {
+            // Without a bank reference, two identical payments look the same: number the
+            // later ones. The first keeps the identifier of earlier versions.
+            if unreferenced {
+                let count = seen.entry(operation.id.clone()).or_default();
+                if *count > 0 {
+                    operation.id = identifier(&[&operation.id, &count.to_string()]);
+                }
+                *count += 1;
+            }
+            operations.push(operation);
+        }
+    }
+    operations
 }
 
 #[cfg(test)]
@@ -150,5 +171,16 @@ mod tests {
         );
         assert_ne!(found[0].id, found[1].id);
         assert!(read("not xml").is_empty());
+    }
+
+    #[test]
+    fn identical_payments_without_a_reference_are_all_kept() {
+        let entry = r#"<Ntry><Amt Ccy="CHF">4.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+<BookgDt><Dt>2026-03-05</Dt></BookgDt><AddtlNtryInf>Coffee</AddtlNtryInf></Ntry>"#;
+        let once = read(&format!("<Document>{entry}</Document>"));
+        let twice = read(&format!("<Document>{entry}{entry}</Document>"));
+        assert_eq!(twice.len(), 2);
+        assert_eq!(twice[0].id, once[0].id);
+        assert_ne!(twice[0].id, twice[1].id);
     }
 }
