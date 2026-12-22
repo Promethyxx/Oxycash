@@ -6,7 +6,7 @@ use reqwest::blocking::{Client, Response};
 pub use crate::dropbox::{Found, Mode};
 use crate::oauth::{self, PORT, Provider};
 use crate::secrets;
-use crate::webdav::limited_text;
+use crate::webdav::{limited_text, same_origin};
 
 const CLIENT_ID: &str = "460715fa-06e5-44d7-965f-eb1b9d3eae99";
 
@@ -200,7 +200,9 @@ pub fn list(
                 .filter_map(|entry| Some(entry["name"].as_str()?.to_string())),
         );
         match page["@odata.nextLink"].as_str() {
-            Some(next) => url = next.to_string(),
+            Some(next) if same_origin(next, &api.root) => url = next.to_string(),
+            // The token must not follow a link elsewhere
+            Some(_) => return Err(Error::from("invalid server answer".to_string())),
             None => return Ok(names),
         }
     }
@@ -365,6 +367,20 @@ mod tests {
         let seen = requests(server)?;
         assert!(seen[1].starts_with("GET /root:/oxycash/backup:/children?$select=name"));
         assert!(seen[2].starts_with("GET /next "));
+        Ok(())
+    }
+
+    #[test]
+    fn a_next_page_elsewhere_is_not_followed() -> Result<(), Error> {
+        let (api, server) = serve(vec![
+            ("200 OK", TOKEN),
+            (
+                "200 OK",
+                r#"{"value":[],"@odata.nextLink":"https://example.com/next"}"#,
+            ),
+        ])?;
+        assert!(list(&api, &client()?, "R-od-next", "p").is_err());
+        requests(server)?;
         Ok(())
     }
 

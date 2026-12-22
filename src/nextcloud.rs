@@ -6,7 +6,7 @@ use reqwest::blocking::Client;
 use serde::Deserialize;
 use url::Url;
 
-use crate::webdav::{limited_text, plain_http};
+use crate::webdav::{limited_text, plain_http, same_origin};
 
 const USER_AGENT: &str = "Oxycash";
 
@@ -86,7 +86,8 @@ pub fn start(client: &Client, server: &str) -> Result<Login, Error> {
     }
     let text = limited_text(resp)?;
     let login: Login = serde_json::from_str(&text)?;
-    if web_url(&login.login).is_none() || web_url(&login.poll.endpoint).is_none() {
+    let trusted = |url: &str| web_url(url).is_some() && same_origin(url, server);
+    if !trusted(&login.login) || !trusted(&login.poll.endpoint) {
         return Err(Error::from("invalid server answer".to_string()));
     }
     Ok(login)

@@ -39,6 +39,8 @@ fn read_limited(body: impl std::io::Read, max: u64) -> Result<String, Error> {
 pub fn make_client() -> Result<reqwest::blocking::Client, Error> {
     let builder = reqwest::blocking::Client::builder()
         .user_agent(UA)
+        // Redirects included. Unit tests talk to servers on the local machine.
+        .https_only(!cfg!(test))
         .timeout(std::time::Duration::from_secs(10));
     #[cfg(target_os = "android")]
     let builder = {
@@ -61,8 +63,12 @@ pub fn make_client() -> Result<reqwest::blocking::Client, Error> {
 
 // ── URL helpers ───────────────────────────────────────────────────────────────
 
-/// Plain HTTP would send the password unencrypted. Only the local machine is allowed.
+/// Plain HTTP would send the password unencrypted. Only unit tests may use it, locally.
 pub fn plain_http(url: &str) -> bool {
+    unencrypted(url, cfg!(test))
+}
+
+fn unencrypted(url: &str, loopback_allowed: bool) -> bool {
     let url = url.trim();
     if !url.to_ascii_lowercase().starts_with("http://") {
         return false;
@@ -70,12 +76,21 @@ pub fn plain_http(url: &str) -> bool {
     let host = url::Url::parse(url)
         .ok()
         .and_then(|u| u.host_str().map(String::from));
-    !host.is_some_and(|host| {
-        host == "localhost"
-            || host
-                .parse::<std::net::IpAddr>()
-                .is_ok_and(|ip| ip.is_loopback())
-    })
+    !(loopback_allowed
+        && host.is_some_and(|host| {
+            host == "localhost"
+                || host
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        }))
+}
+
+/// Whether two addresses name the same scheme, host and port.
+pub fn same_origin(a: &str, b: &str) -> bool {
+    match (url::Url::parse(a), url::Url::parse(b)) {
+        (Ok(a), Ok(b)) => a.origin() == b.origin(),
+        _ => false,
+    }
 }
 
 fn normalise_base(url: &str) -> String {
@@ -751,7 +766,12 @@ mod tests {
     }
 
     #[test]
-    fn plain_http_is_only_accepted_on_the_local_machine() {
+    fn plain_http_is_refused_even_on_the_local_machine() {
+        assert!(unencrypted("http://127.0.0.1:8080/dav", false));
+        assert!(unencrypted("http://localhost/dav", false));
+        assert!(same_origin("https://x.org/a", "https://x.org:443/b"));
+        assert!(!same_origin("https://x.org/a", "https://x.org.evil.net/a"));
+        assert!(!same_origin("https://x.org/a", "http://x.org/a"));
         assert!(plain_http("http://cloud.example.com/dav"));
         assert!(plain_http(" HTTP://192.168.1.2/dav"));
         assert!(!plain_http("http://127.0.0.1:8080/dav"));
