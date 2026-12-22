@@ -60,6 +60,10 @@ pub fn refresh(window: &AppWindow, state: &Shared, force: bool) {
             global.set_loading(false);
             global.set_failed(failed);
             push_rates(&w, &lock(&state));
+            // Entries added during the download are still missing
+            if !failed {
+                refresh(&w, &state, false);
+            }
         }) {
             eprintln!("rates: {e}");
         }
