@@ -62,6 +62,7 @@ pub fn csv(data: &AppData, lang: &str) -> String {
         "col_bank",
         "col_cash",
         "deb_paid",
+        "reg_date",
         "det_due",
         "det_doc",
     ]
@@ -76,6 +77,7 @@ pub fn csv(data: &AppData, lang: &str) -> String {
             let title = tr(lang, title);
             for line in month.section(section) {
                 let (bank, cash) = line.budget();
+                let paid_on: Vec<&str> = line.payments.iter().map(|p| p.date.as_str()).collect();
                 let row = [
                     csv_text(&label),
                     csv_text(&title),
@@ -84,6 +86,7 @@ pub fn csv(data: &AppData, lang: &str) -> String {
                     format!("{:.2}", bank.to_f64()),
                     format!("{:.2}", cash.to_f64()),
                     format!("{:.2}", line.paid().to_f64()),
+                    csv_text(&paid_on.join(", ")),
                     csv_text(&line.due),
                     csv_text(&line.doc_number),
                 ];
@@ -347,7 +350,23 @@ mod tests {
         let text = csv(&one_line(), "en");
         assert!(text.starts_with('\u{feff}'));
         assert_eq!(text.lines().count(), 2);
-        assert!(text.contains("February;Fixed;\"'=Rent; \"\"flat\"\"\";;1000.00;0.00;0.00;;"));
+        assert!(text.contains("February;Fixed;\"'=Rent; \"\"flat\"\"\";;1000.00;0.00;0.00;;;"));
+    }
+
+    #[test]
+    fn a_csv_row_lists_the_dates_of_its_payments() {
+        let mut data = one_line();
+        for line in data.months.values_mut().flat_map(|m| &mut m.fixed) {
+            for date in ["2026-02-03", "2026-02-20"] {
+                line.payments.push(crate::model::Payment {
+                    date: date.into(),
+                    amount: 10.0.into(),
+                    quick: false,
+                    bank_id: String::new(),
+                });
+            }
+        }
+        assert!(csv(&data, "en").contains(";20.00;2026-02-03, 2026-02-20;;"));
     }
 
     #[test]
