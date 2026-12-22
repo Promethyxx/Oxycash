@@ -350,6 +350,7 @@ export component AppWindow inherits Window {
     in-out property <bool>      show-expenses: true;
     in-out property <bool>      show-projection: true;
     in-out property <bool>      show-rebates: true;
+    in-out property <bool>      show-exercise: true;
     in-out property <bool>      show-rates: true;
     in-out property <bool>      show-categories: true;
     in-out property <bool>      show-charts: true;
@@ -554,7 +555,7 @@ export component AppWindow inherits Window {
                         if show-rebates : TabButton { label: I18n.tab-rebates;   active: current-tab == Tab.Rebates; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Rebates); } }
                         if show-categories : TabButton { label: I18n.tab-categories; active: current-tab == Tab.Categories; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Categories); } }
                         if show-charts : TabButton { label: I18n.tab-charts;    active: current-tab == Tab.Charts;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Charts); } }
-                        TabButton { label: I18n.tab-exercise;  active: current-tab == Tab.Exercise;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Exercise); } }
+                        if show-exercise : TabButton { label: I18n.tab-exercise;  active: current-tab == Tab.Exercise;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Exercise); } }
                         TabButton { label: I18n.tab-config;    active: current-tab == Tab.Config;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Config); } }
                     }
                 }
@@ -774,6 +775,7 @@ export component AppWindow inherits Window {
                 show-expenses <=> root.show-expenses;
                 show-projection <=> root.show-projection;
                 show-rebates <=> root.show-rebates;
+                show-exercise <=> root.show-exercise;
                 show-rates <=> root.show-rates;
                 show-categories <=> root.show-categories;
                 show-charts <=> root.show-charts;

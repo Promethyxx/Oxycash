@@ -58,6 +58,7 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> show-expenses: true;
     in-out property <bool> show-projection: true;
     in-out property <bool> show-rebates: true;
+    in-out property <bool> show-exercise: true;
     in-out property <bool> show-rates: true;
     in-out property <bool> show-categories: true;
     in-out property <bool> show-charts: true;
@@ -599,6 +600,7 @@ export component SettingsView inherits Rectangle {
             Toggle { on-color: Palette.gold; label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible("projection", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-rebates; value <=> root.show-rebates; changed(v) => { root.set-tab-visible("rebates", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-exercise; value <=> root.show-exercise; changed(v) => { root.set-tab-visible("exercise", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-categories; value <=> root.show-categories; changed(v) => { root.set-tab-visible("categories", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible("charts", v); } }
         }

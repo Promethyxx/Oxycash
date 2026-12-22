@@ -289,6 +289,7 @@ impl Config {
             rates: true,
             categories: self.show_categories,
             charts: self.show_charts,
+            exercise: true,
             invoices: false,
             journal: false,
         }

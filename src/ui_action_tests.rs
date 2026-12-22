@@ -520,3 +520,18 @@ fn the_fiscal_year_tab_knows_the_accounting_mode_and_closes() -> Result<(), slin
     assert!(view.get_closed().is_empty());
     Ok(())
 }
+
+#[test]
+fn the_fiscal_year_tab_can_be_hidden() -> Result<(), slint::PlatformError> {
+    let app = App::start()?;
+    app.window.invoke_set_tab_visible("exercise".into(), false);
+    assert!(
+        !lock(&app.state)
+            .storage
+            .data
+            .tabs
+            .as_ref()
+            .is_none_or(|t| t.exercise)
+    );
+    Ok(())
+}

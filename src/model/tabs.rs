@@ -57,6 +57,8 @@ pub struct Tabs {
     pub categories: bool,
     #[serde(default = "visible")]
     pub charts: bool,
+    #[serde(default = "visible")]
+    pub exercise: bool,
     #[serde(default = "hidden")]
     pub invoices: bool,
     #[serde(default = "hidden")]
@@ -85,6 +87,7 @@ impl Default for Tabs {
             rates: true,
             categories: true,
             charts: true,
+            exercise: true,
             invoices: false,
             journal: false,
         }
