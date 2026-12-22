@@ -1,4 +1,5 @@
 use crate::config::{Config, DavProfile};
+use crate::error::Error;
 use crate::model::Line;
 use crate::storage::{ProfileChange, Remote, Storage, sync_profiles};
 use crate::test_dav::Server;
@@ -190,7 +191,7 @@ fn a_refused_exchange_is_reported_and_keeps_the_local_data() -> Outcome {
 #[test]
 fn the_connection_test_tells_what_is_wrong() -> Outcome {
     let server = Server::start()?;
-    let test = |dp: &DavProfile| -> Result<(bool, String), String> {
+    let test = |dp: &DavProfile| -> Result<(bool, String), Error> {
         Ok(dav_test_http(dp, make_client()?, "en"))
     };
     let mut dp = profile(&server);

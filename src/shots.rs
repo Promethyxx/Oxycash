@@ -131,7 +131,7 @@ fn save(dir: &std::path::Path, name: &str, width: u32, height: u32, bytes: &[u8]
             let mut encoder = png::Encoder::new(BufWriter::new(file), width, height);
             encoder.set_color(png::ColorType::Rgba);
             encoder.set_depth(png::BitDepth::Eight);
-            let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+            let mut writer = encoder.write_header()?;
             writer.write_image_data(bytes).map_err(|e| e.to_string())
         });
     match result {

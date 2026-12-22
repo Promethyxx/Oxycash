@@ -1,10 +1,11 @@
 // Writes into the public Download/Oxycash folder, which outlives an uninstall.
+use crate::error::Error;
 use jni::objects::{JObject, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};
 
 pub const FOLDER: &str = "Download/Oxycash";
 
-pub fn save(name: &str, mime: &str, bytes: &[u8]) -> Result<(), String> {
+pub fn save(name: &str, mime: &str, bytes: &[u8]) -> Result<(), Error> {
     let ctx = ndk_context::android_context();
     let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
     vm.attach_current_thread(|env| {

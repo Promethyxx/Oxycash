@@ -1,5 +1,6 @@
 // oxycash-rs - widget.rs
 // Android home-screen widget: pushes the current calendar month balance via JNI.
+use crate::error::Error;
 use std::sync::Mutex;
 
 use jni::objects::{JObject, JValue};
@@ -23,7 +24,7 @@ pub struct WidgetData {
 
 static LAST: Mutex<Option<WidgetData>> = Mutex::new(None);
 
-pub fn update(data: WidgetData) -> Result<(), String> {
+pub fn update(data: WidgetData) -> Result<(), Error> {
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     if last.as_ref() == Some(&data) {
         return Ok(());
@@ -35,9 +36,9 @@ pub fn update(data: WidgetData) -> Result<(), String> {
         }
         Ok(false) => Err("layout widget_balance not found".into()),
         Err(jni::errors::Error::CaughtJavaException { name, msg, .. }) => {
-            Err(format!("{name}: {msg}"))
+            Err(Error::Message(format!("{name}: {msg}")))
         }
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(Error::Message(e.to_string())),
     }
 }
 

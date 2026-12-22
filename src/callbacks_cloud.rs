@@ -1,5 +1,6 @@
 // oxycash-rs - callbacks_cloud.rs
 // Browser sign-in to Nextcloud, Dropbox, OneDrive and Google Drive.
+use crate::error::Error;
 use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -37,12 +38,12 @@ enum Connected {
 }
 
 #[cfg(not(target_os = "android"))]
-fn open_browser(url: &str) -> Result<(), String> {
-    webbrowser::open(url).map_err(|e| format!("browser: {e}"))
+fn open_browser(url: &str) -> Result<(), Error> {
+    webbrowser::open(url).map_err(|e| Error::Message(format!("browser: {e}")))
 }
 
 #[cfg(target_os = "android")]
-fn open_browser(url: &str) -> Result<(), String> {
+fn open_browser(url: &str) -> Result<(), Error> {
     use jni::objects::{JObject, JValue};
     use jni::{JavaVM, jni_sig, jni_str};
 
@@ -81,14 +82,14 @@ fn open_browser(url: &str) -> Result<(), String> {
         )?;
         Ok(())
     })
-    .map_err(|e| format!("browser: {e}"))
+    .map_err(|e| Error::Message(format!("browser: {e}")))
 }
 
 fn cancelled(attempt: u64) -> bool {
     ATTEMPT.load(Ordering::SeqCst) != attempt
 }
 
-fn sign_in_nextcloud(server: &str, attempt: u64) -> Result<Option<Connected>, String> {
+fn sign_in_nextcloud(server: &str, attempt: u64) -> Result<Option<Connected>, Error> {
     let client = make_client()?;
     let login = nextcloud::start(&client, server)?;
     open_browser(&login.login)?;
@@ -113,7 +114,7 @@ fn sign_in_nextcloud(server: &str, attempt: u64) -> Result<Option<Connected>, St
     Err("timeout".into())
 }
 
-fn sign_in_dropbox(attempt: u64) -> Result<Option<Connected>, String> {
+fn sign_in_dropbox(attempt: u64) -> Result<Option<Connected>, Error> {
     let client = make_client()?;
     let api = dropbox::Api::default();
     let login = oauth::start(&api.provider)?;
@@ -125,7 +126,7 @@ fn sign_in_dropbox(attempt: u64) -> Result<Option<Connected>, String> {
     Ok(Some(Connected::Dropbox(token)))
 }
 
-fn sign_in_onedrive(attempt: u64) -> Result<Option<Connected>, String> {
+fn sign_in_onedrive(attempt: u64) -> Result<Option<Connected>, Error> {
     let client = make_client()?;
     let api = onedrive::Api::default();
     let login = oauth::start(&api.provider)?;
@@ -137,7 +138,7 @@ fn sign_in_onedrive(attempt: u64) -> Result<Option<Connected>, String> {
     Ok(Some(Connected::OneDrive(token)))
 }
 
-fn sign_in_google(attempt: u64) -> Result<Option<Connected>, String> {
+fn sign_in_google(attempt: u64) -> Result<Option<Connected>, Error> {
     let client = make_client()?;
     let api = google::Api::default();
     let login = oauth::start(&api.provider)?;
@@ -272,11 +273,11 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                         Ok(None) => {}
                         Err(e) => {
                             log_dav(&lock(&state).storage.cfg, &format!("sign-in: {e}"));
-                            let message = if e.starts_with(oauth::PORT_BUSY) {
+                            let message = if matches!(e, Error::PortBusy { .. }) {
                                 let lang = lock(&state).storage.cfg.lang.clone();
                                 tr(&lang, "t_port_busy").replace("{port}", &oauth::PORT.to_string())
                             } else {
-                                e
+                                e.to_string()
                             };
                             w.set_settings_dav_status(message.as_str().into());
                             show_toast(&w, &message);

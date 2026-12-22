@@ -2,6 +2,7 @@
 //! Daily rates of currencies and precious metals from Frankfurter, which needs no key.
 //! Only currency codes are sent, never quantities.
 
+use crate::error::Error;
 use std::collections::BTreeMap;
 
 use jiff::{ToSpan, civil::Date};
@@ -65,9 +66,10 @@ impl Cache {
             })
     }
 
-    pub fn save(&self) -> Result<(), String> {
-        let text = serde_json::to_string(self).map_err(|e| e.to_string())?;
-        std::fs::write(crate::config::app_dir().join(CACHE_FILE), text).map_err(|e| e.to_string())
+    pub fn save(&self) -> Result<(), Error> {
+        let text = serde_json::to_string(self)?;
+        std::fs::write(crate::config::app_dir().join(CACHE_FILE), text)
+            .map_err(|e| Error::Message(e.to_string()))
     }
 
     pub fn is_stale(&self, asset: &str, today: Date) -> bool {
@@ -101,32 +103,29 @@ impl Cache {
 }
 
 /// A year of rates, and a few days more to find the value one year back.
-fn url(base: &str, asset: &str, today: Date) -> Result<String, String> {
-    let from = today
-        .checked_sub(1.year().days(10))
-        .map_err(|e| e.to_string())?;
+fn url(base: &str, asset: &str, today: Date) -> Result<String, Error> {
+    let from = today.checked_sub(1.year().days(10))?;
     Ok(format!("{API}?base={base}&quotes={asset}&from={from}"))
 }
 
-fn parse(text: &str) -> Result<Series, String> {
-    let quotes: Vec<Quote> = serde_json::from_str(text).map_err(|e| e.to_string())?;
+fn parse(text: &str) -> Result<Series, Error> {
+    let quotes: Vec<Quote> = serde_json::from_str(text)?;
     let series: Series = quotes
         .into_iter()
         .filter(|q| q.rate.is_finite() && q.rate > 0.0)
         .map(|q| (q.date, q.rate))
         .collect();
     if series.is_empty() {
-        return Err("no rate".to_string());
+        return Err(Error::from("no rate".to_string()));
     }
     Ok(series)
 }
 
-pub fn fetch(base: &str, asset: &str, today: Date) -> Result<Series, String> {
+pub fn fetch(base: &str, asset: &str, today: Date) -> Result<Series, Error> {
     let response = make_client()?
         .get(url(base, asset, today)?)
         .send()
-        .and_then(reqwest::blocking::Response::error_for_status)
-        .map_err(|e| e.to_string())?;
+        .and_then(reqwest::blocking::Response::error_for_status)?;
     parse(&limited_text(response)?)
 }
 
@@ -135,7 +134,7 @@ mod tests {
     use super::*;
     use jiff::civil::date;
 
-    fn gold() -> Result<Cache, String> {
+    fn gold() -> Result<Cache, Error> {
         let text = r#"[
             {"date":"2025-12-20","base":"CHF","quote":"XAU","rate":0.0005},
             {"date":"2026-11-20","base":"CHF","quote":"XAU","rate":0.0004},
@@ -150,7 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn the_price_is_the_latest_one_in_the_base() -> Result<(), String> {
+    fn the_price_is_the_latest_one_in_the_base() -> Result<(), Error> {
         let cache = gold()?;
         assert_eq!(cache.price("XAU"), Some((Some("2026-12-22"), 4000.0)));
         assert_eq!(cache.price("CHF"), Some((None, 1.0)));
@@ -159,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn a_change_compares_with_the_last_day_before_the_period() -> Result<(), String> {
+    fn a_change_compares_with_the_last_day_before_the_period() -> Result<(), Error> {
         let cache = gold()?;
         let round = |months| cache.change("XAU", months).map(f64::round);
         assert_eq!(round(1), Some(60.0));
@@ -177,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn a_year_and_a_few_days_are_asked_for() -> Result<(), String> {
+    fn a_year_and_a_few_days_are_asked_for() -> Result<(), Error> {
         assert_eq!(
             url("CHF", "XAU", date(2026, 12, 22))?,
             "https://api.frankfurter.dev/v2/rates?base=CHF&quotes=XAU&from=2025-12-12"

@@ -1,5 +1,6 @@
 // oxycash-rs - oauth.rs
 // Browser sign-in (authorization code + PKCE) with a loopback redirect.
+use crate::error::Error;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::blocking::Client;
 use sha2::{Digest, Sha256};
@@ -12,7 +13,6 @@ use url::{Url, form_urlencoded};
 
 pub const PORT: u16 = 53682;
 /// Start of the error returned when the sign-in cannot listen on `PORT`.
-pub const PORT_BUSY: &str = "port busy";
 
 const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\">\
 <title>Oxycash</title><p style=\"font:18px sans-serif;text-align:center;margin-top:20vh\">✅ Oxycash<br><br>\
@@ -49,9 +49,9 @@ pub struct Login {
     listeners: Vec<TcpListener>,
 }
 
-fn random_text() -> Result<String, String> {
+fn random_text() -> Result<String, Error> {
     let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut bytes)?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
@@ -60,7 +60,7 @@ fn challenge(verifier: &str) -> String {
 }
 
 /// `localhost` can resolve to either loopback address, so listen on both.
-fn listen() -> Result<Vec<TcpListener>, String> {
+fn listen() -> Result<Vec<TcpListener>, Error> {
     let mut last = String::new();
     for _ in 0..10 {
         let mut listeners = Vec::new();
@@ -69,7 +69,7 @@ fn listen() -> Result<Vec<TcpListener>, String> {
         for address in ["127.0.0.1", "::1"] {
             match TcpListener::bind((address, PORT)) {
                 Ok(listener) => {
-                    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
+                    listener.set_nonblocking(true)?;
                     listeners.push(listener);
                 }
                 Err(e) => {
@@ -83,10 +83,13 @@ fn listen() -> Result<Vec<TcpListener>, String> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(format!("{PORT_BUSY} ({PORT}): {last}"))
+    Err(Error::PortBusy {
+        port: PORT,
+        reason: last,
+    })
 }
 
-pub fn start(provider: &Provider) -> Result<Login, String> {
+pub fn start(provider: &Provider) -> Result<Login, Error> {
     let listeners = listen()?;
     let verifier = random_text()?;
     let state = random_text()?;
@@ -100,7 +103,7 @@ pub fn start(provider: &Provider) -> Result<Login, String> {
         ("state", state.as_str()),
     ];
     params.extend(provider.query.iter().copied());
-    let url = Url::parse_with_params(&provider.authorize_url, params).map_err(|e| e.to_string())?;
+    let url = Url::parse_with_params(&provider.authorize_url, params)?;
     Ok(Login {
         url: url.into(),
         verifier,
@@ -110,7 +113,7 @@ pub fn start(provider: &Provider) -> Result<Login, String> {
 }
 
 /// Reads one browser request. `None` means it is not the answer we wait for.
-fn answer(stream: TcpStream, state: &str) -> Option<Result<String, String>> {
+fn answer(stream: TcpStream, state: &str) -> Option<Result<String, Error>> {
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut reader = BufReader::new(stream);
@@ -133,7 +136,7 @@ fn answer(stream: TcpStream, state: &str) -> Option<Result<String, String>> {
     } else if let Some(code) = value("code") {
         Some(Ok(code))
     } else {
-        value("error").map(Err)
+        value("error").map(|e| Err(e.into()))
     };
 
     let (status, body) = match result {
@@ -154,7 +157,7 @@ impl Login {
         &self,
         timeout: Duration,
         cancelled: impl Fn() -> bool,
-    ) -> Result<Option<String>, String> {
+    ) -> Result<Option<String>, Error> {
         let started = Instant::now();
         while started.elapsed() < timeout {
             if cancelled() {
@@ -168,7 +171,7 @@ impl Login {
                         }
                     }
                     Err(e) if e.kind() == ErrorKind::WouldBlock => {}
-                    Err(e) => return Err(e.to_string()),
+                    Err(e) => return Err(Error::Message(e.to_string())),
                 }
             }
             std::thread::sleep(Duration::from_millis(150));
@@ -182,7 +185,7 @@ impl Login {
         provider: &Provider,
         client: &Client,
         code: &str,
-    ) -> Result<String, String> {
+    ) -> Result<String, Error> {
         let answer = token_request(
             provider,
             client,
@@ -204,7 +207,7 @@ fn token_request(
     provider: &Provider,
     client: &Client,
     fields: &[(&str, &str)],
-) -> Result<serde_json::Value, String> {
+) -> Result<serde_json::Value, Error> {
     let mut form = form_urlencoded::Serializer::new(String::new());
     form.extend_pairs(fields)
         .append_pair("client_id", &provider.client_id);
@@ -216,13 +219,12 @@ fn token_request(
         .post(&provider.token_url)
         .header("Content-Type", "application/x-www-form-urlencoded")
         .body(body)
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
+        return Err(Error::status(response.status().as_u16()));
     }
     let text = crate::webdav::limited_text(response)?;
-    serde_json::from_str(&text).map_err(|e| e.to_string())
+    serde_json::from_str(&text).map_err(|e| Error::Message(e.to_string()))
 }
 
 /// The refresh token to use in place of `refresh_token`, which a service may have replaced.
@@ -250,7 +252,7 @@ pub fn access_token(
     provider: &Provider,
     client: &Client,
     refresh_token: &str,
-) -> Result<String, String> {
+) -> Result<String, Error> {
     let mut refresh_token = latest(refresh_token);
     let mut cached = ACCESS.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
@@ -307,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn browser_comes_back_with_the_code() -> Result<(), String> {
+    fn browser_comes_back_with_the_code() -> Result<(), Error> {
         let login = start(&Provider {
             authorize_url: "https://example.com/authorize".into(),
             token_url: String::new(),
@@ -335,12 +337,8 @@ mod tests {
         });
         let code = login.wait(Duration::from_secs(5), || false)?;
         let (forged, real) = browser.join().map_err(|_| "browser thread")?;
-        assert!(
-            forged
-                .map_err(|e| e.to_string())?
-                .starts_with("HTTP/1.1 404")
-        );
-        assert!(real.map_err(|e| e.to_string())?.starts_with("HTTP/1.1 200"));
+        assert!(forged?.starts_with("HTTP/1.1 404"));
+        assert!(real?.starts_with("HTTP/1.1 200"));
         assert_eq!(code.as_deref(), Some("abc123"));
         Ok(())
     }

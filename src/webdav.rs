@@ -1,6 +1,7 @@
 // oxycash-rs - webdav.rs
 // WebDAV HTTP operations. Uses DavProfile (slug + credentials) instead of the
 // old per-profile struct so credentials stay global in Config.
+use crate::error::Error;
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 use crate::config::{
@@ -19,23 +20,23 @@ const MAX_REMOTE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
 
 /// Read the body of a response, refusing oversized ones.
-pub fn limited_text(response: reqwest::blocking::Response) -> Result<String, String> {
+pub fn limited_text(response: reqwest::blocking::Response) -> Result<String, Error> {
     read_limited(response, MAX_REMOTE_BYTES)
 }
 
-fn read_limited(body: impl std::io::Read, max: u64) -> Result<String, String> {
+fn read_limited(body: impl std::io::Read, max: u64) -> Result<String, Error> {
     use std::io::Read;
     let mut text = String::new();
     body.take(max + 1)
         .read_to_string(&mut text)
-        .map_err(|e| format!("body err: {e}"))?;
+        .map_err(|e| Error::Message(format!("body err: {e}")))?;
     if text.len() as u64 > max {
-        return Err("response too large".to_string());
+        return Err(Error::from("response too large".to_string()));
     }
     Ok(text)
 }
 
-pub fn make_client() -> Result<reqwest::blocking::Client, String> {
+pub fn make_client() -> Result<reqwest::blocking::Client, Error> {
     let builder = reqwest::blocking::Client::builder()
         .user_agent(UA)
         .timeout(std::time::Duration::from_secs(10));
@@ -48,12 +49,14 @@ pub fn make_client() -> Result<reqwest::blocking::Client, String> {
             rustls::crypto::aws_lc_rs::default_provider(),
         ))
         .with_safe_default_protocol_versions()
-        .map_err(|e| format!("tls: {}", e))?
+        .map_err(|e| Error::Message(format!("tls: {}", e)))?
         .with_root_certificates(root_store)
         .with_no_client_auth();
         builder.use_preconfigured_tls(tls)
     };
-    builder.build().map_err(|e| format!("client build: {}", e))
+    builder
+        .build()
+        .map_err(|e| Error::Message(format!("client build: {}", e)))
 }
 
 // ── URL helpers ───────────────────────────────────────────────────────────────
@@ -191,8 +194,8 @@ pub fn dav_test_http(
     }
 }
 
-fn method(name: &str) -> Result<reqwest::Method, String> {
-    reqwest::Method::from_bytes(name.as_bytes()).map_err(|e| format!("{name}: {e}"))
+fn method(name: &str) -> Result<reqwest::Method, Error> {
+    reqwest::Method::from_bytes(name.as_bytes()).map_err(|e| Error::Message(format!("{name}: {e}")))
 }
 
 // ── Low-level PROPFIND / MKCOL ────────────────────────────────────────────────
@@ -202,7 +205,7 @@ fn propfind(
     url: &str,
     auth: &str,
     cfg: &Config,
-) -> Result<u16, String> {
+) -> Result<u16, Error> {
     log_dav(cfg, &format!("PROPFIND {}", url));
     let resp = client
         .request(method("PROPFIND")?, url)
@@ -224,7 +227,7 @@ fn mkcol(
     url: &str,
     auth: &str,
     cfg: &Config,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     log_dav(cfg, &format!("MKCOL {}", url));
     let resp = client
         .request(method("MKCOL")?, url)
@@ -239,7 +242,10 @@ fn mkcol(
     log_dav(cfg, &format!("MKCOL status={}", s));
     match s {
         200 | 201 | 204 => Ok(()),
-        s => Err(format!("MKCOL HTTP {}", s)),
+        s => Err(Error::Status {
+            action: "MKCOL",
+            code: s,
+        }),
     }
 }
 
@@ -248,14 +254,18 @@ fn ensure_dir(
     url: &str,
     auth: &str,
     cfg: &Config,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     match propfind(client, url, auth, cfg)? {
         200 | 207 => {
             log_dav(cfg, &format!("dir exists: {}", url));
             Ok(())
         }
         404 => mkcol(client, url, auth, cfg),
-        s => Err(format!("PROPFIND HTTP {} for {}", s, url)),
+        s => Err(Error::Status {
+            action: "PROPFIND",
+            code: s,
+        }
+        .context(url)),
     }
 }
 
@@ -266,13 +276,13 @@ pub fn dav_read(
     client: &reqwest::blocking::Client,
     dp: &DavProfile,
     path: &str,
-) -> Result<Option<(String, Option<String>)>, String> {
-    let url = file_url(dp, path).ok_or("url, user or password missing")?;
+) -> Result<Option<(String, Option<String>)>, Error> {
+    let url = file_url(dp, path).ok_or(Error::PasswordMissing)?;
     let response = client
         .get(&url)
         .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
         .send()
-        .map_err(|e| format!("GET err: {e}"))?;
+        .map_err(|e| Error::Message(format!("GET err: {e}")))?;
     match response.status().as_u16() {
         200 => {
             // A weak tag cannot be used as a write condition
@@ -282,12 +292,15 @@ pub fn dav_read(
                 .and_then(|h| h.to_str().ok())
                 .filter(|tag| !tag.starts_with("W/"))
                 .map(str::to_string);
-            let text = limited_text(response).map_err(|e| format!("GET {e}"))?;
+            let text = limited_text(response).map_err(|e| Error::Message(format!("GET {e}")))?;
             Ok(Some((text, version)))
         }
         // 409: the folder itself is missing
         404 | 409 => Ok(None),
-        s => Err(format!("GET HTTP {s}")),
+        s => Err(Error::Status {
+            action: "GET",
+            code: s,
+        }),
     }
 }
 
@@ -358,26 +371,29 @@ pub fn dav_adopt_folder(
     dp: &DavProfile,
     old: &str,
     cfg: &Config,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let mut before = dp.clone();
     before.folder = old.to_string();
     let (Some(from), Some(to)) = (dir_url(&before), dir_url(dp)) else {
         return Ok(());
     };
     let auth = auth_header(&dp.dav_user, &dp.dav_pass);
-    let exists = |url: &str| -> Result<bool, String> {
+    let exists = |url: &str| -> Result<bool, Error> {
         let status = client
             .request(method("PROPFIND")?, url)
             .header("Authorization", &auth)
             .header("Depth", "0")
             .send()
-            .map_err(|e| format!("PROPFIND err: {e}"))?
+            .map_err(|e| Error::Message(format!("PROPFIND err: {e}")))?
             .status()
             .as_u16();
         match status {
             200 | 207 => Ok(true),
             404 | 409 => Ok(false),
-            s => Err(format!("PROPFIND HTTP {s}")),
+            s => Err(Error::Status {
+                action: "PROPFIND",
+                code: s,
+            }),
         }
     };
     if from == to || !exists(&from)? || exists(&to)? {
@@ -389,14 +405,17 @@ pub fn dav_adopt_folder(
         .header("Destination", &to)
         .header("Overwrite", "F")
         .send()
-        .map_err(|e| format!("MOVE err: {e}"))?
+        .map_err(|e| Error::Message(format!("MOVE err: {e}")))?
         .status()
         .as_u16();
     log_dav(cfg, &format!("MOVE {from} to {to} status={status}"));
     // 404 and 412: another device did it meanwhile
     match status {
         201 | 204 | 404 | 412 => Ok(()),
-        s => Err(format!("MOVE HTTP {s}")),
+        s => Err(Error::Status {
+            action: "MOVE",
+            code: s,
+        }),
     }
 }
 
@@ -490,17 +509,20 @@ fn dav_excess_backups(
     dp: &DavProfile,
     cfg: &Config,
 ) -> Vec<String> {
-    let listing = || -> Result<String, String> {
-        let url = file_url(dp, "backup/").ok_or("url, user or password missing")?;
+    let listing = || -> Result<String, Error> {
+        let url = file_url(dp, "backup/").ok_or(Error::PasswordMissing)?;
         let response = client
             .request(method("PROPFIND")?, url)
             .header("Authorization", auth_header(&dp.dav_user, &dp.dav_pass))
             .header("Depth", "1")
             .send()
-            .map_err(|e| format!("PROPFIND err: {e}"))?;
+            .map_err(|e| Error::Message(format!("PROPFIND err: {e}")))?;
         match response.status().as_u16() {
             207 => limited_text(response),
-            s => Err(format!("PROPFIND HTTP {s}")),
+            s => Err(Error::Status {
+                action: "PROPFIND",
+                code: s,
+            }),
         }
     };
     match listing() {
@@ -724,7 +746,7 @@ mod tests {
 
     #[test]
     fn an_oversized_body_is_refused_not_truncated() {
-        assert_eq!(read_limited("abcd".as_bytes(), 4), Ok("abcd".to_string()));
+        assert!(read_limited("abcd".as_bytes(), 4).is_ok_and(|text| text == "abcd"));
         assert!(read_limited("abcde".as_bytes(), 4).is_err());
     }
 

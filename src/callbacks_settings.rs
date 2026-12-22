@@ -1,6 +1,7 @@
 // oxycash-rs - callbacks_settings.rs
 // Callbacks: WebDAV1/2 (save/test/clear), currency, language, theme, font scale,
 // profile management, backup toggles, data dir, export/import/reset.
+use crate::error::Error;
 use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
@@ -916,7 +917,7 @@ pub fn extract_host(url: &str) -> String {
 
 /// Spawn a thread to resolve `host`:443, wait up to 6s, return the IP string or None.
 /// On failure, the error string is returned so the caller can feed it to their step! macro.
-pub fn resolve_dns(host: &str, lang: &str) -> Result<String, String> {
+pub fn resolve_dns(host: &str, lang: &str) -> Result<String, Error> {
     let (tx, rx) = std::sync::mpsc::channel();
     let host2 = host.to_string();
     std::thread::spawn(move || {
@@ -926,9 +927,16 @@ pub fn resolve_dns(host: &str, lang: &str) -> Result<String, String> {
     });
     match rx.recv_timeout(std::time::Duration::from_secs(6)) {
         Ok(Ok(Some(ip))) => Ok(ip),
-        Ok(Ok(None)) => Err(format!("3/4 FAIL {}: {}", tr(lang, "t_dns_empty"), host)),
-        Ok(Err(e)) => Err(format!("3/4 FAIL DNS: {}", e)),
-        Err(_) => Err(format!("3/4 FAIL {} 6s", tr(lang, "t_dns_timeout"))),
+        Ok(Ok(None)) => Err(Error::Message(format!(
+            "3/4 FAIL {}: {}",
+            tr(lang, "t_dns_empty"),
+            host
+        ))),
+        Ok(Err(e)) => Err(Error::Message(format!("3/4 FAIL DNS: {}", e))),
+        Err(_) => Err(Error::Message(format!(
+            "3/4 FAIL {} 6s",
+            tr(lang, "t_dns_timeout")
+        ))),
     }
 }
 

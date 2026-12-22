@@ -1,5 +1,6 @@
 // oxycash-rs - remote.rs
 // The places a profile is synchronised to: the main service (WebDAV, Dropbox, OneDrive or Google Drive) and WebDAV 2.
+use crate::error::Error;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
@@ -105,7 +106,7 @@ fn prune_dropbox(client: &Client, token: &str, folder: &str, doc: &str, cfg: &Co
     }
 }
 
-fn get(client: &Client, token: &str, name: &str) -> Result<Option<String>, String> {
+fn get(client: &Client, token: &str, name: &str) -> Result<Option<String>, Error> {
     let found = dropbox::download(&dropbox::Api::default(), client, token, name)?;
     Ok(found.map(|(text, _)| text))
 }
@@ -137,7 +138,7 @@ fn prune_onedrive(client: &Client, token: &str, folder: &str, doc: &str, cfg: &C
     }
 }
 
-fn onedrive_get(client: &Client, token: &str, name: &str) -> Result<Option<String>, String> {
+fn onedrive_get(client: &Client, token: &str, name: &str) -> Result<Option<String>, Error> {
     let found = onedrive::download(&onedrive::Api::default(), client, token, name)?;
     Ok(found.map(|(text, _)| text))
 }
@@ -169,7 +170,7 @@ fn prune_google(client: &Client, token: &str, folder: &str, doc: &str, cfg: &Con
     }
 }
 
-fn google_get(client: &Client, token: &str, name: &str) -> Result<Option<String>, String> {
+fn google_get(client: &Client, token: &str, name: &str) -> Result<Option<String>, Error> {
     let found = google::download(&google::Api::default(), client, token, name)?;
     Ok(found.map(|(text, _)| text))
 }
@@ -207,7 +208,7 @@ impl Target {
     }
 
     /// Rename the folder of an earlier version. Nothing may be written there before.
-    pub fn adopt(&self, client: &Client, cfg: &Config) -> Result<(), String> {
+    pub fn adopt(&self, client: &Client, cfg: &Config) -> Result<(), Error> {
         let key = self.key();
         if ADOPTED.lock().is_ok_and(|adopted| adopted.contains(&key)) {
             return Ok(());
@@ -221,7 +222,7 @@ impl Target {
                 &old_folder(folder),
                 folder,
             )
-            .map_err(|e| format!("dropbox: {e}"))?,
+            .map_err(|e| e.context("dropbox"))?,
             // OneDrive and Google Drive were added after the folder was renamed
             Target::OneDrive { .. } | Target::Google { .. } => {}
         }
@@ -240,7 +241,7 @@ impl Target {
         }
     }
 
-    fn get_file(&self, client: &Client, path: &str) -> Result<Option<Found>, String> {
+    fn get_file(&self, client: &Client, path: &str) -> Result<Option<Found>, Error> {
         match self {
             Target::Dav(dp) => dav_read(client, dp, path),
             Target::Dropbox { token, folder, .. } => dropbox::download(
@@ -249,21 +250,21 @@ impl Target {
                 token,
                 &inside(folder, path),
             )
-            .map_err(|e| format!("dropbox: {e}")),
+            .map_err(|e| e.context("dropbox")),
             Target::OneDrive { token, folder, .. } => onedrive::download(
                 &onedrive::Api::default(),
                 client,
                 token,
                 &inside(folder, path),
             )
-            .map_err(|e| format!("onedrive: {e}")),
+            .map_err(|e| e.context("onedrive")),
             Target::Google { token, folder, .. } => google::download(
                 &google::Api::default(),
                 client,
                 token,
                 &inside(folder, path),
             )
-            .map_err(|e| format!("google: {e}")),
+            .map_err(|e| e.context("google")),
         }
     }
 
@@ -331,7 +332,7 @@ impl Target {
         }
     }
 
-    fn files(&self, client: &Client) -> Result<Tags, String> {
+    fn files(&self, client: &Client) -> Result<Tags, Error> {
         let doc = self.doc();
         let key = (self.key(), doc.to_string());
         let marker = self
@@ -356,7 +357,7 @@ impl Target {
         Ok(tags)
     }
 
-    fn fetch(&self, client: &Client, names: &[String]) -> Result<Tags, String> {
+    fn fetch(&self, client: &Client, names: &[String]) -> Result<Tags, Error> {
         let doc = self.doc();
         let mut tags = Tags::new();
         for batch in names.chunks(PARALLEL_READS) {
@@ -369,7 +370,7 @@ impl Target {
                     .into_iter()
                     .map(|read| {
                         read.join()
-                            .unwrap_or_else(|_| Err("read thread failed".to_string()))
+                            .unwrap_or_else(|_| Err(Error::from("read thread failed".to_string())))
                     })
                     .collect()
             });
@@ -384,7 +385,7 @@ impl Target {
 
     /// The document, `Ok(None)` when it is not there yet. A file the server does not
     /// have is taken from `fallback`, so that it never reads as a removal.
-    pub fn read(&self, client: &Client, fallback: &str) -> Result<Option<Snapshot>, String> {
+    pub fn read(&self, client: &Client, fallback: &str) -> Result<Option<Snapshot>, Error> {
         let doc = self.doc();
         let tags = self.files(client)?;
         if tags.is_empty() {

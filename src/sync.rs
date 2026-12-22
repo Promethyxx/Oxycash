@@ -81,7 +81,7 @@ fn worker(rx: Receiver<Job>) {
             client = make_client()
                 .map_err(|e| {
                     if let Job::Save { cfg, .. } | Job::Load { cfg, .. } = &job {
-                        log_dav(cfg, &e);
+                        log_dav(cfg, &e.to_string());
                     }
                 })
                 .ok();

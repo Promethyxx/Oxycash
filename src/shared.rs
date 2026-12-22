@@ -1,5 +1,6 @@
 // oxycash-rs - shared.rs
 // One synchronisation of a profile: read the server, merge, write back.
+use crate::error::Error;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -36,15 +37,13 @@ impl SyncError {
         }
     }
 
-    fn from_read(detail: &str) -> Self {
+    fn from_read(error: &Error) -> Self {
         // Dropbox answers 400 to a revoked sign-in
-        let refused = ["HTTP 400", "HTTP 401", "HTTP 403", "password missing"];
-        if refused.iter().any(|s| detail.contains(s)) {
-            Self::Refused
-        } else if detail.contains("HTTP ") {
-            Self::Server
-        } else {
-            Self::Unreachable
+        match error.code() {
+            Some(400 | 401 | 403) => Self::Refused,
+            Some(_) => Self::Server,
+            None if error.is_password_missing() => Self::Refused,
+            None => Self::Unreachable,
         }
     }
 }
@@ -599,13 +598,18 @@ mod tests {
 
     #[test]
     fn read_errors_are_told_apart() {
-        for (detail, kind) in [
-            ("GET HTTP 401", SyncError::Refused),
-            ("dropbox: HTTP 400 Bad Request", SyncError::Refused),
-            ("GET HTTP 503", SyncError::Server),
-            ("GET err: error sending request", SyncError::Unreachable),
+        let get = |code| Error::Status {
+            action: "GET",
+            code,
+        };
+        for (error, kind) in [
+            (get(401), SyncError::Refused),
+            (Error::status(400).context("dropbox"), SyncError::Refused),
+            (get(503), SyncError::Server),
+            (Error::PasswordMissing, SyncError::Refused),
+            (Error::from("error sending request"), SyncError::Unreachable),
         ] {
-            assert_eq!(SyncError::from_read(detail), kind, "{detail}");
+            assert_eq!(SyncError::from_read(&error), kind, "{error}");
         }
     }
 }

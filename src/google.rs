@@ -1,6 +1,7 @@
 // oxycash-rs - google.rs
 // Files in the hidden app data folder of the user's Google Drive. Drive has no paths, so the whole
 // path is the name of the file, which keeps the layout the same as on the other services.
+use crate::error::Error;
 use reqwest::blocking::{Client, Response};
 
 pub use crate::dropbox::{Found, Mode};
@@ -44,29 +45,29 @@ impl Default for Api {
     }
 }
 
-fn with_query(base: &str, params: &[(&str, &str)]) -> Result<String, String> {
+fn with_query(base: &str, params: &[(&str, &str)]) -> Result<String, Error> {
     url::Url::parse_with_params(base, params)
         .map(String::from)
-        .map_err(|e| e.to_string())
+        .map_err(|e| Error::Message(e.to_string()))
 }
 
 fn quoted(name: &str) -> String {
     name.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
-fn check(response: Response) -> Result<(), String> {
+fn check(response: Response) -> Result<(), Error> {
     if response.status().is_success() {
         Ok(())
     } else {
-        Err(format!("HTTP {}", response.status()))
+        Err(Error::status(response.status().as_u16()))
     }
 }
 
-fn json(response: Response) -> Result<serde_json::Value, String> {
+fn json(response: Response) -> Result<serde_json::Value, Error> {
     if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
+        return Err(Error::status(response.status().as_u16()));
     }
-    serde_json::from_str(&limited_text(response)?).map_err(|e| e.to_string())
+    serde_json::from_str(&limited_text(response)?).map_err(|e| Error::Message(e.to_string()))
 }
 
 /// The id and version of the newest file with this name.
@@ -75,7 +76,7 @@ fn find(
     client: &Client,
     token: &str,
     name: &str,
-) -> Result<Option<(String, String)>, String> {
+) -> Result<Option<(String, String)>, Error> {
     let address = with_query(
         &api.files_url,
         &[
@@ -88,11 +89,7 @@ fn find(
             ("fields", "files(id,version)"),
         ],
     )?;
-    let response = client
-        .get(address)
-        .bearer_auth(token)
-        .send()
-        .map_err(|e| e.to_string())?;
+    let response = client.get(address).bearer_auth(token).send()?;
     let answer = json(response)?;
     let file = &answer["files"][0];
     Ok(file["id"].as_str().map(|id| {
@@ -104,7 +101,7 @@ fn find(
 }
 
 /// Every file of the app data folder: its id and its name.
-fn entries(api: &Api, client: &Client, token: &str) -> Result<Vec<(String, String)>, String> {
+fn entries(api: &Api, client: &Client, token: &str) -> Result<Vec<(String, String)>, Error> {
     let mut found = Vec::new();
     let mut page = String::new();
     loop {
@@ -120,8 +117,7 @@ fn entries(api: &Api, client: &Client, token: &str) -> Result<Vec<(String, Strin
         let response = client
             .get(with_query(&api.files_url, &params)?)
             .bearer_auth(token)
-            .send()
-            .map_err(|e| e.to_string())?;
+            .send()?;
         let answer = json(response)?;
         let files = answer["files"].as_array().ok_or("no files")?;
         found.extend(files.iter().filter_map(|file| {
@@ -143,7 +139,7 @@ pub fn download(
     client: &Client,
     refresh_token: &str,
     name: &str,
-) -> Result<Option<Found>, String> {
+) -> Result<Option<Found>, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let Some((id, version)) = find(api, client, &token, name)? else {
         return Ok(None);
@@ -154,10 +150,9 @@ pub fn download(
             &[("alt", "media")],
         )?)
         .bearer_auth(&token)
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
+        return Err(Error::status(response.status().as_u16()));
     }
     Ok(Some((limited_text(response)?, Some(version))))
 }
@@ -168,7 +163,7 @@ pub fn upload(
     refresh_token: &str,
     name: &str,
     body: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     replace(api, client, refresh_token, name, body, Mode::Overwrite).map(|_| ())
 }
 
@@ -181,7 +176,7 @@ pub fn replace(
     name: &str,
     body: &str,
     mode: Mode,
-) -> Result<bool, String> {
+) -> Result<bool, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let existing = find(api, client, &token, name)?;
     let id = match (&mode, existing) {
@@ -212,10 +207,7 @@ pub fn replace(
                 .body(multipart)
         }
     };
-    let response = request
-        .bearer_auth(token)
-        .send()
-        .map_err(|e| e.to_string())?;
+    let response = request.bearer_auth(token).send()?;
     check(response).map(|()| true)
 }
 
@@ -226,7 +218,7 @@ pub fn rename(
     refresh_token: &str,
     from: &str,
     to: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let inside = format!("{from}/");
     for (id, name) in entries(api, client, &token)? {
@@ -241,8 +233,7 @@ pub fn rename(
             .patch(format!("{}/{id}", api.files_url))
             .bearer_auth(&token)
             .json(&serde_json::json!({ "name": renamed }))
-            .send()
-            .map_err(|e| e.to_string())?;
+            .send()?;
         check(response)?;
     }
     Ok(())
@@ -254,7 +245,7 @@ pub fn list(
     client: &Client,
     refresh_token: &str,
     folder: &str,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let prefix = if folder.is_empty() {
         String::new()
@@ -268,7 +259,7 @@ pub fn list(
         .collect())
 }
 
-pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), String> {
+pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let Some((id, _)) = find(api, client, &token, name)? else {
         return Err("HTTP 404".into());
@@ -276,8 +267,7 @@ pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Re
     let response = client
         .delete(format!("{}/{id}", api.files_url))
         .bearer_auth(token)
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     check(response)
 }
 
@@ -329,18 +319,18 @@ mod tests {
         Ok((api, server))
     }
 
-    fn client() -> Result<Client, String> {
+    fn client() -> Result<Client, Error> {
         Client::builder()
             .no_proxy()
             .build()
-            .map_err(|e| e.to_string())
+            .map_err(|e| Error::Message(e.to_string()))
     }
 
-    fn requests(server: Server) -> Result<Vec<String>, String> {
+    fn requests(server: Server) -> Result<Vec<String>, Error> {
         server
             .join()
             .map_err(|_| "server thread")?
-            .map_err(|e| e.to_string())
+            .map_err(|e| Error::Message(e.to_string()))
     }
 
     #[test]
@@ -349,14 +339,13 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_file_and_its_version() -> Result<(), String> {
+    fn reads_a_file_and_its_version() -> Result<(), Error> {
         let (api, server) = serve(vec![
             ("200 OK", TOKEN),
             ("200 OK", r#"{"files":[{"id":"abc","version":"7"}]}"#),
             ("200 OK", r#"{"n":1}"#),
             ("200 OK", r#"{"files":[]}"#),
-        ])
-        .map_err(|e| e.to_string())?;
+        ])?;
         let client = client()?;
         assert_eq!(
             download(&api, &client, "G-read", "oxycash/profiles/a.json")?,
@@ -374,7 +363,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_only_over_what_was_read() -> Result<(), String> {
+    fn writes_only_over_what_was_read() -> Result<(), Error> {
         let (api, server) = serve(vec![
             ("200 OK", TOKEN),
             ("200 OK", r#"{"files":[{"id":"abc","version":"8"}]}"#),
@@ -384,8 +373,7 @@ mod tests {
             ("200 OK", "{}"),
             ("200 OK", r#"{"files":[{"id":"abc","version":"8"}]}"#),
             ("200 OK", "{}"),
-        ])
-        .map_err(|e| e.to_string())?;
+        ])?;
         let client = client()?;
         let name = "a.json";
         assert!(!replace(
@@ -435,7 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn lists_and_renames_by_the_start_of_the_name() -> Result<(), String> {
+    fn lists_and_renames_by_the_start_of_the_name() -> Result<(), Error> {
         let files = r#"{"files":[{"id":"1","name":"d/backup/a.json"},{"id":"2","name":"d/backup/b.json"},{"id":"3","name":"d/p/x/m.json"},{"id":"4","name":"d/p/x"}]}"#;
         let (api, server) = serve(vec![
             ("200 OK", TOKEN),
@@ -446,8 +434,7 @@ mod tests {
             ("200 OK", files),
             ("200 OK", r#"{"files":[{"id":"1"}]}"#),
             ("204 No Content", ""),
-        ])
-        .map_err(|e| e.to_string())?;
+        ])?;
         let client = client()?;
         assert_eq!(
             list(&api, &client, "G-list", "d/backup")?,

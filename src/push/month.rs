@@ -11,14 +11,14 @@ use crate::ui_helpers::{color_for, make_bool_model, make_line_items, make_paymen
 use crate::{AppLock, AppWindow, CategoryItem, DebtChoice, Details, RegisterEntry, ReminderItem};
 
 #[cfg(target_os = "android")]
-fn push_widget(state: &AppState) -> Result<(), String> {
+fn push_widget(state: &AppState) -> Result<(), crate::error::Error> {
     // The widget keeps its figures while the data is locked
     if crate::crypt::locked() {
         return Ok(());
     }
     let key = crate::model::detect_budget_month(state.storage.cfg.month_start);
     let Some(m) = state.storage.data.months.get(key) else {
-        return Err(format!("month {key} not found"));
+        return Err(Error::Message(format!("month {key} not found")));
     };
     let s = compute_summary(m);
     let tr = i18n::get_translations(&state.storage.cfg.lang);

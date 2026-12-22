@@ -20,6 +20,7 @@ mod crypt;
 #[cfg(target_os = "android")]
 mod downloads;
 mod dropbox;
+mod error;
 mod fonts;
 mod google;
 mod i18n;

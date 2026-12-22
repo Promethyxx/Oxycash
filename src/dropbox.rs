@@ -1,5 +1,6 @@
 // oxycash-rs - dropbox.rs
 // Files in the user's Dropbox. Names are relative to its root, so that shared folders are reachable.
+use crate::error::Error;
 use reqwest::blocking::{Client, Response};
 
 use crate::oauth::{self, PORT, Provider};
@@ -46,11 +47,11 @@ fn header_argument(value: &serde_json::Value) -> String {
     out
 }
 
-fn check(response: Response) -> Result<(), String> {
+fn check(response: Response) -> Result<(), Error> {
     if response.status().is_success() {
         Ok(())
     } else {
-        Err(format!("HTTP {}", response.status()))
+        Err(Error::status(response.status().as_u16()))
     }
 }
 
@@ -70,15 +71,14 @@ pub fn download(
     client: &Client,
     refresh_token: &str,
     name: &str,
-) -> Result<Option<Found>, String> {
+) -> Result<Option<Found>, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let argument = serde_json::json!({ "path": format!("/{name}") });
     let response = client
         .post(format!("{}/download", api.content_url))
         .bearer_auth(token)
         .header("Dropbox-API-Arg", header_argument(&argument))
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     let status = response.status();
     let revision = response
         .headers()
@@ -91,7 +91,7 @@ pub fn download(
     } else if status.as_u16() == 409 && text.contains("not_found") {
         Ok(None)
     } else {
-        Err(format!("HTTP {status}"))
+        Err(Error::status(status.as_u16()))
     }
 }
 
@@ -101,7 +101,7 @@ pub fn upload(
     refresh_token: &str,
     name: &str,
     body: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     check(send(
         api,
         client,
@@ -120,7 +120,7 @@ pub fn replace(
     name: &str,
     body: &str,
     mode: Mode,
-) -> Result<bool, String> {
+) -> Result<bool, Error> {
     let response = send(api, client, refresh_token, name, body, mode)?;
     if response.status().as_u16() == 409 {
         return Ok(false);
@@ -135,7 +135,7 @@ fn send(
     name: &str,
     body: &str,
     mode: Mode,
-) -> Result<Response, String> {
+) -> Result<Response, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let mode = match mode {
         Mode::Overwrite => serde_json::json!("overwrite"),
@@ -150,7 +150,7 @@ fn send(
         .header("Content-Type", "application/octet-stream")
         .body(body.to_string())
         .send()
-        .map_err(|e| e.to_string())
+        .map_err(|e| Error::Message(e.to_string()))
 }
 
 pub fn rename(
@@ -159,7 +159,7 @@ pub fn rename(
     refresh_token: &str,
     from: &str,
     to: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let response = client
         .post(format!("{}/move_v2", api.rpc_url))
@@ -168,8 +168,7 @@ pub fn rename(
             "from_path": format!("/{from}"),
             "to_path": format!("/{to}"),
         }))
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     check(response)
 }
 
@@ -180,7 +179,7 @@ pub fn adopt(
     refresh_token: &str,
     from: &str,
     to: &str,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let response = client
         .post(format!("{}/move_v2", api.rpc_url))
@@ -189,8 +188,7 @@ pub fn adopt(
             "from_path": format!("/{from}"),
             "to_path": format!("/{to}"),
         }))
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     let status = response.status();
     let text = limited_text(response)?;
     let settled =
@@ -198,7 +196,7 @@ pub fn adopt(
     if status.is_success() || settled {
         Ok(())
     } else {
-        Err(format!("HTTP {status}"))
+        Err(Error::status(status.as_u16()))
     }
 }
 
@@ -207,7 +205,7 @@ pub fn list(
     client: &Client,
     refresh_token: &str,
     folder: &str,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let mut url = format!("{}/list_folder", api.rpc_url);
     let mut argument = serde_json::json!({ "path": format!("/{folder}") });
@@ -217,14 +215,12 @@ pub fn list(
             .post(&url)
             .bearer_auth(&token)
             .json(&argument)
-            .send()
-            .map_err(|e| e.to_string())?;
+            .send()?;
         let status = response.status();
         if !status.is_success() {
-            return Err(format!("HTTP {status}"));
+            return Err(Error::status(status.as_u16()));
         }
-        let page: serde_json::Value =
-            serde_json::from_str(&limited_text(response)?).map_err(|e| e.to_string())?;
+        let page: serde_json::Value = serde_json::from_str(&limited_text(response)?)?;
         let entries = page["entries"].as_array().ok_or("no entries")?;
         names.extend(
             entries
@@ -239,14 +235,13 @@ pub fn list(
     }
 }
 
-pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), String> {
+pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), Error> {
     let token = oauth::access_token(&api.provider, client, refresh_token)?;
     let response = client
         .post(format!("{}/delete_v2", api.rpc_url))
         .bearer_auth(token)
         .json(&serde_json::json!({ "path": format!("/{name}") }))
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     check(response)
 }
 
@@ -303,7 +298,7 @@ pub mod tests {
     }
 
     #[test]
-    fn lists_a_folder_page_by_page() -> Result<(), String> {
+    fn lists_a_folder_page_by_page() -> Result<(), Error> {
         let (api, server) = serve(vec![
             ("200 OK", r#"{"access_token":"A","expires_in":14400}"#),
             (
@@ -314,47 +309,33 @@ pub mod tests {
                 "200 OK",
                 r#"{"entries":[{"name":"b.json"}],"cursor":"D","has_more":false}"#,
             ),
-        ])
-        .map_err(|e| e.to_string())?;
-        let client = Client::builder()
-            .no_proxy()
-            .build()
-            .map_err(|e| e.to_string())?;
+        ])?;
+        let client = Client::builder().no_proxy().build()?;
         assert_eq!(
             list(&api, &client, "R-list", "backup")?,
             ["a.json", "b.json"]
         );
-        let seen = server
-            .join()
-            .map_err(|_| "server thread")?
-            .map_err(|e| e.to_string())?;
+        let seen = server.join().map_err(|_| "server thread")??;
         assert!(seen[1].starts_with("POST /rpc/list_folder"));
         assert!(seen[2].starts_with("POST /rpc/list_folder/continue"));
         Ok(())
     }
 
     #[test]
-    fn reads_writes_and_deletes_files() -> Result<(), String> {
+    fn reads_writes_and_deletes_files() -> Result<(), Error> {
         let (api, server) = serve(vec![
             ("200 OK", r#"{"access_token":"A","expires_in":14400}"#),
             ("409 Conflict", r#"{"error_summary":"path/not_found/"}"#),
             ("200 OK", "{}"),
             ("200 OK", "{}"),
             ("500 Internal Server Error", ""),
-        ])
-        .map_err(|e| e.to_string())?;
-        let client = Client::builder()
-            .no_proxy()
-            .build()
-            .map_err(|e| e.to_string())?;
+        ])?;
+        let client = Client::builder().no_proxy().build()?;
         assert_eq!(download(&api, &client, "R-files", "a.json")?, None);
         upload(&api, &client, "R-files", "a.json", "{\"n\":1}")?;
         delete(&api, &client, "R-files", "a.json")?;
         assert!(download(&api, &client, "R-files", "a.json").is_err());
-        let seen = server
-            .join()
-            .map_err(|_| "server thread")?
-            .map_err(|e| e.to_string())?;
+        let seen = server.join().map_err(|_| "server thread")??;
         assert!(seen[0].starts_with("POST /token") && seen[0].contains("refresh_token=R-files"));
         assert!(seen[1].starts_with("POST /content/download"));
         assert!(seen[2].starts_with("POST /content/upload") && seen[2].ends_with("{\"n\":1}"));

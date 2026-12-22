@@ -1,5 +1,6 @@
 // oxycash-rs - nextcloud.rs
 // Nextcloud "Login flow v2": the browser signs in, the app receives its own password.
+use crate::error::Error;
 use reqwest::StatusCode;
 use reqwest::blocking::Client;
 use serde::Deserialize;
@@ -75,25 +76,24 @@ pub fn server_of(dav_url: &str) -> Option<&str> {
         .map(|(server, _)| server)
 }
 
-pub fn start(client: &Client, server: &str) -> Result<Login, String> {
+pub fn start(client: &Client, server: &str) -> Result<Login, Error> {
     let resp = client
         .post(format!("{server}/index.php/login/v2"))
         .header("User-Agent", USER_AGENT)
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
+        return Err(Error::status(resp.status().as_u16()));
     }
     let text = limited_text(resp)?;
-    let login: Login = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let login: Login = serde_json::from_str(&text)?;
     if web_url(&login.login).is_none() || web_url(&login.poll.endpoint).is_none() {
-        return Err("invalid server answer".to_string());
+        return Err(Error::from("invalid server answer".to_string()));
     }
     Ok(login)
 }
 
 /// `None` while the user has not approved the connection in the browser yet.
-pub fn poll(client: &Client, poll: &Poll) -> Result<Option<Credentials>, String> {
+pub fn poll(client: &Client, poll: &Poll) -> Result<Option<Credentials>, Error> {
     let body = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("token", &poll.token)
         .finish();
@@ -102,17 +102,16 @@ pub fn poll(client: &Client, poll: &Poll) -> Result<Option<Credentials>, String>
         .header("User-Agent", USER_AGENT)
         .header("Content-Type", "application/x-www-form-urlencoded")
         .body(body)
-        .send()
-        .map_err(|e| e.to_string())?;
+        .send()?;
     match resp.status() {
         StatusCode::NOT_FOUND => Ok(None),
         s if s.is_success() => {
             let text = limited_text(resp)?;
             serde_json::from_str(&text)
                 .map(Some)
-                .map_err(|e| e.to_string())
+                .map_err(|e| Error::Message(e.to_string()))
         }
-        s => Err(format!("HTTP {s}")),
+        s => Err(Error::status(s.as_u16())),
     }
 }
 
