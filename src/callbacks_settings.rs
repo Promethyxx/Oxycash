@@ -641,6 +641,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 "expenses" => tabs.expenses = val,
                 "projection" => tabs.projection = val,
                 "rebates" => tabs.rebates = val,
+                "rates" => tabs.rates = val,
                 "categories" => tabs.categories = val,
                 "charts" => tabs.charts = val,
                 _ => return,

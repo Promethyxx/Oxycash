@@ -64,6 +64,26 @@ export global Rebates {
     callback delete(int);
 }
 
+export struct RateChoice { code: string, name: string }
+export struct RateChange { text: string, sign: int }
+export struct RateRow { name: string, amount: string, price: string, value: string, changes: [RateChange], idx: int }
+
+export global Rates {
+    in property <[RateRow]> rows;
+    in property <[RateChoice]> metals;
+    in property <[RateChoice]> currencies;
+    in property <[string]> labels;
+    in property <string> total;
+    in property <string> day;
+    in property <bool> supported: true;
+    in property <bool> loading;
+    in property <bool> failed;
+    callback add(string, string) -> bool;
+    callback set-amount(int, string);
+    callback delete(int);
+    callback refresh();
+}
+
 export struct ConflictRow { label: string, depth: int, index: int, local: string, remote: string }
 
 export global Conflicts {

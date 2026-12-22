@@ -191,6 +191,7 @@ pub(crate) fn push_data(w: &AppWindow, st: &mut AppState) {
     push_expenses(w, st);
     push_projection(w, st);
     push_rebates(w, st);
+    crate::push::push_rates(w, st);
     crate::conflicts::push(w, st);
 }
 

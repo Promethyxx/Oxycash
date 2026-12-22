@@ -6,7 +6,7 @@ use crate::state::lock;
 use crate::sync_tests::{config, device, open};
 use crate::test_dav::Server;
 use crate::ui_tests::App;
-use crate::{AppLock, Conflicts, Details, Rebates, Tab};
+use crate::{AppLock, Conflicts, Details, Rates, Rebates, Tab};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -483,5 +483,26 @@ fn two_different_values_are_settled_from_the_screen() -> Outcome {
     screen.invoke_settle_all(true);
     assert!(lock(&app.state).storage.pending_conflicts().is_empty());
     assert_eq!(line(&app, "MAR", 0).ok_or("MAR")?.bank, amount("200"));
+    Ok(())
+}
+
+#[test]
+fn holdings_are_added_changed_and_removed() -> Outcome {
+    let app = App::start()?;
+    let w = &app.window;
+    w.invoke_tab_changed(Tab::Rates);
+    let rates = Rates::get(w);
+    assert!(!rates.invoke_add("gold".into(), "1".into()));
+    assert!(!rates.invoke_add("XAU".into(), "-1".into()));
+    assert!(rates.invoke_add("xau".into(), "2,5".into()));
+    rates.invoke_set_amount(0, "3".into());
+    {
+        let st = lock(&app.state);
+        let held = st.storage.data.holdings.first().ok_or("holding")?;
+        assert_eq!((held.asset.as_str(), held.amount), ("XAU", 3.0));
+        assert!(!held.id.is_empty());
+    }
+    rates.invoke_delete(0);
+    assert!(lock(&app.state).storage.data.holdings.is_empty());
     Ok(())
 }

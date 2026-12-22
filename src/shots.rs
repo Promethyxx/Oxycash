@@ -98,6 +98,11 @@ fn load_demo(st: &mut crate::state::AppState) {
         "n_paliers": 5,
     }))
     .unwrap_or_else(|_| data.projection.clone());
+    data.holdings = serde_json::from_value(json!([
+        { "label": "XAU", "amount": 2.5 },
+        { "label": "USD", "amount": 1200 }
+    ]))
+    .unwrap_or_default();
     data.rebates = serde_json::from_value(json!([
         {"id": "r1", "name": "Phone and internet", "section": "fixed", "value": 10.0, "percent": true, "freq": 1, "start": "JAN"},
     ]))
@@ -106,7 +111,7 @@ fn load_demo(st: &mut crate::state::AppState) {
     sync_expenses_from_months(st);
 }
 
-const TABS: [Option<Tab>; 9] = [
+const TABS: [Option<Tab>; 10] = [
     None,
     Some(Tab::Debts),
     Some(Tab::Savings),
@@ -116,6 +121,7 @@ const TABS: [Option<Tab>; 9] = [
     Some(Tab::Categories),
     Some(Tab::Charts),
     Some(Tab::Config),
+    Some(Tab::Rates),
 ];
 
 fn save(dir: &std::path::Path, name: &str, width: u32, height: u32, bytes: &[u8]) {
@@ -173,6 +179,7 @@ pub fn start(window: &AppWindow, state: &Shared) -> Timer {
             push_charts(&w, &st);
             push_debts(&w, &st);
             push_savings(&w, &st);
+            crate::push::push_rates(&w, &st);
             push_expenses(&w, &st);
             push_projection(&w, &st);
             push_settings(&w, &st);

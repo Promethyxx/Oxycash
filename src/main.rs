@@ -10,6 +10,7 @@ mod callbacks_cloud;
 mod callbacks_data;
 mod callbacks_details;
 mod callbacks_misc;
+mod callbacks_rates;
 mod callbacks_rebates;
 mod callbacks_settings;
 mod compute;
@@ -36,6 +37,7 @@ mod oauth;
 mod onedrive;
 mod profiles;
 mod push;
+mod rates;
 mod rebates;
 mod reminders;
 mod remote;
@@ -139,6 +141,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
         push_expenses(window, &st);
         push_projection(window, &st);
         push::push_rebates(window, &st);
+        push::push_rates(window, &st);
         push_settings(window, &st);
         push::show_tutorial_if_due(window, &st);
         Details::get(window).set_inline_category(cfg!(not(target_os = "android")));
@@ -158,6 +161,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     callbacks_cloud::register(window, state);
     callbacks_details::register(window, state);
     callbacks_rebates::register(window, state);
+    callbacks_rates::register(window, state);
     conflicts::register(window, state);
     #[cfg(not(target_os = "android"))]
     import_ui::register(window, state);

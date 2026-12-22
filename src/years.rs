@@ -112,6 +112,9 @@ impl AppData {
         if savings.polls.is_empty() && savings.wishlists.is_empty() && savings.savings.is_empty() {
             self.savings.clone_from(&other.savings);
         }
+        if self.holdings.is_empty() {
+            self.holdings.clone_from(&other.holdings);
+        }
         if self.categories.is_empty() {
             self.categories.clone_from(&other.categories);
         }

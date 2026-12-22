@@ -88,6 +88,7 @@ Usage: [USAGE.md](USAGE.md) · Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.
 - Monthly budget: income, withdrawals, paid, to pay, forecast and balance, split between bank and cash
 - Debts, savings and expenses (fixed, variable, withdrawals)
 - Projection and charts
+- Currencies and precious metals held, at the daily rate, with their change over 1, 3, 6 and 12 months
 - Multiple profiles and 10 currencies
 - 27 languages
 - Tabs you can show or hide

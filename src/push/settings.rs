@@ -168,6 +168,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_show_expenses(tabs.expenses);
     window.set_show_projection(tabs.projection);
     window.set_show_rebates(tabs.rebates);
+    window.set_show_rates(tabs.rates);
     window.set_show_categories(tabs.categories);
     window.set_show_charts(tabs.charts);
     let modes: Vec<Choice> = Mode::ALL

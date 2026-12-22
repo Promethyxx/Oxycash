@@ -1,6 +1,6 @@
 # Privacy Policy – Oxycash
 
-Last updated: 2026-12-17
+Last updated: 2026-12-22
 
 The developer of Oxycash (Promethyxx) does not collect, receive, sell or share any personal data. Oxycash has no account, no analytics, no telemetry, no advertising and no server operated by the developer.
 
@@ -12,7 +12,11 @@ Your budget entries, settings, local backups, a sync log and your WebDAV or Next
 
 ## Network connections
 
-Oxycash only connects to the network if you set up synchronization. Your data and backups are then sent to the service **you** choose: a WebDAV or Nextcloud server, your Dropbox, your OneDrive, or your Google Drive. The Dropbox sign-in grants Oxycash read and write access to your whole Dropbox so that shared folders can be used; Oxycash only reads and writes its own files in the folder you choose. The OneDrive sign-in grants Oxycash access to its own app folder in your OneDrive only (`Apps`), not to your other files. The Google Drive sign-in uses the `drive.appdata` permission: Oxycash can only read and write its own hidden application data folder, and cannot see any other file in your Drive. The developer has no access to that server. Its own privacy policy applies. Use an `https://` address so the connection is encrypted.
+Oxycash connects to the network if you set up synchronization or add an entry to the Rates tab.
+
+The Rates tab downloads exchange rates from [Frankfurter](https://frankfurter.dev) (`api.frankfurter.dev`). The request holds your currency code and the code of each currency or metal in the tab, never the quantities. As with any web request, the service sees your IP address.
+
+With synchronization, your data and backups are then sent to the service **you** choose: a WebDAV or Nextcloud server, your Dropbox, your OneDrive, or your Google Drive. The Dropbox sign-in grants Oxycash read and write access to your whole Dropbox so that shared folders can be used; Oxycash only reads and writes its own files in the folder you choose. The OneDrive sign-in grants Oxycash access to its own app folder in your OneDrive only (`Apps`), not to your other files. The Google Drive sign-in uses the `drive.appdata` permission: Oxycash can only read and write its own hidden application data folder, and cannot see any other file in your Drive. The developer has no access to that server. Its own privacy policy applies. Use an `https://` address so the connection is encrypted.
 
 ## Google user data
 

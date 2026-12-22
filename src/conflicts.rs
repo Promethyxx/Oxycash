@@ -40,6 +40,8 @@ fn key_name(lang: &str, key: &str) -> String {
         "epargne" => "tab_savings",
         "frais" => "tab_expenses",
         "rebates" => "tab_rebates",
+        "holdings" => "tab_rates",
+        "amount" => "rates_quantity",
         "categories" => "tab_categories",
         "viabilite" => "tab_projection",
         "vat" | "vat_rates" => "vat",

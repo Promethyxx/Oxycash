@@ -43,6 +43,13 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_dec, "dec");
     set!(set_tab_debts, "tab_debts");
     set!(set_tab_savings, "tab_savings");
+    set!(set_tab_rates, "tab_rates");
+    set!(set_rates_total, "rates_total");
+    set!(set_rates_refresh, "rates_refresh");
+    set!(set_rates_quantity, "rates_quantity");
+    set!(set_rates_add, "rates_add");
+    set!(set_rates_currency, "rates_currency");
+    set!(set_rates_failed, "rates_failed");
     set!(set_tab_expenses, "tab_expenses");
     set!(set_tab_projection, "tab_projection");
     set!(set_tab_charts, "tab_charts");

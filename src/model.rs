@@ -529,6 +529,19 @@ fn default_nouveau() -> String {
     "Nouveau".to_string()
 }
 
+// --- Rates
+/// A quantity of a currency or of a precious metal, the latter in troy ounces.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Holding {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// ISO 4217 code. Stored as `label`, which names the entry when two copies are merged.
+    #[serde(default, rename = "label")]
+    pub asset: String,
+    #[serde(default)]
+    pub amount: f64,
+}
+
 // --- Expenses
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExpenseEntry {
@@ -780,6 +793,8 @@ pub struct Tabs {
     #[serde(default = "visible")]
     pub rebates: bool,
     #[serde(default = "visible")]
+    pub rates: bool,
+    #[serde(default = "visible")]
     pub categories: bool,
     #[serde(default = "visible")]
     pub charts: bool,
@@ -808,6 +823,7 @@ impl Default for Tabs {
             expenses: true,
             projection: true,
             rebates: true,
+            rates: true,
             categories: true,
             charts: true,
             invoices: false,
@@ -842,6 +858,8 @@ pub struct AppData {
     pub vat_rates: Vec<VatRate>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rebates: Vec<Rebate>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holdings: Vec<Holding>,
     /// Unset in a profile written before the tabs became per profile
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tabs: Option<Tabs>,
@@ -884,6 +902,7 @@ impl AppData {
         }
         self.debts.iter_mut().for_each(|debt| fill(&mut debt.id));
         self.rebates.iter_mut().for_each(|rule| fill(&mut rule.id));
+        self.holdings.iter_mut().for_each(|h| fill(&mut h.id));
         self.savings.polls.iter_mut().for_each(|p| fill(&mut p.id));
         for list in &mut self.savings.wishlists {
             fill(&mut list.id);

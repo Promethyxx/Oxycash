@@ -286,6 +286,7 @@ impl Config {
             expenses: self.show_expenses,
             projection: self.show_projection,
             rebates: self.show_rebates,
+            rates: true,
             categories: self.show_categories,
             charts: self.show_charts,
             invoices: false,

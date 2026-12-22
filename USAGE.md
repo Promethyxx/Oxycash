@@ -12,6 +12,7 @@ Oxycash is a graphical application. Its external interface is made of its screen
 | Journal (accounting mode) | Search | All recorded entries |
 | Savings | Projects and entries | Totals |
 | Expenses | None, filled from the months | Yearly table of expenses |
+| Rates | Quantities of currencies and precious metals (troy ounces) | Value in your currency, total, change over 1, 3, 6 and 12 months |
 | Projection | Salary brackets and monthly costs | Monthly simulation |
 | Charts | None | Income, expenses and category charts |
 | Rebates | Discounts and refunds | Adjusted bills |
@@ -54,6 +55,10 @@ For the Excel reimport, keep the sheets and their columns. The `Σ` sheets are c
 Data is stored locally as JSON files. On Windows and Linux the default folder is `oxycash` in your Documents, and it can be changed in Config.
 
 Synchronization is optional: Nextcloud, WebDAV (including a second server), Dropbox, OneDrive and Google Drive. Plain HTTP is refused, except on the local machine.
+
+## Rates
+
+Rates are daily reference rates from [Frankfurter](https://frankfurter.dev), downloaded when the tab is opened and kept for offline use. The currency of the settings must be a currency code or one of `$`, `€`, `£`, `¥`. The holdings are saved and synchronized with the profile; they are not part of the Excel and CSV files.
 
 ## Security
 

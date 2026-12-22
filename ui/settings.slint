@@ -323,6 +323,7 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> show-expenses: true;
     in-out property <bool> show-projection: true;
     in-out property <bool> show-rebates: true;
+    in-out property <bool> show-rates: true;
     in-out property <bool> show-categories: true;
     in-out property <bool> show-charts: true;
 
@@ -859,6 +860,7 @@ export component SettingsView inherits Rectangle {
             Toggle { on-color: Palette.gold; label: I18n.tab-journal; value <=> root.show-journal; changed(v) => { root.set-tab-visible("journal", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-invoices; value <=> root.show-invoices; changed(v) => { root.set-tab-visible("invoices", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-savings; value <=> root.show-savings; changed(v) => { root.set-tab-visible("savings", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-rates; value <=> root.show-rates; changed(v) => { root.set-tab-visible("rates", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible("projection", v); } }
             Toggle { on-color: Palette.gold; label: I18n.tab-rebates; value <=> root.show-rebates; changed(v) => { root.set-tab-visible("rebates", v); } }
