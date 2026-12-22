@@ -39,6 +39,12 @@ pub struct Debt {
     pub extras: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<DebtNote>,
+    /// The member or client owing this, empty for none
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub member: String,
+    /// The financial year of a membership fee, zero for anything else
+    #[serde(default, skip_serializing_if = "is_no_year")]
+    pub fee_year: i16,
     /// Last change, in seconds since 1970
     #[serde(default, skip_serializing_if = "is_never")]
     pub modified: u64,
@@ -50,4 +56,8 @@ pub struct DebtNote {
     pub label: String,
     #[serde(default)]
     pub value: String,
+}
+
+fn is_no_year(year: &i16) -> bool {
+    *year == 0
 }

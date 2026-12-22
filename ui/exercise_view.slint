@@ -1,5 +1,7 @@
 import { Palette } from "palette.slint";
 import { I18n } from "i18n.slint";
+import { Details } from "globals.slint";
+import { MembersCard } from "members_view.slint";
 import { Card, Stepper, InputField, ActionBtn } from "settings_widgets.slint";
 
 export global Exercise {
@@ -73,5 +75,7 @@ export component ExerciseView inherits Flickable {
             ActionBtn { label: Exercise.closed == "" ? I18n.ex-close : I18n.ex-reopen; clicked => { Exercise.toggle-closed(); } }
             ActionBtn { label: I18n.ex-pdf; bg-color: Palette.teal; text-color: #1a1a1a; clicked => { Exercise.export-report(); } }
         }
+
+        if Details.accounting : MembersCard { }
     }
 }

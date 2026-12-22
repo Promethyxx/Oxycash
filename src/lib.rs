@@ -35,6 +35,7 @@ mod import;
 #[cfg(not(target_os = "android"))]
 mod import_ui;
 mod layout;
+mod members;
 mod merge;
 mod model;
 mod money;

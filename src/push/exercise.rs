@@ -46,6 +46,7 @@ pub fn push_exercise(window: &AppWindow, state: &AppState) {
     view.set_receivables(fmt(sheet.receivables).into());
     view.set_debts(fmt(sheet.debts).into());
     view.set_net(fmt_sign(sheet.net()).into());
+    super::push_members(window, state, exercise);
     push_carried(window, state);
 }
 

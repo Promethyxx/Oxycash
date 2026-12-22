@@ -300,4 +300,15 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_ex_reopen, "ex_reopen");
     set!(set_ex_locked, "ex_locked");
     set!(set_ex_pdf, "ex_pdf");
+    set!(set_ex_members, "ex_members");
+    set!(set_ex_name, "ex_name");
+    set!(set_ex_fee, "ex_fee");
+    set!(set_ex_street, "ex_street");
+    set!(set_ex_number, "ex_number");
+    set!(set_ex_zip, "ex_zip");
+    set!(set_ex_city, "ex_city");
+    set!(set_ex_country, "ex_country");
+    set!(set_ex_add_member, "ex_add_member");
+    set!(set_ex_create_fees, "ex_create_fees");
+    set!(set_ex_fee_label, "ex_fee_label");
 }

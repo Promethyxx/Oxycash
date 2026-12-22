@@ -28,6 +28,8 @@ pub struct AppData {
     pub rebates: Vec<Rebate>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holdings: Vec<Holding>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<Member>,
     #[serde(default, skip_serializing_if = "Books::is_default")]
     pub books: Books,
     /// Unset in a profile written before the tabs became per profile
@@ -74,6 +76,7 @@ impl AppData {
             .for_each(|line| fill(&mut line.id));
         }
         self.debts.iter_mut().for_each(|debt| fill(&mut debt.id));
+        self.members.iter_mut().for_each(|m| fill(&mut m.id));
         self.rebates.iter_mut().for_each(|rule| fill(&mut rule.id));
         self.holdings.iter_mut().for_each(|h| fill(&mut h.id));
         self.savings.polls.iter_mut().for_each(|p| fill(&mut p.id));

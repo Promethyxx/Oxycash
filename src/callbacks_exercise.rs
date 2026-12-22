@@ -3,12 +3,13 @@ use slint::{ComponentHandle, Global};
 use crate::annual_report;
 use crate::callbacks_settings::save_file;
 use crate::i18n::tr;
-use crate::model::MONTHS;
+use crate::members;
+use crate::model::{MONTHS, Member};
 use crate::money;
 use crate::push::push_exercise;
 use crate::state::{AppState, Shared, lock};
 use crate::ui_helpers::show_toast;
-use crate::{AppWindow, Exercise};
+use crate::{AppWindow, Exercise, Members};
 
 pub fn register(window: &AppWindow, state: &Shared) {
     let view = Exercise::get(window);
@@ -92,6 +93,83 @@ pub fn register(window: &AppWindow, state: &Shared) {
             match bytes {
                 Ok(bytes) => save_file(&w, &lang, &file, "pdf", &bytes),
                 Err(e) => show_toast(&w, &format!("{}: {e}", tr(&lang, "t_error"))),
+            }
+        });
+    }
+    register_members(window, state);
+}
+
+fn register_members(window: &AppWindow, state: &Shared) {
+    let view = Members::get(window);
+    {
+        let state = state.clone();
+        let weak = window.as_weak();
+        view.on_add(move || {
+            let Some(w) = weak.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state);
+            st.storage.data.members.push(Member {
+                country: "CH".to_string(),
+                ..Member::default()
+            });
+            st.storage.save();
+            push_exercise(&w, &st);
+        });
+    }
+    {
+        let state = state.clone();
+        let weak = window.as_weak();
+        view.on_delete(move |index| {
+            let Some(w) = weak.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state);
+            let members = &mut st.storage.data.members;
+            if let Ok(index) = usize::try_from(index)
+                && index < members.len()
+            {
+                members.remove(index);
+                st.storage.save();
+                push_exercise(&w, &st);
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        // The list is not pushed back, so that the next field keeps the focus
+        view.on_edit(move |index, field, value| {
+            let mut st = lock(&state);
+            let member = usize::try_from(index)
+                .ok()
+                .and_then(|i| st.storage.data.members.get_mut(i));
+            if let Some(member) = member {
+                let before = member.clone();
+                member.set(&field, &value);
+                if *member != before {
+                    st.storage.save();
+                }
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        let weak = window.as_weak();
+        view.on_create_fees(move || {
+            let Some(w) = weak.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state);
+            let exercise = shown_exercise(&st);
+            let label = format!(
+                "{} {}",
+                tr(&st.storage.cfg.lang, "ex_fee_label"),
+                st.storage.data.books.exercise_label(exercise)
+            );
+            let today = jiff::ZonedDateTime::now().date();
+            if members::create_fees(&mut st.storage.data, exercise, &label, today) > 0 {
+                st.storage.save();
+                push_exercise(&w, &st);
             }
         });
     }

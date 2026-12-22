@@ -108,6 +108,9 @@ impl AppData {
         if self.books.is_default() {
             self.books.clone_from(&other.books);
         }
+        if self.members.is_empty() {
+            self.members.clone_from(&other.members);
+        }
         if self.debts.is_empty() {
             self.debts.clone_from(&other.debts);
         }

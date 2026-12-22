@@ -1,0 +1,69 @@
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+import { Card, ActionBtn } from "settings_widgets.slint";
+
+export struct MemberRow { name: string, street: string, number: string, zip: string, city: string, country: string, fee: string, state: int }
+
+export component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    callback commit(string);
+    spacing: 2px;
+    Text { text: label; font-size: 12px + Palette.font-offset; color: Palette.text3; }
+    Rectangle {
+        height: 32px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Palette.card-border;
+        input := TextInput {
+            x: 8px;
+            width: parent.width - 16px;
+            height: parent.height;
+            text: root.value;
+            font-size: 14px + Palette.font-offset;
+            color: Palette.text;
+            vertical-alignment: center;
+            single-line: true;
+            accepted => { root.commit(self.text); }
+            changed has-focus => { if !self.has-focus { root.commit(self.text); } }
+        }
+    }
+}
+
+export global Members {
+    in property <[MemberRow]> rows;
+    callback add();
+    callback delete(int);
+    callback edit(int, string, string);
+    callback create-fees();
+}
+
+export component MembersCard inherits Card {
+    title: I18n.ex-members;
+
+    for row[i] in Members.rows : VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 6px;
+            Field { label: I18n.ex-name; value: row.name; horizontal-stretch: 1; commit(v) => { Members.edit(i, "name", v); } }
+            Field { label: I18n.ex-fee; value: row.fee; width: 90px; commit(v) => { Members.edit(i, "fee", v); } }
+            Text { text: row.state == 2 ? "✓" : row.state == 1 ? "…" : ""; width: 16px; color: Palette.green; vertical-alignment: bottom; font-size: 18px + Palette.font-offset; }
+            ActionBtn { label: "✕"; danger: true; max-width: 40px; min-width: 40px; clicked => { Members.delete(i); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Field { label: I18n.ex-street; value: row.street; horizontal-stretch: 1; commit(v) => { Members.edit(i, "street", v); } }
+            Field { label: I18n.ex-number; value: row.number; width: 60px; commit(v) => { Members.edit(i, "number", v); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Field { label: I18n.ex-zip; value: row.zip; width: 80px; commit(v) => { Members.edit(i, "zip", v); } }
+            Field { label: I18n.ex-city; value: row.city; horizontal-stretch: 1; commit(v) => { Members.edit(i, "city", v); } }
+            Field { label: I18n.ex-country; value: row.country; width: 60px; commit(v) => { Members.edit(i, "country", v); } }
+        }
+        Rectangle { height: 1px; background: Palette.card-border; }
+    }
+
+    ActionBtn { label: I18n.ex-add-member; clicked => { Members.add(); } }
+    ActionBtn { label: I18n.ex-create-fees; clicked => { Members.create-fees(); } }
+}

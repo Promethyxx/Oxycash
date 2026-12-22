@@ -20,10 +20,11 @@ const CONFIG: &str = "config.json";
 const MONTHLY: &str = "months.json";
 
 /// File name and key in the budget. These belong to every year.
-const SHARED: [(&str, &str); 3] = [
+const SHARED: [(&str, &str); 4] = [
     ("dettes.json", "dettes"),
     ("epargne.json", "epargne"),
     ("holdings.json", "holdings"),
+    ("membres.json", "members"),
 ];
 
 /// The same for the files found in the folder of each year.
