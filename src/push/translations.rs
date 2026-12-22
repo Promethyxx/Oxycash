@@ -277,4 +277,6 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_mon_oct, "mon_oct");
     set!(set_mon_nov, "mon_nov");
     set!(set_mon_dec, "mon_dec");
+    set!(set_tab_exercise, "tab_exercise");
+    set!(set_ex_start, "ex_start");
 }

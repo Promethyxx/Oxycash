@@ -11,6 +11,7 @@ mod callbacks_budget;
 mod callbacks_cloud;
 mod callbacks_data;
 mod callbacks_details;
+mod callbacks_exercise;
 mod callbacks_misc;
 mod callbacks_rates;
 mod callbacks_rebates;
@@ -23,6 +24,7 @@ mod crypt;
 mod downloads;
 mod dropbox;
 mod error;
+mod exercise;
 mod fonts;
 mod google;
 mod i18n;
@@ -145,6 +147,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
         push_projection(window, &st);
         push::push_rebates(window, &st);
         push::push_rates(window, &st);
+        push::push_exercise(window, &st);
         push_settings(window, &st);
         push::show_tutorial_if_due(window, &st);
         Details::get(window).set_inline_category(cfg!(not(target_os = "android")));
@@ -165,6 +168,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     callbacks_details::register(window, state);
     callbacks_rebates::register(window, state);
     callbacks_rates::register(window, state);
+    callbacks_exercise::register(window, state);
     conflicts::register(window, state);
     #[cfg(not(target_os = "android"))]
     import_ui::register(window, state);

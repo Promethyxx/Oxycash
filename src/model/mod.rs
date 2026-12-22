@@ -26,6 +26,7 @@ pub const MNAMES: [&str; 12] = [
     "December",
 ];
 
+mod books;
 mod category;
 mod data;
 mod dates;
@@ -42,6 +43,7 @@ mod tabs;
 #[cfg(test)]
 mod tests;
 
+pub use books::*;
 pub use category::*;
 pub use data::*;
 pub use dates::*;

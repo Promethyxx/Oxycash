@@ -28,6 +28,8 @@ pub struct AppData {
     pub rebates: Vec<Rebate>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holdings: Vec<Holding>,
+    #[serde(default, skip_serializing_if = "Books::is_default")]
+    pub books: Books,
     /// Unset in a profile written before the tabs became per profile
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tabs: Option<Tabs>,

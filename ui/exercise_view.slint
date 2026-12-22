@@ -1,0 +1,30 @@
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+import { Card, Stepper } from "settings_widgets.slint";
+
+export global Exercise {
+    in property <int> start-month: 1;
+    in property <string> label;
+    in property <string> start-name;
+    callback set-start-month(int);
+}
+
+export component ExerciseView inherits Flickable {
+    content-width: self.width;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        alignment: start;
+
+        Text { text: I18n.tab-exercise + " " + Exercise.label; font-size: 22px + Palette.font-offset; font-weight: 700; color: Palette.text; }
+
+        Card {
+            Stepper {
+                label: I18n.ex-start;
+                value: Exercise.start-name;
+                step(d) => { Exercise.set-start-month(Exercise.start-month + d); }
+            }
+        }
+    }
+}

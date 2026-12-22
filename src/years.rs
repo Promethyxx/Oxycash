@@ -105,6 +105,9 @@ impl AppData {
 
     /// Take from `other` each shared list that is still empty here.
     pub fn fill_missing_shared(&mut self, other: &Self) {
+        if self.books.is_default() {
+            self.books.clone_from(&other.books);
+        }
         if self.debts.is_empty() {
             self.debts.clone_from(&other.debts);
         }

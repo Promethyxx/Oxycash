@@ -18,6 +18,8 @@ import { SettingsView, ProfileItem, Choice } from "settings.slint";
 import { ChartsView }   from "charts_view.slint";
 import { JournalView, JournalRow } from "journal_view.slint";
 export { JournalRow }
+import { ExerciseView, Exercise } from "exercise_view.slint";
+export { Exercise }
 import { CategoriesView } from "categories_view.slint";
 import { DebtsView, DebtItem }    from "debts_view.slint";
 import { SavingsView, SavingsEntry, SavingsRowItem }  from "savings_view.slint";
@@ -27,7 +29,7 @@ import { ProjectionView, ProjColumn, ProjBracket, ProjBracketCell } from "projec
 export enum Tab {
     JAN, FEB, MAR, APR, MAI, JUN,
     JUL, AUG, SEP, OCT, NOV, DEC,
-    Debts, Invoices, Journal, Savings, Rates, Expenses, Projection, Rebates, Categories, Charts, Config
+    Debts, Invoices, Journal, Savings, Rates, Expenses, Projection, Rebates, Categories, Charts, Exercise, Config
 }
 
 component TabButton inherits Rectangle {
@@ -550,6 +552,7 @@ export component AppWindow inherits Window {
                         if show-rebates : TabButton { label: I18n.tab-rebates;   active: current-tab == Tab.Rebates; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Rebates); } }
                         if show-categories : TabButton { label: I18n.tab-categories; active: current-tab == Tab.Categories; special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Categories); } }
                         if show-charts : TabButton { label: I18n.tab-charts;    active: current-tab == Tab.Charts;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Charts); } }
+                        TabButton { label: I18n.tab-exercise;  active: current-tab == Tab.Exercise;  special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Exercise); } }
                         TabButton { label: I18n.tab-config;    active: current-tab == Tab.Config;    special: true; active-color: Palette.teal; clicked => { root.tab-changed(Tab.Config); } }
                     }
                 }
@@ -673,6 +676,7 @@ export component AppWindow inherits Window {
             }
             if current-tab == Tab.Rates     : RatesView { }
             if current-tab == Tab.Rebates   : RebatesView { currency: currency; }
+            if current-tab == Tab.Exercise   : ExerciseView { }
             if current-tab == Tab.Categories : CategoriesView { }
             if current-tab == Tab.Charts    : ChartsView {
                 currency:              currency;
