@@ -16,7 +16,7 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 name = "Oxycash_And"
 path = "src/lib.rs"
 
