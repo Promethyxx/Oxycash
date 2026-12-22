@@ -1,4 +1,5 @@
 // The preview of a bank statement, where the columns and the operations are chosen.
+use crate::model::Section;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -41,7 +42,7 @@ fn detail(lang: &str, outcome: &Outcome) -> String {
             )
         }
         Outcome::Adds { month, section } => {
-            let section = if *section == "income" {
+            let section = if *section == Section::Income {
                 "sec_income"
             } else {
                 "sec_variable"

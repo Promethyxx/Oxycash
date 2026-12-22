@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::compute::{rename_debt, sync_expenses_from_months};
 use crate::model::today;
-use crate::model::{Line, MONTHS, Payment, Recurring, shift_due};
+use crate::model::{Line, MONTHS, Payment, Recurring, Section, shift_due};
 use crate::money::{self, Money};
 use crate::push::{
     push_categories, push_charts, push_debts, push_expenses, push_journal, push_month,
@@ -194,12 +194,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mut st = lock(&state_ref);
             let mk = st.current_month.clone();
             let src_mi = MONTHS.iter().position(|&m| m == mk.as_str()).unwrap_or(0);
-            let sec_key = match si as usize {
-                0 => "income",
-                1 => "withdrawals",
-                2 => "fixed",
-                _ => "variables",
-            };
+            let section = Section::at(si);
 
             // Remove recurring copies from other months if line has recurring
             let recurring_info = st.sec_lines(si as usize).get(li as usize).and_then(|l| {
@@ -215,7 +210,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 if start_mi != src_mi {
                     let origin_key = MONTHS[start_mi].to_string();
                     if let Some(om) = st.storage.data.months.get_mut(&origin_key) {
-                        let sec = om.section_mut(sec_key);
+                        let sec = om.section_mut(section);
                         if start_mi < src_mi {
                             for l in sec.iter_mut() {
                                 if l.name == name {
@@ -237,7 +232,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     }
                     let target_key = MONTHS[target_mi].to_string();
                     if let Some(tm) = st.storage.data.months.get_mut(&target_key) {
-                        let sec = tm.section_mut(sec_key);
+                        let sec = tm.section_mut(section);
                         if target_mi < src_mi {
                             for l in sec.iter_mut() {
                                 if l.name == name {
@@ -402,12 +397,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     .as_ref()
                     .map(|r| r.start.clone())
                     .unwrap_or(mk.clone());
-                let sec_key = match si as usize {
-                    0 => "income",
-                    1 => "withdrawals",
-                    2 => "fixed",
-                    _ => "variables",
-                };
+                let section = Section::at(si);
                 let start_mi = MONTHS
                     .iter()
                     .position(|&m| m == start.as_str())
@@ -420,7 +410,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 if start_mi != src_mi {
                     let origin_key = MONTHS[start_mi].to_string();
                     if let Some(om) = st.storage.data.months.get_mut(&origin_key) {
-                        let sec = om.section_mut(sec_key);
+                        let sec = om.section_mut(section);
                         if !include_past && start_mi < src_mi {
                             for l in sec.iter_mut() {
                                 if l.name == name {
@@ -442,7 +432,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     }
                     let target_key = MONTHS[target_mi].to_string();
                     if let Some(target_month) = st.storage.data.months.get_mut(&target_key) {
-                        let sec = target_month.section_mut(sec_key);
+                        let sec = target_month.section_mut(section);
                         if !include_past && target_mi < src_mi {
                             for l in sec.iter_mut() {
                                 if l.name == name {
@@ -463,12 +453,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 let name = line.name.clone();
                 let due = line.due.clone();
                 let category = line.category.clone();
-                let sec_key = match si as usize {
-                    0 => "income",
-                    1 => "withdrawals",
-                    2 => "fixed",
-                    _ => "variables",
-                };
+                let section = Section::at(si);
 
                 if let Some(line) = st.line_mut(si, li) {
                     line.recurring = Some(Recurring {
@@ -489,7 +474,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     let target_key = MONTHS[target_mi].to_string();
                     let target_due = shift_due(&due, target_mi as i32 - src_mi as i32);
                     if let Some(target_month) = st.storage.data.months.get_mut(&target_key) {
-                        let sec = target_month.section_mut(sec_key);
+                        let sec = target_month.section_mut(section);
                         if let Some(existing) = sec.iter_mut().find(|l| l.name == name) {
                             existing.bank = bank;
                             existing.cash = cash;

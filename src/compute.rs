@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use crate::model::{
-    AppData, Debt, ExpenseEntry, KIND_CREDIT_CARD, Line, MNAMES, MONTHS, Month, new_debt_id,
+    AppData, Debt, ExpenseEntry, KIND_CREDIT_CARD, Line, MNAMES, MONTHS, Month, Section,
+    new_debt_id,
 };
 use crate::money::{Money, split};
 use crate::state::AppState;
@@ -442,7 +443,7 @@ pub fn debts_for_export(data: &AppData) -> Vec<Debt> {
 pub fn link_line_to_debt(
     data: &mut AppData,
     month: &str,
-    section: &str,
+    section: Section,
     index: usize,
     debt_id: &str,
     kind: &str,
@@ -592,7 +593,7 @@ mod tests {
         assert!(link_line_to_debt(
             &mut data,
             "JAN",
-            "variables",
+            Section::Variables,
             0,
             "",
             KIND_CREDIT_CARD
@@ -610,13 +611,20 @@ mod tests {
         if let Some(month) = data.months.get_mut("FEB") {
             month.variables.push(Line::new("Other"));
         }
-        assert!(link_line_to_debt(&mut data, "FEB", "variables", 0, &id, ""));
+        assert!(link_line_to_debt(
+            &mut data,
+            "FEB",
+            Section::Variables,
+            0,
+            &id,
+            ""
+        ));
         assert_eq!(data.months["FEB"].variables[0].name, "Rent");
         assert_eq!(data.debts.len(), 1);
         assert!(!link_line_to_debt(
             &mut data,
             "FEB",
-            "variables",
+            Section::Variables,
             0,
             "missing",
             ""

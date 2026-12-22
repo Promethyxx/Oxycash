@@ -7,7 +7,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::model::{AppData, Line, Payment, month_of};
+use crate::model::{AppData, Line, Payment, Section, month_of};
 use crate::money::{Money, parse_number};
 
 const LABEL_LENGTH: usize = 60;
@@ -54,7 +54,7 @@ pub enum Outcome {
     Pays { month: &'static str, line: String },
     Adds {
         month: &'static str,
-        section: &'static str,
+        section: Section,
     },
 }
 
@@ -428,12 +428,12 @@ fn file(data: &mut AppData, op: &Operation, month_start: u8, year: i16) -> Outco
         bank_id: op.id.clone(),
     };
     let income = op.amount > Money::ZERO;
-    let sections: &[&str] = if income {
-        &["income"]
+    let sections: &[Section] = if income {
+        &[Section::Income]
     } else {
-        &["fixed", "variables"]
+        &[Section::Fixed, Section::Variables]
     };
-    for section in sections {
+    for &section in sections {
         let planned = month.section_mut(section).iter_mut().find(|l| {
             l.payments.is_empty() && l.budget_total() == paid && alike(&l.name, &op.label)
         });
@@ -445,7 +445,11 @@ fn file(data: &mut AppData, op: &Operation, month_start: u8, year: i16) -> Outco
             };
         }
     }
-    let section = if income { "income" } else { "variables" };
+    let section = if income {
+        Section::Income
+    } else {
+        Section::Variables
+    };
     let lines = month.section_mut(section);
     let name = if op.label.is_empty() {
         op.date.to_string()
@@ -563,7 +567,7 @@ mod tests {
                 },
                 Outcome::Adds {
                     month: "MAR",
-                    section: "variables"
+                    section: Section::Variables
                 }
             ]
         );

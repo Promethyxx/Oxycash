@@ -1,12 +1,10 @@
 // oxycash-rs - rebates.rs
 // Discounts lower the lines they name, refunds add an income line in the month they arrive.
-use crate::model::{AppData, Line, MONTHS, Month, Rebate};
+use crate::model::{AppData, Line, MONTHS, Month, Rebate, Section};
 use crate::money::Money;
 
-const SECTIONS: [&str; 4] = ["income", "withdrawals", "fixed", "variables"];
-
 /// Sections holding the bills a rebate can apply to.
-pub const BILLS: [&str; 3] = ["withdrawals", "fixed", "variables"];
+pub const BILLS: [Section; 3] = [Section::Withdrawals, Section::Fixed, Section::Variables];
 
 impl Rebate {
     /// Every `freq` months from the start month to December, 12 meaning that month only.
@@ -49,7 +47,7 @@ impl Line {
 }
 
 fn apply_month(rules: &[Rebate], mi: usize, month: &mut Month) {
-    for section in SECTIONS {
+    for section in Section::ALL {
         for line in month.section_mut(section) {
             (line.bank, line.cash) = line.gross();
             (line.off_bank, line.off_cash) = (Money::ZERO, Money::ZERO);
@@ -58,10 +56,10 @@ fn apply_month(rules: &[Rebate], mi: usize, month: &mut Month) {
 
     let active: Vec<&Rebate> = rules.iter().filter(|r| r.applies(mi)).collect();
     for rule in active.iter().filter(|r| !r.refund) {
-        if !BILLS.contains(&rule.section.as_str()) {
+        if !BILLS.contains(&rule.section) {
             continue;
         }
-        for line in month.section_mut(&rule.section) {
+        for line in month.section_mut(rule.section) {
             if rule.targets(line) {
                 let (bank, cash) = line.gross();
                 line.discount(rule.on(bank + cash));
@@ -71,10 +69,10 @@ fn apply_month(rules: &[Rebate], mi: usize, month: &mut Month) {
 
     let refunds: Vec<(String, String, Money)> = active
         .iter()
-        .filter(|r| r.refund && BILLS.contains(&r.section.as_str()))
+        .filter(|r| r.refund && BILLS.contains(&r.section))
         .filter_map(|rule| {
             let gross = month
-                .section(&rule.section)
+                .section(rule.section)
                 .iter()
                 .filter(|l| rule.targets(l))
                 .map(|l| l.gross().0 + l.gross().1)
@@ -136,7 +134,7 @@ mod tests {
         Rebate {
             id: "r".into(),
             name: "Helsana".into(),
-            section: "fixed".into(),
+            section: Section::Fixed,
             refund,
             value: 10.0,
             percent: true,

@@ -278,7 +278,7 @@ pub struct Rebate {
     #[serde(default)]
     pub id: String,
     pub name: String,
-    pub section: String,
+    pub section: Section,
     #[serde(default)]
     pub refund: bool,
     pub value: f64,
@@ -331,6 +331,60 @@ impl Line {
     }
 }
 
+// --- Sections
+/// One of the four lists of a month.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum Section {
+    #[default]
+    Income,
+    Withdrawals,
+    Fixed,
+    Variables,
+}
+
+impl Section {
+    pub const ALL: [Self; 4] = [
+        Self::Income,
+        Self::Withdrawals,
+        Self::Fixed,
+        Self::Variables,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Income => "income",
+            Self::Withdrawals => "withdrawals",
+            Self::Fixed => "fixed",
+            Self::Variables => "variables",
+        }
+    }
+
+    /// The position the interface gives a section, the last one for anything else.
+    pub fn at(index: i32) -> Self {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| Self::ALL.get(i).copied())
+            .unwrap_or(Self::Variables)
+    }
+}
+
+/// An unknown name reads as income, which no rebate applies to.
+impl From<String> for Section {
+    fn from(key: String) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|s| s.key() == key)
+            .unwrap_or_default()
+    }
+}
+
+impl From<Section> for String {
+    fn from(section: Section) -> Self {
+        section.key().to_string()
+    }
+}
+
 // --- Month
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Month {
@@ -348,29 +402,21 @@ pub struct Month {
 }
 
 impl Month {
-    pub fn section(&self, key: &str) -> &Vec<Line> {
-        match key {
-            "income" => &self.income,
-            "withdrawals" => &self.withdrawals,
-            "fixed" => &self.fixed,
-            "variables" => &self.variables,
-            _ => {
-                eprintln!("section: unknown key '{}'", key);
-                &self.variables
-            }
+    pub fn section(&self, section: Section) -> &Vec<Line> {
+        match section {
+            Section::Income => &self.income,
+            Section::Withdrawals => &self.withdrawals,
+            Section::Fixed => &self.fixed,
+            Section::Variables => &self.variables,
         }
     }
 
-    pub fn section_mut(&mut self, key: &str) -> &mut Vec<Line> {
-        match key {
-            "income" => &mut self.income,
-            "withdrawals" => &mut self.withdrawals,
-            "fixed" => &mut self.fixed,
-            "variables" => &mut self.variables,
-            _ => {
-                eprintln!("section_mut: unknown key '{}'", key);
-                &mut self.variables
-            }
+    pub fn section_mut(&mut self, section: Section) -> &mut Vec<Line> {
+        match section {
+            Section::Income => &mut self.income,
+            Section::Withdrawals => &mut self.withdrawals,
+            Section::Fixed => &mut self.fixed,
+            Section::Variables => &mut self.variables,
         }
     }
 }
@@ -1210,7 +1256,7 @@ pub fn apply_recurring(data: &mut AppData) {
     // Collect propagations first to avoid borrow conflicts
     struct Prop {
         target_key: String,
-        section: String,
+        section: Section,
         line: Line,
     }
     let mut props: Vec<Prop> = vec![];
@@ -1220,7 +1266,7 @@ pub fn apply_recurring(data: &mut AppData) {
             Some(i) => i,
             None => continue,
         };
-        for sec in &["income", "withdrawals", "fixed", "variables"] {
+        for sec in Section::ALL {
             for line in src_month.section(sec) {
                 let rec = match &line.recurring {
                     Some(r) => r,
@@ -1240,7 +1286,7 @@ pub fn apply_recurring(data: &mut AppData) {
                     let target_key = MONTHS[target_mi].to_string();
                     props.push(Prop {
                         target_key,
-                        section: sec.to_string(),
+                        section: sec,
                         line: Line {
                             id: String::new(),
                             name: line.name.clone(),
@@ -1269,7 +1315,7 @@ pub fn apply_recurring(data: &mut AppData) {
 
     for p in props {
         if let Some(target_month) = data.months.get_mut(&p.target_key) {
-            let sec = target_month.section_mut(&p.section);
+            let sec = target_month.section_mut(p.section);
             if !sec.iter().any(|l| l.name == p.line.name) {
                 sec.push(p.line);
                 sec.sort_by_key(|a| a.name.to_lowercase());

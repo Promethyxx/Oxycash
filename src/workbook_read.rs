@@ -7,11 +7,11 @@ use calamine::{Data, Reader, Xlsx};
 
 use crate::model::{
     AppData, Category, Debt, DebtNote, Line, MONTHS, Payment, ProjectionBracket, ProjectionColumn,
-    Rebate, SavingsPoll, SavingsProject, SavingsRow, VatRate, Wishlist, WishlistItem, parse_due,
-    parse_percent,
+    Rebate, SavingsPoll, SavingsProject, SavingsRow, Section, VatRate, Wishlist, WishlistItem,
+    parse_due, parse_percent,
 };
 use crate::money::{Money, parse_number};
-use crate::workbook::{Cell, Kind, META, Meta, SECTIONS, Table, VERSION, tables};
+use crate::workbook::{Cell, Kind, META, Meta, Table, VERSION, tables};
 
 pub struct Workbook {
     pub meta: Meta,
@@ -311,7 +311,7 @@ pub fn apply(book: &Workbook) -> Result<AppData, Error> {
         let (mut rule, new) = take(found, &id, &mut used, Rebate::default);
         row.set_text(0, &mut rule.name);
         if row.changed(1) {
-            rule.section = SECTIONS[row.position(1, &words.sections)?].to_string();
+            rule.section = Section::ALL[row.position(1, &words.sections)?];
         }
         rule.refund = row.flag(2);
         row.set(3, &mut rule.value, Row::number)?;
@@ -409,16 +409,16 @@ fn months(
     let lines: HashMap<&str, &Line> = base
         .months
         .values()
-        .flat_map(|m| SECTIONS.iter().flat_map(|s| m.section(s)))
+        .flat_map(|m| Section::ALL.into_iter().flat_map(|s| m.section(s)))
         .map(|line| (line.id.as_str(), line))
         .collect();
     for (i, key) in MONTHS.iter().enumerate() {
         let mut month = base.months.get(*key).cloned().unwrap_or_default();
-        for section in SECTIONS {
+        for section in Section::ALL {
             month.section_mut(section).clear();
         }
         for row in sheet(Kind::Month(i))?.rows(&[7]) {
-            let section = SECTIONS[row.position(0, &words.sections)?];
+            let section = Section::ALL[row.position(0, &words.sections)?];
             let id = row.text(7);
             let (mut line, new) = take(lines.get(id.as_str()).copied(), &id, used, Line::default);
             row.set_text(1, &mut line.name);
@@ -478,9 +478,9 @@ fn months(
         let Some(target) = data.months.get_mut(MONTHS[month]) else {
             return Err(row.bad());
         };
-        let found = SECTIONS
-            .iter()
-            .flat_map(|s| target.section(s).iter().enumerate().map(move |l| (*s, l)))
+        let found = Section::ALL
+            .into_iter()
+            .flat_map(|s| target.section(s).iter().enumerate().map(move |l| (s, l)))
             .find(|(_, (_, line))| {
                 if moved {
                     line.name == name

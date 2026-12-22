@@ -3,12 +3,11 @@ use rust_xlsxwriter::{Format, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::tr;
-use crate::model::{AppData, Debt, MONTHS, ProjectionColumn};
+use crate::model::{AppData, Debt, MONTHS, ProjectionColumn, Section};
 use crate::money::Money;
 
 pub const META: &str = "_oxycash";
 pub const VERSION: u32 = 1;
-pub const SECTIONS: [&str; 4] = ["income", "withdrawals", "fixed", "variables"];
 const MONTH_KEYS: [&str; 12] = [
     "jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
 ];
@@ -147,7 +146,7 @@ pub fn tables(data: &AppData, words: &Words, lang: &str) -> Vec<Table> {
     let mut payments = Vec::new();
     for (i, key) in MONTHS.iter().enumerate() {
         let mut rows = Vec::new();
-        for (section, title) in SECTIONS.iter().zip(&words.sections) {
+        for (section, title) in Section::ALL.into_iter().zip(&words.sections) {
             let lines = data.months.get(*key).map(|m| m.section(section));
             for line in lines.into_iter().flatten() {
                 rows.push(vec![
@@ -350,12 +349,12 @@ pub fn tables(data: &AppData, words: &Words, lang: &str) -> Vec<Table> {
         .rebates
         .iter()
         .map(|rule| {
-            let section = SECTIONS.iter().position(|s| *s == rule.section);
+            let section = Section::ALL.iter().position(|s| *s == rule.section);
             vec![
                 rule.name.as_str().into(),
                 section
                     .and_then(|i| words.sections.get(i).cloned())
-                    .unwrap_or_else(|| rule.section.clone())
+                    .unwrap_or_else(|| rule.section.key().to_string())
                     .into(),
                 flag(rule.refund),
                 Cell::Number(rule.value),

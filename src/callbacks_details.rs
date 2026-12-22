@@ -7,7 +7,7 @@ use crate::compute::{link_line_to_debt, sync_expenses_from_months};
 use crate::config::save_config;
 use crate::crypt;
 use crate::i18n::tr;
-use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, parse_due, shift_due};
+use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, Section, parse_due, shift_due};
 use crate::notify;
 use crate::push::{push_categories, push_debts, push_details, push_month};
 use crate::state::{AppState, Shared, lock};
@@ -109,15 +109,6 @@ fn change_password(st: &mut AppState, current: &str, new: &str) -> Option<()> {
     Some(())
 }
 
-fn section_key(si: i32) -> &'static str {
-    match si {
-        0 => "income",
-        1 => "withdrawals",
-        2 => "fixed",
-        _ => "variables",
-    }
-}
-
 /// Run `apply` on the later occurrences of a recurring line, with their distance in months.
 fn each_later(st: &mut AppState, si: i32, name: &str, mut apply: impl FnMut(&mut Line, i32)) {
     let source = MONTHS
@@ -128,7 +119,7 @@ fn each_later(st: &mut AppState, si: i32, name: &str, mut apply: impl FnMut(&mut
         let Some(month) = st.storage.data.months.get_mut(*key) else {
             continue;
         };
-        for other in month.section_mut(section_key(si)) {
+        for other in month.section_mut(Section::at(si)) {
             if other.name == name && other.recurring.is_some() {
                 apply(other, (index - source) as i32);
             }
@@ -224,7 +215,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
             let linked = link_line_to_debt(
                 &mut st.storage.data,
                 &month,
-                section_key(si),
+                Section::at(si),
                 li.max(0) as usize,
                 &debt_id,
                 &kind,

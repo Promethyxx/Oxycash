@@ -2,7 +2,7 @@
 // AppState: shared application state wrapped in Arc<Mutex<AppState>>.
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::model::{Line, Month};
+use crate::model::{Line, Month, Section};
 use crate::storage::Storage;
 use crate::webdav::log_dav;
 
@@ -48,12 +48,7 @@ impl AppState {
 
     pub fn sec_lines(&self, si: usize) -> &Vec<Line> {
         match self.month() {
-            Some(m) => match si {
-                0 => &m.income,
-                1 => &m.withdrawals,
-                2 => &m.fixed,
-                _ => &m.variables,
-            },
+            Some(m) => m.section(Section::at(si as i32)),
             None => {
                 log_dav(
                     &self.storage.cfg,
@@ -79,12 +74,7 @@ impl AppState {
             );
         }
         let m = self.storage.data.months.entry(mk).or_default();
-        match si {
-            0 => &mut m.income,
-            1 => &mut m.withdrawals,
-            2 => &mut m.fixed,
-            _ => &mut m.variables,
-        }
+        m.section_mut(Section::at(si as i32))
     }
 
     pub fn ensure_expanded(&mut self) {

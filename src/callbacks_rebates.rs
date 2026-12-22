@@ -23,11 +23,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
             let target = usize::try_from(bill)
                 .ok()
                 .and_then(|i| bills(&st.storage.data).get(i).cloned())
-                .or_else(|| {
-                    existing
-                        .as_ref()
-                        .map(|r| (r.section.clone(), r.name.clone()))
-                });
+                .or_else(|| existing.as_ref().map(|r| (r.section, r.name.clone())));
             let Some((section, name)) = target else {
                 return;
             };

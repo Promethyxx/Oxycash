@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
 use crate::layout;
-use crate::model::{AppData, MONTHS, shift_due};
+use crate::model::{AppData, MONTHS, Section, shift_due};
 use crate::money::Money;
 
 /// The year of the data written before years existed, kept in the profile file.
@@ -148,9 +148,9 @@ impl AppData {
             let (Some(from), Some(to)) = (self.months.get(key), next.months.get_mut(key)) else {
                 continue;
             };
-            for section in ["income", "withdrawals", "fixed", "variables"] {
+            for section in Section::ALL {
                 let lines = from.section(section).iter().filter(|line| {
-                    (section == "fixed" || line.recurring.is_some())
+                    (section == Section::Fixed || line.recurring.is_some())
                         && line.debt_id.is_none()
                         && line.rebate_id.is_empty()
                 });

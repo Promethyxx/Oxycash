@@ -1,4 +1,5 @@
 // oxycash-rs - push/rebates.rs
+use crate::model::Section;
 use slint::{Global, ModelRc, SharedString, VecModel};
 
 use crate::i18n::tr;
@@ -11,21 +12,21 @@ use crate::{AppWindow, RebateRow, Rebates};
 pub const FREQUENCIES: [u32; 5] = [1, 2, 3, 6, 12];
 
 /// The (section, name) of every line a rebate can apply to, by name.
-pub fn bills(data: &AppData) -> Vec<(String, String)> {
-    let mut found: Vec<(String, String)> = data
+pub fn bills(data: &AppData) -> Vec<(Section, String)> {
+    let mut found: Vec<(Section, String)> = data
         .months
         .values()
         .flat_map(|month| {
-            BILLS.iter().flat_map(|section| {
+            BILLS.into_iter().flat_map(|section| {
                 month
                     .section(section)
                     .iter()
                     .filter(|line| line.debt_id.is_none())
-                    .map(|line| (section.to_string(), line.name.clone()))
+                    .map(move |line| (section, line.name.clone()))
             })
         })
         .collect();
-    found.sort_by_key(|(section, name)| (name.to_lowercase(), section.clone()));
+    found.sort_by_key(|(section, name)| (name.to_lowercase(), section.key()));
     found.dedup();
     found
 }

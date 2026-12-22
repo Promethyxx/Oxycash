@@ -5,18 +5,18 @@ use rust_xlsxwriter::{Format, Workbook, XlsxError};
 use crate::compute::{INVOICE_OVERDUE, INVOICE_PAID, INVOICE_PARTIAL, compute_summary};
 use crate::compute::{debt_stats, invoice_state};
 use crate::i18n::tr;
-use crate::model::{AppData, Line, MONTHS, parse_due};
+use crate::model::{AppData, Line, MONTHS, Section, parse_due};
 use crate::money::Money;
 
 const MONTH_KEYS: [&str; 12] = [
     "jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
 ];
 
-const SECTIONS: [(&str, &str); 4] = [
-    ("sec_income", "income"),
-    ("sec_withdrawals", "withdrawals"),
-    ("sec_fixed", "fixed"),
-    ("sec_variable", "variables"),
+const SECTIONS: [(&str, Section); 4] = [
+    ("sec_income", Section::Income),
+    ("sec_withdrawals", Section::Withdrawals),
+    ("sec_fixed", Section::Fixed),
+    ("sec_variable", Section::Variables),
 ];
 
 fn names(data: &AppData) -> BTreeMap<&str, &str> {

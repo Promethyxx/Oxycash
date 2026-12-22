@@ -55,7 +55,7 @@ fn sample() -> AppData {
     });
     data.rebates.push(Rebate {
         name: "Rent".into(),
-        section: "fixed".into(),
+        section: crate::model::Section::Fixed,
         value: 5.0,
         percent: true,
         freq: 3,
