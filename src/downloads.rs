@@ -12,9 +12,11 @@ pub fn save(name: &str, mime: &str, bytes: &[u8]) -> Result<(), Error> {
         let context = unsafe { JObject::from_raw(env, ctx.context().cast()) };
         write(env, &context, name, mime, bytes)
     })
-    .map_err(|e: jni::errors::Error| match e {
-        jni::errors::Error::CaughtJavaException { name, msg, .. } => format!("{name}: {msg}"),
-        e => e.to_string(),
+    .map_err(|e: jni::errors::Error| {
+        Error::Message(match e {
+            jni::errors::Error::CaughtJavaException { name, msg, .. } => format!("{name}: {msg}"),
+            e => e.to_string(),
+        })
     })
 }
 

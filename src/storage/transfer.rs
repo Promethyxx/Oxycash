@@ -58,6 +58,7 @@ impl Storage {
     }
 
     /// Create a profile out of an exported one and return its slug.
+    #[cfg(not(target_os = "android"))]
     pub fn import_profile(&mut self, mut bundle: ProfileBundle) -> String {
         let wanted = match bundle.name.trim() {
             "" => "Import",
@@ -91,6 +92,7 @@ impl Storage {
     }
 
     /// Replace one year of a profile. Its shared lists only take what they were missing.
+    #[cfg(not(target_os = "android"))]
     pub fn import_year(&mut self, slug: &str, year: i16, incoming: &AppData) -> bool {
         if incoming.months.is_empty() || self.cfg.profiles.iter().all(|p| p.slug != slug) {
             log_dav(&self.cfg, "import: nothing to import");

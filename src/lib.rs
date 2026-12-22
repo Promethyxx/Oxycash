@@ -17,6 +17,7 @@ mod callbacks_misc;
 mod callbacks_rates;
 mod callbacks_rebates;
 mod callbacks_settings;
+#[cfg(not(target_os = "android"))]
 mod camt;
 mod compute;
 mod config;

@@ -18,7 +18,9 @@ fn push_widget(state: &AppState) -> Result<(), crate::error::Error> {
     }
     let key = crate::model::detect_budget_month(state.storage.cfg.month_start);
     let Some(m) = state.storage.data.months.get(key) else {
-        return Err(Error::Message(format!("month {key} not found")));
+        return Err(crate::error::Error::Message(format!(
+            "month {key} not found"
+        )));
     };
     let s = compute_summary(m);
     let tr = i18n::get_translations(&state.storage.cfg.lang);

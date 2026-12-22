@@ -8,9 +8,12 @@ use std::sync::{Arc, Mutex};
 use crate::config::save_config;
 use crate::fonts;
 use crate::i18n::{self, tr};
+#[cfg(not(target_os = "android"))]
 use crate::layout;
+#[cfg(not(target_os = "android"))]
+use crate::model::AppData;
+use crate::model::Mode;
 use crate::model::detect_budget_month;
-use crate::model::{AppData, Mode};
 use crate::push::push_i18n;
 use crate::push::{
     push_charts, push_currencies, push_debts, push_expenses, push_month, push_projection,
@@ -21,6 +24,7 @@ use crate::storage::Storage;
 use crate::sync;
 use crate::ui_helpers::{apply_theme, show_toast, status_str};
 use crate::webdav::{dav_test_http, make_client};
+#[cfg(not(target_os = "android"))]
 use crate::years::ProfileBundle;
 use crate::{AppWindow, Palette};
 

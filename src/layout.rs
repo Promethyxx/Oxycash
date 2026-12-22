@@ -10,7 +10,9 @@ use crate::config::{Config, backup_dir, base_dir, keep_unreadable};
 use crate::crypt;
 use crate::model::{AppData, MONTHS};
 use crate::webdav::log_dav;
-use crate::years::{self, BASE_YEAR, ProfileBundle};
+#[cfg(not(target_os = "android"))]
+use crate::years::ProfileBundle;
+use crate::years::{self, BASE_YEAR};
 
 /// The files of a document, named relative to the profile folder.
 pub type Files = BTreeMap<String, String>;
@@ -362,12 +364,14 @@ pub fn export(dir: &Path, bundle: &ProfileBundle) -> io::Result<()> {
 }
 
 /// True when the picked file is the entry point of a profile folder.
+#[cfg(not(target_os = "android"))]
 pub fn is_folder_entry(path: &Path, content: &str) -> bool {
     path.file_name().is_some_and(|name| name == CONFIG)
         && serde_json::from_str::<Value>(content)
             .is_ok_and(|v| v.get("name").is_some() && v.get("profiles").is_none())
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn is_profile_folder(dir: &Path) -> bool {
     let entry = dir.join(CONFIG);
     crypt::read(&entry).is_ok_and(|content| is_folder_entry(&entry, &content))
@@ -385,6 +389,7 @@ fn read_files(dir: &Path, doc: &str) -> io::Result<Files> {
 }
 
 /// Read a profile folder, as exported or as found on the server.
+#[cfg(not(target_os = "android"))]
 pub fn import(dir: &Path) -> io::Result<ProfileBundle> {
     let invalid = || io::Error::new(io::ErrorKind::InvalidData, "not a profile folder");
     let name = serde_json::from_str::<Value>(&crypt::read(&dir.join(CONFIG))?)?
@@ -420,6 +425,7 @@ pub fn import(dir: &Path) -> io::Result<ProfileBundle> {
 }
 
 /// Read the folder of one year on its own.
+#[cfg(not(target_os = "android"))]
 pub fn import_year_folder(dir: &Path) -> io::Result<AppData> {
     let invalid = || io::Error::new(io::ErrorKind::InvalidData, "not a year folder");
     let year = BASE_YEAR + 1;

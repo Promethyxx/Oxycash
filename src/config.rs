@@ -401,6 +401,14 @@ pub fn set_android_data_dir(path: PathBuf) {
     let _ = ANDROID_DATA_DIR.set(path);
 }
 
+#[cfg(target_os = "android")]
+pub fn app_dir() -> PathBuf {
+    ANDROID_DATA_DIR
+        .get()
+        .cloned()
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
 // ── Paths ─────────────────────────────────────────────────────────────────────
 
 const CONFIG_FILE: &str = "settings.json";
@@ -544,10 +552,7 @@ pub fn base_dir(cfg: &Config) -> PathBuf {
     #[cfg(target_os = "android")]
     {
         let _ = cfg;
-        ANDROID_DATA_DIR
-            .get()
-            .cloned()
-            .unwrap_or_else(|| PathBuf::from("."))
+        app_dir()
     }
     #[cfg(not(target_os = "android"))]
     {
