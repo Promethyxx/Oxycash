@@ -1,9 +1,8 @@
 # Building from source
 
 ## Android
-Requires the Android SDK and NDK, a JDK (`JAVA_HOME`) and cargo-apk2.
+Requires the Android SDK and NDK, a JDK (`JAVA_HOME`), the [Kotlin compiler](https://github.com/JetBrains/kotlin/releases) (`KOTLIN_HOME`, the unzipped `kotlinc` folder) and cargo-apk2.
 * cargo install cargo-apk2 --locked
-  (fork with `receiver` support for the home-screen widgets, until it lands upstream)
 * Set `CARGO_APK_OXYCASH_KEYSTORE` and `CARGO_APK_OXYCASH_KEYSTORE_PASSWORD`
 * cargo fetch --locked
 * cargo apk2 build --profile oxycash --lib

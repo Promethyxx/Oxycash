@@ -150,6 +150,15 @@ jobs:
       with:
         distribution: temurin
         java-version: 21
+    - name: Install Kotlin
+      env:
+        KOTLIN_VERSION: 2.5.0
+        KOTLIN_SHA256: eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27
+      run: |
+        curl -sSfL -o "$RUNNER_TEMP/kotlin.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLIN_VERSION/kotlin-compiler-$KOTLIN_VERSION.zip"
+        echo "$KOTLIN_SHA256  $RUNNER_TEMP/kotlin.zip" | sha256sum -c -
+        unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP"
+        echo "KOTLIN_HOME=$RUNNER_TEMP/kotlinc" >> "$GITHUB_ENV"
     - name: Setup Android SDK
       uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
     - name: Install Android NDK and Platform

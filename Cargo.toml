@@ -82,7 +82,7 @@ winresource = "0.1"
 package       = "io.github.promethyxx.oxycash"
 build_targets = ["aarch64-linux-android"]
 resources     = "assets/res"
-java_sources  = "java"
+kotlin_sources = "kotlin"
 
 [package.metadata.android.sdk]
 min_sdk_version    = 31
