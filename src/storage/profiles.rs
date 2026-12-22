@@ -49,6 +49,16 @@ pub(super) fn forget_password(cfg: &Config, account: &str) {
     }
 }
 
+/// A name made only of symbols still needs a slug: it names the data file.
+fn slug_base(name: &str) -> String {
+    let slug = slugify(name);
+    if slug.is_empty() {
+        "profile".to_string()
+    } else {
+        slug
+    }
+}
+
 impl Storage {
     pub fn active_profile(&self) -> Profile {
         let slug = &self.cfg.active;
@@ -62,7 +72,7 @@ impl Storage {
     }
 
     pub fn add_profile(&mut self, name: &str) -> String {
-        let base = slugify(name);
+        let base = slug_base(name);
         let existing: HashSet<_> = self.cfg.profiles.iter().map(|p| p.slug.clone()).collect();
         let mut slug = base.clone();
         let mut n = 2;
@@ -114,7 +124,7 @@ impl Storage {
             return old_slug.to_string();
         }
 
-        let base = slugify(new_name);
+        let base = slug_base(new_name);
         let existing: HashSet<_> = self
             .cfg
             .profiles

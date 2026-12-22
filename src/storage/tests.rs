@@ -289,4 +289,24 @@ mod rename_tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(kept, ["offline edit"]);
     }
+
+    #[test]
+    fn a_name_made_of_symbols_still_gets_a_slug() {
+        let dir = std::env::temp_dir().join(format!("oxycash-slug-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+        };
+        assert_eq!(storage.add_profile("!!!"), "profile");
+        assert_eq!(storage.add_profile("???"), "profile_2");
+    }
 }
