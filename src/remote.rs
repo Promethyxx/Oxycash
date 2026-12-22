@@ -462,7 +462,7 @@ impl Target {
         if path.parent().is_some_and(std::path::Path::is_dir)
             && let Ok(text) = serde_json::to_string(&cache)
             && crypt::read(&path).ok().as_ref() != Some(&text)
-            && let Err(e) = crypt::write(&path, &text)
+            && let Err(e) = crypt::write(years::split_doc(self.doc()).0, &path, &text)
         {
             log_dav(cfg, &format!("sync: keep server versions failed: {e}"));
         }

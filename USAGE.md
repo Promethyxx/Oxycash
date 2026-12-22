@@ -73,6 +73,6 @@ Rates are daily reference rates from [Frankfurter](https://frankfurter.dev), dow
 
 ## Security
 
-The optional master password locks the application and encrypts the local data files. A forgotten password makes them unreadable. Cloud files, exports and the log are not encrypted.
+Each profile can have its own optional password. It is asked each time the profile is opened, and it encrypts the local data files of that profile. A forgotten password makes them unreadable, the other profiles stay usable. From the lock screen you can switch to another profile. A protected profile has to be open to be exported, imported into or deleted. A password set for the whole application by an earlier version now protects every profile. Cloud files, exports and the log are not encrypted.
 
 To report a vulnerability, see [SECURITY.md](SECURITY.md). For privacy, see [PRIVACY.md](PRIVACY.md).

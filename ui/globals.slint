@@ -51,6 +51,10 @@ export global AppLock {
     in property <bool> enabled;
     in-out property <bool> locked;
     in-out property <string> error;
+    // Every profile, to leave a locked one for another
+    in property <[string]> profiles;
+    in property <int> current;
+    callback choose(int);
     callback unlock(string);
     callback set-password(string, string);
 }

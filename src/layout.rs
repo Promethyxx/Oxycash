@@ -212,6 +212,10 @@ pub fn exists(cfg: &Config, doc: &str) -> bool {
 
 /// The local copy of a document. A damaged file is kept aside and left out.
 pub fn read(cfg: &Config, doc: &str) -> Option<String> {
+    // Files that cannot be opened yet are not damaged ones
+    if crypt::keyless(years::split_doc(doc).0) {
+        return None;
+    }
     let dir = doc_dir(cfg, doc);
     let mut files = Files::new();
     for name in names_in(&dir, doc) {
@@ -253,7 +257,7 @@ pub fn write(cfg: &Config, doc: &str, json: &str) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        crypt::write(&path, &text)?;
+        crypt::write(years::split_doc(doc).0, &path, &text)?;
     }
     Ok(())
 }
@@ -291,7 +295,7 @@ fn merge_months(cfg: &Config, doc: &str) {
 
 /// Split the single files of earlier versions. The originals are moved to the backups.
 pub fn migrate(cfg: &Config) {
-    for profile in &cfg.profiles {
+    for profile in cfg.profiles.iter().filter(|p| !crypt::keyless(&p.slug)) {
         for year in years::all() {
             let doc = years::doc(&profile.slug, year);
             crate::shared::adopt_base(cfg, &doc);

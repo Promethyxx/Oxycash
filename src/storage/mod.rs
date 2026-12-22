@@ -53,7 +53,8 @@ pub enum ProfileChange {
 fn backup_on_exit(cfg: &Config, shown: &[(String, String)]) {
     let client = make_client().ok();
 
-    for prof in &cfg.profiles {
+    // A protected profile that was not opened cannot be read
+    for prof in cfg.profiles.iter().filter(|p| !crypt::keyless(&p.slug)) {
         for doc in years::docs(cfg, &prof.slug) {
             // The shown documents come from memory, the others from their local file
             let json = match shown.iter().find(|(name, _)| *name == doc) {
@@ -106,8 +107,10 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
         .filter_map(|(_, index)| index.as_deref())
         .fold(Vec::new(), |acc, index| merge(&acc, index));
 
-    let default_data = layout::read(cfg, "default").unwrap_or_default();
-    let sync = ProfileSync::new(&cfg.entries(), &remote, is_empty_data(&default_data));
+    // A default profile that cannot be read is not an unused one
+    let unused = !crypt::keyless("default")
+        && is_empty_data(&layout::read(cfg, "default").unwrap_or_default());
+    let sync = ProfileSync::new(&cfg.entries(), &remote, unused);
 
     for (target, index) in &servers {
         if !index
@@ -123,7 +126,9 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
 impl Storage {
     pub fn new() -> Self {
         let cfg = load_config();
-        crypt::start(cfg.has_password());
+        for slug in cfg.locks.keys() {
+            crypt::protect(slug);
+        }
         Self {
             cfg,
             data: AppData::default(),
@@ -143,7 +148,7 @@ impl Storage {
         self.load_seq += 1;
         self.dav_ok = false;
         // Nothing is read, written or synchronised before the password is typed
-        if crypt::locked() {
+        if crypt::locked(&slug) {
             self.syncing = false;
             self.data = AppData::new_empty();
             return;
@@ -288,7 +293,7 @@ impl Storage {
     }
 
     pub fn save(&mut self) -> SyncStatus {
-        if crypt::locked() {
+        if crypt::locked(&self.cfg.active) {
             return self.status();
         }
         let slug = self.cfg.active.clone();
@@ -356,24 +361,30 @@ impl Storage {
 
     /// Take what the exit backup needs, so that it can run away from the UI thread.
     pub fn exit_backup(&self) -> impl FnOnce() + Send + 'static {
-        let locked = crypt::locked();
-        let shown = if locked { Vec::new() } else { self.documents() };
+        let shown = if crypt::locked(&self.cfg.active) {
+            Vec::new()
+        } else {
+            self.documents()
+        };
         let cfg = self.cfg.clone();
-        move || {
-            if !locked {
-                backup_on_exit(&cfg, &shown);
-            }
-        }
+        move || backup_on_exit(&cfg, &shown)
     }
 
     // ── Encryption ────────────────────────────────────────────────────────────
 
-    /// Encrypt or decrypt the data files and their backups.
-    pub fn convert_files(&self, key: &crypt::Key, encrypt: bool) -> std::io::Result<()> {
+    /// Encrypt or decrypt the data files of a profile and their backups.
+    pub fn convert_files(
+        &self,
+        slug: &str,
+        key: &crypt::Key,
+        encrypt: bool,
+    ) -> std::io::Result<()> {
         sync::flush();
-        let folders = [base_dir(&self.cfg), backup_dir(&self.cfg)];
-        crypt::convert(&folders, key, encrypt)?;
-        crypt::convert_tree(&base_dir(&self.cfg).join(layout::FOLDER), key, encrypt)
+        let owned = |name: &str| owner(&self.cfg, name).as_deref() == Some(slug);
+        crypt::convert(&base_dir(&self.cfg), &owned, key, encrypt, false)?;
+        // Another profile may have left backups behind under a name alike
+        crypt::convert(&backup_dir(&self.cfg), &owned, key, encrypt, true)?;
+        crypt::convert_tree(&layout::profile_dir(&self.cfg, slug), key, encrypt)
     }
 
     // ── Status ────────────────────────────────────────────────────────────────
@@ -389,6 +400,24 @@ impl Storage {
     }
 
     // ── Import / Export / Reset ───────────────────────────────────────────────
+}
+
+/// The profile a data file of the base or backup folder belongs to, under its present name.
+/// The longest name wins: "ann_2" is not a file of "ann".
+fn owner(cfg: &Config, file: &str) -> Option<String> {
+    let rest = file.strip_prefix('.').unwrap_or(file);
+    let rest = rest.strip_prefix("oxycash_")?;
+    let found = cfg
+        .profiles
+        .iter()
+        .map(|p| p.slug.as_str())
+        .chain(cfg.removed.iter().map(|e| e.slug.as_str()))
+        .filter(|slug| {
+            rest.strip_prefix(*slug)
+                .is_some_and(|after| after.starts_with(['.', '_', '-']))
+        })
+        .max_by_key(|slug| slug.len())?;
+    Some(profiles::rename_target(cfg, found).unwrap_or_else(|| found.to_string()))
 }
 
 mod cloud;

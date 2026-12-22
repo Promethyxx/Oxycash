@@ -18,6 +18,7 @@ export component LockView inherits Rectangle {
         padding: 24px;
 
         Text { text: "Oxycash"; font-size: 26px + Palette.font-offset; font-weight: 700; color: Palette.text; horizontal-alignment: center; }
+        if AppLock.profiles.length > 1 : Text { text: AppLock.profiles[AppLock.current]; font-size: 16px + Palette.font-offset; color: Palette.text3; horizontal-alignment: center; }
         Rectangle {
             height: 40px; border-radius: 8px; border-width: 1px; border-color: Palette.card-border; background: Palette.card;
             input := TextInput {
@@ -34,6 +35,13 @@ export component LockView inherits Rectangle {
             Text { text: I18n.lock-unlock; font-size: 15px + Palette.font-offset; font-weight: 600; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
         }
         Text { text: AppLock.error; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; }
+        for name[index] in AppLock.profiles : Rectangle {
+            visible: index != AppLock.current;
+            height: index != AppLock.current ? 36px : 0px;
+            border-radius: 8px; border-width: 1px; border-color: Palette.card-border;
+            TouchArea { clicked => { root.secret = ""; AppLock.choose(index); } }
+            Text { text: name; font-size: 14px + Palette.font-offset; color: Palette.text; horizontal-alignment: center; vertical-alignment: center; }
+        }
     }
     init => { input.focus(); }
 }

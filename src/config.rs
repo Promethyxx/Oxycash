@@ -111,12 +111,25 @@ pub struct Config {
     // Hour of the day the reminder is shown at
     #[serde(default = "default_reminder_hour")]
     pub reminder_hour: u32,
-    // PHC string of the optional master password, empty for none
-    #[serde(default)]
+    /// The password of each protected profile, by slug. Kept on this device only.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub locks: std::collections::BTreeMap<String, ProfileLock>,
+    // The password of the whole application in earlier versions, handed to every profile
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub master_hash: String,
-    // Key of the encrypted data files, wrapped by the master password
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub master_key: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProfileLock {
+    /// PHC string of the password
+    #[serde(default)]
+    pub hash: String,
+    /// Key of the encrypted files, wrapped by the password. Empty before the first unlock
+    /// of a password set before the files were encrypted.
+    #[serde(default)]
+    pub key: String,
 }
 
 pub const DAV_FOLDER: &str = "oxycash";
@@ -271,6 +284,7 @@ impl Default for Config {
             reminder_days: default_reminder_days(),
             notify_enabled: true,
             reminder_hour: default_reminder_hour(),
+            locks: Default::default(),
             master_hash: String::new(),
             master_key: String::new(),
         }
@@ -278,9 +292,25 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Whether the data asks for a password, including one set before files were encrypted.
-    pub fn has_password(&self) -> bool {
-        !self.master_hash.is_empty() || !self.master_key.is_empty()
+    /// Whether the profile asks for a password.
+    pub fn has_password(&self, slug: &str) -> bool {
+        self.locks.contains_key(slug)
+    }
+
+    /// Give every profile the password that used to protect the whole application.
+    fn share_master_password(&mut self) {
+        let lock = ProfileLock {
+            hash: std::mem::take(&mut self.master_hash),
+            key: std::mem::take(&mut self.master_key),
+        };
+        if lock == ProfileLock::default() {
+            return;
+        }
+        for profile in &self.profiles {
+            self.locks
+                .entry(profile.slug.clone())
+                .or_insert_with(|| lock.clone());
+        }
     }
 
     /// The tabs shown before they became a setting of each profile.
@@ -677,6 +707,7 @@ fn read_config(path: &std::path::Path) -> Config {
                 cfg.profiles.push(Profile::default_profile());
                 cfg.active = "default".into();
             }
+            cfg.share_master_password();
             unlock_passwords(&mut cfg);
             cfg
         }
@@ -814,7 +845,8 @@ pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     let dir = backup_dir(cfg);
     let _ = std::fs::create_dir_all(&dir);
     let fname = format!("oxycash_{}_{}.json", slug, ts_filename());
-    if let Err(e) = crypt::write(&dir.join(&fname), json) {
+    let profile = crate::years::split_doc(slug).0;
+    if let Err(e) = crypt::write(profile, &dir.join(&fname), json) {
         crate::webdav::log_dav(cfg, &format!("backup {fname} failed: {e}"));
     }
     prune_backups(cfg, &dir, slug);
@@ -825,11 +857,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_password_set_before_encryption_still_locks() {
+    fn the_former_master_password_goes_to_every_profile() {
         let mut cfg = Config::default();
-        assert!(!cfg.has_password());
-        cfg.master_hash = "set".into();
-        assert!(cfg.has_password());
+        cfg.profiles.push(Profile {
+            name: "Ann".into(),
+            slug: "ann".into(),
+            updated: 0,
+        });
+        cfg.share_master_password();
+        assert!(cfg.locks.is_empty());
+        cfg.master_hash = "hash".into();
+        cfg.master_key = "key".into();
+        cfg.share_master_password();
+        assert!(cfg.has_password("default") && cfg.has_password("ann"));
+        assert_eq!(cfg.locks["ann"].key, "key");
+        assert!(cfg.master_hash.is_empty() && cfg.master_key.is_empty());
     }
 
     #[test]

@@ -224,6 +224,7 @@ fn report(w: &AppWindow, st: &mut AppState, error: Option<SyncError>, again: boo
 /// The content stays read-only in between.
 pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) {
     let mut st = lock(state);
+    crate::callbacks_details::show_lock(w, &st);
     push_data(w, &mut st);
     push_settings(w, &st);
     w.set_profile_name(st.storage.active_profile().name.clone().into());

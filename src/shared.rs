@@ -194,7 +194,7 @@ pub fn write_base(cfg: &Config, slug: &str, json: &str) {
     let written = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| crypt::write(&path, &format!("{id}\n{json}")));
+        .and_then(|()| crypt::write(years::split_doc(slug).0, &path, &format!("{id}\n{json}")));
     if let Err(e) = written {
         log_dav(cfg, &format!("sync: keep reference copy failed: {e}"));
     }

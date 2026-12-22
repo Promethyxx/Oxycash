@@ -33,7 +33,7 @@ fn snapshot(storage: &Storage) -> Snapshot {
 
 /// Reschedule if the data or the settings changed. Locked data is left alone.
 pub fn refresh(storage: &Storage) {
-    if crypt::locked() {
+    if crypt::locked(&storage.cfg.active) {
         return;
     }
     let dir = base_dir(&storage.cfg);

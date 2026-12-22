@@ -435,17 +435,164 @@ fn a_server_is_saved_then_forgotten() -> Outcome {
     Ok(())
 }
 
+/// A new profile, open. Its name must be unique: the keys are shared by the whole process.
+fn profile_named(app: &App, name: &str) -> String {
+    app.window.invoke_add_profile(name.into(), "".into());
+    lock(&app.state).storage.cfg.active.clone()
+}
+
+fn profile_index(app: &App, slug: &str) -> Option<i32> {
+    let st = lock(&app.state);
+    let found = st
+        .storage
+        .cfg
+        .profiles
+        .iter()
+        .position(|p| p.slug == slug)?;
+    i32::try_from(found).ok()
+}
+
+fn files_of(app: &App, slug: &str) -> std::io::Result<Vec<String>> {
+    let dir = crate::layout::profile_dir(&lock(&app.state).storage.cfg, slug).join("2026");
+    std::fs::read_dir(dir)?
+        .map(|entry| std::fs::read_to_string(entry?.path()))
+        .collect()
+}
+
 #[test]
 fn a_wrong_password_keeps_the_screen_locked() -> Outcome {
     let app = App::start()?;
+    let slug = profile_named(&app, "Wrong Pass");
     let lock_screen = AppLock::get(&app.window);
-    lock(&app.state).storage.cfg.master_hash = crate::applock::hash("secret").ok_or("hash")?;
+    let hash = crate::applock::hash("secret").ok_or("hash")?;
+    lock(&app.state).storage.cfg.locks.insert(
+        slug.clone(),
+        crate::config::ProfileLock {
+            hash,
+            key: String::new(),
+        },
+    );
+    crate::crypt::protect(&slug);
     lock_screen.set_locked(true);
     lock_screen.invoke_unlock("wrong".into());
     assert!(lock_screen.get_locked());
     assert!(!lock_screen.get_error().is_empty());
     lock_screen.invoke_set_password("wrong".into(), "other".into());
-    assert!(lock(&app.state).storage.cfg.master_key.is_empty());
+    assert!(lock(&app.state).storage.cfg.locks[&slug].key.is_empty());
+
+    // The password set before the files were encrypted opens, and encrypts them
+    lock_screen.invoke_unlock("secret".into());
+    assert!(!lock_screen.get_locked());
+    assert!(!lock(&app.state).storage.cfg.locks[&slug].key.is_empty());
+    assert!(
+        files_of(&app, &slug)?
+            .iter()
+            .all(|t| t.starts_with("OXYENC1"))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_profile_password_is_asked_at_each_switch() -> Outcome {
+    let app = App::start()?;
+    let w = &app.window;
+    let lock_screen = AppLock::get(w);
+    let slug = profile_named(&app, "Vault");
+    w.invoke_tab_changed(Tab::MAR);
+    assert!(w.invoke_add_line(FIXED, "Rent".into()));
+    lock_screen.invoke_set_password("".into(), "secret".into());
+    assert!(
+        files_of(&app, &slug)?
+            .iter()
+            .all(|t| t.starts_with("OXYENC1"))
+    );
+    assert!(
+        files_of(&app, "default")?
+            .iter()
+            .all(|t| !t.starts_with("OXYENC1"))
+    );
+    let index = profile_index(&app, &slug).ok_or("index")?;
+
+    // Another profile is free, and cannot handle the protected one
+    w.invoke_switch_profile(0);
+    assert!(!lock_screen.get_locked());
+    assert!(lock(&app.state).storage.export_profile(&slug).is_none());
+    w.invoke_delete_profile(index);
+    assert!(profile_index(&app, &slug).is_some());
+
+    w.invoke_switch_profile(index);
+    assert!(lock_screen.get_locked());
+    assert!(line(&app, "MAR", 0).is_none());
+    lock_screen.invoke_choose(0);
+    assert!(!lock_screen.get_locked());
+    w.invoke_switch_profile(index);
+    lock_screen.invoke_unlock("secret".into());
+    assert!(!lock_screen.get_locked());
+    assert_eq!(line(&app, "MAR", 0).ok_or("line")?.name, "Rent");
+
+    // A new name keeps the password and the data
+    w.invoke_rename_profile("Vault Two".into());
+    let renamed = lock(&app.state).storage.cfg.active.clone();
+    assert_eq!(renamed, "vault_two");
+    assert!(!lock(&app.state).storage.cfg.has_password(&slug));
+    assert!(
+        files_of(&app, &renamed)?
+            .iter()
+            .all(|t| t.starts_with("OXYENC1"))
+    );
+    assert_eq!(line(&app, "MAR", 0).ok_or("line")?.name, "Rent");
+
+    lock_screen.invoke_set_password("wrong".into(), "".into());
+    assert!(lock(&app.state).storage.cfg.has_password(&renamed));
+    lock_screen.invoke_set_password("secret".into(), "".into());
+    assert!(!lock(&app.state).storage.cfg.has_password(&renamed));
+    assert!(
+        files_of(&app, &renamed)?
+            .iter()
+            .all(|t| !t.starts_with("OXYENC1"))
+    );
+    Ok(())
+}
+
+#[test]
+fn the_files_of_a_locked_profile_are_left_alone() -> Outcome {
+    let app = App::start()?;
+    let lock_screen = AppLock::get(&app.window);
+    let slug = profile_named(&app, "Closed");
+    lock_screen.invoke_set_password("".into(), "secret".into());
+    app.window.invoke_switch_profile(0);
+    // As at the next start: nothing has been typed yet
+    crate::crypt::forget(&slug);
+    crate::crypt::protect(&slug);
+
+    let cfg = lock(&app.state).storage.cfg.clone();
+    let before = files_of(&app, &slug)?;
+    assert!(crate::layout::read(&cfg, &slug).is_none());
+    crate::layout::migrate(&cfg);
+    let exit = lock(&app.state).storage.exit_backup();
+    exit();
+    assert_eq!(files_of(&app, &slug)?, before);
+    Ok(())
+}
+
+#[test]
+fn backups_are_told_apart_between_names_alike() -> Outcome {
+    let app = App::start()?;
+    let lock_screen = AppLock::get(&app.window);
+    let short = profile_named(&app, "Twin");
+    let long = profile_named(&app, "Twin 2");
+    let backups = crate::config::backup_dir(&lock(&app.state).storage.cfg);
+    std::fs::create_dir_all(&backups)?;
+    let ours = backups.join(format!("oxycash_{short}_2026-01-01_120000.json"));
+    let theirs = backups.join(format!("oxycash_{long}_2026-01-01_120000.json"));
+    std::fs::write(&ours, "{}")?;
+    std::fs::write(&theirs, "{}")?;
+
+    let index = profile_index(&app, &short).ok_or("index")?;
+    app.window.invoke_switch_profile(index);
+    lock_screen.invoke_set_password("".into(), "secret".into());
+    assert!(std::fs::read_to_string(&ours)?.starts_with("OXYENC1"));
+    assert_eq!(std::fs::read_to_string(&theirs)?, "{}");
     Ok(())
 }
 

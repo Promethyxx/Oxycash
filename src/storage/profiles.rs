@@ -49,6 +49,32 @@ pub(super) fn forget_password(cfg: &Config, account: &str) {
     }
 }
 
+/// The password of a renamed profile goes with it.
+fn move_lock(cfg: &mut Config, from: &str, to: &str) {
+    if cfg.locks.contains_key(to) {
+        return;
+    }
+    if let Some(lock) = cfg.locks.remove(from) {
+        cfg.locks.insert(to.to_string(), lock);
+        crypt::rename(from, to);
+    }
+}
+
+/// Rename the files of a profile that cannot be opened, without reading them.
+fn rename_locked(cfg: &mut Config, from: &str, to: &str) {
+    let (old, new) = (layout::profile_dir(cfg, from), layout::profile_dir(cfg, to));
+    if new.exists() {
+        return;
+    }
+    if old.exists()
+        && let Err(e) = std::fs::rename(&old, &new)
+    {
+        log_dav(cfg, &format!("profiles: move '{from}' failed: {e}"));
+        return;
+    }
+    move_lock(cfg, from, to);
+}
+
 /// A name made only of symbols still needs a slug: it names the data file.
 fn slug_base(name: &str) -> String {
     let slug = slugify(name);
@@ -76,7 +102,8 @@ impl Storage {
         let existing: HashSet<_> = self.cfg.profiles.iter().map(|p| p.slug.clone()).collect();
         let mut slug = base.clone();
         let mut n = 2;
-        while existing.contains(&slug) {
+        // The password of a profile removed elsewhere still holds for its files
+        while existing.contains(&slug) || self.cfg.locks.contains_key(&slug) {
             slug = format!("{}_{}", base, n);
             n += 1;
         }
@@ -91,7 +118,7 @@ impl Storage {
     }
 
     pub fn delete_profile(&mut self, slug: &str) {
-        if self.cfg.profiles.len() <= 1 {
+        if self.cfg.profiles.len() <= 1 || crypt::locked(slug) {
             return;
         }
         self.cfg.profiles.retain(|p| p.slug != slug);
@@ -108,6 +135,8 @@ impl Storage {
                 );
             }
         }
+        self.cfg.locks.remove(slug);
+        crypt::forget(slug);
         if self.cfg.active == slug
             && let Some(first) = self.cfg.profiles.first()
         {
@@ -120,7 +149,7 @@ impl Storage {
     /// Returns the new slug.
     pub fn rename_profile(&mut self, old_slug: &str, new_name: &str) -> String {
         let new_name = new_name.trim();
-        if new_name.is_empty() {
+        if new_name.is_empty() || crypt::locked(old_slug) {
             return old_slug.to_string();
         }
 
@@ -134,7 +163,9 @@ impl Storage {
             .collect();
         let mut new_slug = base.clone();
         let mut n = 2;
-        while existing.contains(&new_slug) {
+        while existing.contains(&new_slug)
+            || (new_slug != old_slug && self.cfg.locks.contains_key(&new_slug))
+        {
             new_slug = format!("{}_{}", base, n);
             n += 1;
         }
@@ -150,6 +181,7 @@ impl Storage {
         }
 
         // Local file rename
+        move_lock(&mut self.cfg, old_slug, &new_slug);
         let local: Vec<i16> = years::docs(&self.cfg, old_slug)
             .iter()
             .map(|doc| years::split_doc(doc).1)
@@ -217,6 +249,9 @@ impl Storage {
     }
 
     pub fn switch_profile(&mut self, slug: &str) {
+        if self.cfg.active != slug {
+            crypt::close(&self.cfg.active);
+        }
         self.cfg.active = slug.to_string();
         save_config(&self.cfg);
         self.load();
@@ -230,12 +265,19 @@ impl Storage {
             return ProfileChange::None;
         }
 
-        for gone in before
-            .profiles
-            .iter()
-            .filter(|p| self.cfg.profiles.iter().all(|n| n.slug != p.slug))
-        {
+        let kept: HashSet<_> = self.cfg.profiles.iter().map(|p| p.slug.clone()).collect();
+        for gone in before.profiles.iter().filter(|p| !kept.contains(&p.slug)) {
             let renamed_to = rename_target(&self.cfg, &gone.slug);
+            if crypt::keyless(&gone.slug) {
+                // Nothing can be read: the folder follows a rename as it is, or stays
+                if let Some(new_slug) = &renamed_to {
+                    rename_locked(&mut self.cfg, &gone.slug, new_slug);
+                }
+                continue;
+            }
+            if let Some(new_slug) = &renamed_to {
+                move_lock(&mut self.cfg, &gone.slug, new_slug);
+            }
             for doc in years::docs(&self.cfg, &gone.slug) {
                 let Some(json) = layout::read(&self.cfg, &doc) else {
                     continue;
@@ -248,7 +290,10 @@ impl Storage {
                 let dir = backup_dir(&self.cfg);
                 let target = dir.join(format!("oxycash_{}_removed_{}.json", doc, now_ts()));
                 let moved = std::fs::create_dir_all(&dir)
-                    .and_then(|()| crypt::write(&target, &json))
+                    .and_then(|()| {
+                        let owner = renamed_to.as_deref().unwrap_or(&gone.slug);
+                        crypt::write(owner, &target, &json)
+                    })
                     .and_then(|()| layout::remove(&self.cfg, &doc));
                 if let Err(e) = moved {
                     log_dav(&self.cfg, &format!("profiles: move '{doc}' failed: {e}"));

@@ -1,6 +1,7 @@
-//! Encryption of the local data files, tied to the master password.
+//! Encryption of the local data files of each profile that has a password.
 //! A random key encrypts the files; the configuration keeps it wrapped by the password.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -33,39 +34,66 @@ pub fn argon2_strong() -> Argon2<'static> {
     )
 }
 
-#[derive(Clone, Copy)]
-enum State {
-    Off,
-    Locked,
-    Open(Key),
+/// A profile protected by a password. Without a slot, its files are plain.
+#[derive(Clone, Copy, Default)]
+struct Slot {
+    key: Option<Key>,
+    /// False once another profile is shown: the password is asked again, while the key
+    /// stays for the work still running in the background.
+    open: bool,
 }
 
-static STATE: Mutex<State> = Mutex::new(State::Off);
+static SLOTS: Mutex<BTreeMap<String, Slot>> = Mutex::new(BTreeMap::new());
 
-fn state() -> MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner())
+fn slots() -> MutexGuard<'static, BTreeMap<String, Slot>> {
+    SLOTS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Called at startup, before any data file is touched.
-pub fn start(encrypted: bool) {
-    let mut state = state();
-    if encrypted && matches!(*state, State::Off) {
-        *state = State::Locked;
+pub fn protect(slug: &str) {
+    slots().entry(slug.to_string()).or_default();
+}
+
+/// True when the profile asks for its password before being shown or handled.
+pub fn locked(slug: &str) -> bool {
+    slots().get(slug).is_some_and(|slot| !slot.open)
+}
+
+/// True while the files of the profile can neither be read nor written.
+pub fn keyless(slug: &str) -> bool {
+    slots().get(slug).is_some_and(|slot| slot.key.is_none())
+}
+
+pub fn enabled(slug: &str) -> bool {
+    slots().contains_key(slug)
+}
+
+pub fn unlock(slug: &str, key: Key) {
+    let slot = Slot {
+        key: Some(key),
+        open: true,
+    };
+    slots().insert(slug.to_string(), slot);
+}
+
+/// Ask for the password again the next time.
+pub fn close(slug: &str) {
+    if let Some(slot) = slots().get_mut(slug) {
+        slot.open = false;
     }
 }
 
-/// True while the data cannot be read or written: the password has not been typed yet.
-pub fn locked() -> bool {
-    matches!(*state(), State::Locked)
+/// The profile has no password any more.
+pub fn forget(slug: &str) {
+    slots().remove(slug);
 }
 
-pub fn enabled() -> bool {
-    !matches!(*state(), State::Off)
-}
-
-/// `Some` opens the files with this key, `None` turns encryption off.
-pub fn set_key(key: Option<Key>) {
-    *state() = key.map_or(State::Off, State::Open);
+/// A renamed profile keeps its password.
+pub fn rename(from: &str, to: &str) {
+    let mut slots = slots();
+    if let Some(slot) = slots.remove(from) {
+        slots.insert(to.to_string(), slot);
+    }
 }
 
 fn random<const N: usize>() -> Option<[u8; N]> {
@@ -179,21 +207,27 @@ fn write_synced(path: &Path, content: &str) -> io::Result<()> {
     file.sync_all()
 }
 
+/// Plain files are returned as they are, the others with whichever key opens them.
 pub fn read(path: &Path) -> io::Result<String> {
-    let state = *state();
-    let key = match &state {
-        State::Open(key) => Some(key),
-        _ => None,
-    };
-    open(key, std::fs::read_to_string(path)?)
+    let content = std::fs::read_to_string(path)?;
+    if !content.starts_with(HEADER) {
+        return Ok(content);
+    }
+    let keys: Vec<Key> = slots().values().filter_map(|slot| slot.key).collect();
+    keys.iter()
+        .find_map(|key| open(Some(key), content.clone()).ok())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cannot decrypt"))
 }
 
-pub fn write(path: &Path, text: &str) -> io::Result<()> {
-    let state = *state();
-    match state {
-        State::Off => replace(path, text),
-        State::Locked => Err(io::Error::new(io::ErrorKind::PermissionDenied, "locked")),
-        State::Open(key) => {
+/// Write a file of the profile, encrypted when it has a password.
+pub fn write(slug: &str, path: &Path, text: &str) -> io::Result<()> {
+    let slot = slots().get(slug).copied();
+    match slot {
+        None => replace(path, text),
+        Some(Slot { key: None, .. }) => {
+            Err(io::Error::new(io::ErrorKind::PermissionDenied, "locked"))
+        }
+        Some(Slot { key: Some(key), .. }) => {
             let sealed = seal(&key, text).ok_or_else(|| io::Error::other("cannot encrypt"))?;
             replace(path, &sealed)
         }
@@ -223,12 +257,24 @@ fn data_files(folder: &Path, any_json: bool) -> io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// Encrypt, or decrypt, every data file of these folders. Decrypting fails on a file that
-/// cannot be opened with this key, except a copy already set aside as corrupt.
-pub fn convert(folders: &[PathBuf], key: &Key, encrypt: bool) -> io::Result<()> {
-    for folder in folders {
-        for path in data_files(folder, false)? {
-            convert_file(&path, key, encrypt)?;
+/// Encrypt, or decrypt, the data files of this folder whose name is wanted. Decrypting fails
+/// on a file that cannot be opened with this key, except a copy already set aside as corrupt,
+/// or unless such files are to be left alone.
+pub fn convert(
+    folder: &Path,
+    wanted: &dyn Fn(&str) -> bool,
+    key: &Key,
+    encrypt: bool,
+    skip_foreign: bool,
+) -> io::Result<()> {
+    for path in data_files(folder, false)? {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if !wanted(&name) {
+            continue;
+        }
+        match convert_file(&path, key, encrypt) {
+            Err(e) if skip_foreign && e.kind() == io::ErrorKind::InvalidData => {}
+            other => other?,
         }
     }
     Ok(())
@@ -310,7 +356,8 @@ mod tests {
         std::fs::write(&other, "kept")?;
         let key = [1; 32];
 
-        convert(std::slice::from_ref(&dir), &key, true)?;
+        let all = |_: &str| true;
+        convert(&dir, &all, &key, true, false)?;
         let sealed = std::fs::read_to_string(&data)?;
         assert!(sealed.starts_with(HEADER) && !sealed.contains("rent"));
         assert!(open(Some(&[2; 32]), sealed.clone()).is_err());
@@ -318,7 +365,7 @@ mod tests {
         assert_eq!(open(Some(&key), sealed)?, "rent 1200");
         assert_eq!(std::fs::read_to_string(&other)?, "kept");
 
-        convert(std::slice::from_ref(&dir), &key, false)?;
+        convert(&dir, &all, &key, false, false)?;
         assert_eq!(std::fs::read_to_string(&data)?, "rent 1200");
         std::fs::remove_dir_all(&dir)
     }
@@ -330,15 +377,45 @@ mod tests {
         std::fs::create_dir_all(&dir)?;
         let copy = dir.join("oxycash_a.json.corrupt-1");
         std::fs::write(&copy, "rent 1200")?;
-        convert(std::slice::from_ref(&dir), &[2; 32], true)?;
-        convert(std::slice::from_ref(&dir), &[1; 32], false)?;
+        let all = |_: &str| true;
+        convert(&dir, &all, &[2; 32], true, false)?;
+        convert(&dir, &all, &[1; 32], false, false)?;
 
         let data = dir.join("oxycash_a.json");
         std::fs::write(&data, "rent 1200")?;
-        convert(std::slice::from_ref(&dir), &[2; 32], true)?;
+        convert(&dir, &all, &[2; 32], true, false)?;
         let sealed = std::fs::read_to_string(&data)?;
-        assert!(convert(std::slice::from_ref(&dir), &[1; 32], false).is_err());
+        assert!(convert(&dir, &all, &[1; 32], false, false).is_err());
+        convert(&dir, &all, &[1; 32], false, true)?;
         assert_eq!(std::fs::read_to_string(&data)?, sealed);
+        std::fs::remove_dir_all(&dir)
+    }
+
+    #[test]
+    fn each_profile_has_its_own_lock() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-slots-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let file = dir.join("oxycash_a.json");
+        protect("slots-a");
+        assert!(locked("slots-a") && keyless("slots-a") && !locked("slots-b"));
+        assert!(write("slots-a", &file, "rent").is_err());
+
+        unlock("slots-a", [3; 32]);
+        write("slots-a", &file, "rent")?;
+        assert!(std::fs::read_to_string(&file)?.starts_with(HEADER));
+        write("slots-b", &dir.join("oxycash_b.json"), "plain")?;
+        assert_eq!(
+            std::fs::read_to_string(dir.join("oxycash_b.json"))?,
+            "plain"
+        );
+
+        close("slots-a");
+        assert!(locked("slots-a") && !keyless("slots-a"));
+        assert_eq!(read(&file)?, "rent");
+        rename("slots-a", "slots-c");
+        assert!(locked("slots-c") && !enabled("slots-a"));
+        forget("slots-c");
+        assert!(read(&file).is_err());
         std::fs::remove_dir_all(&dir)
     }
 

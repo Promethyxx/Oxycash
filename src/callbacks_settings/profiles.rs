@@ -1,4 +1,5 @@
 use super::*;
+use crate::crypt;
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     // ── Profiles ──────────────────────────────────────────────────────────────
@@ -61,6 +62,10 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let i = idx as usize;
             if i < st.storage.cfg.profiles.len() && st.storage.cfg.profiles.len() > 1 {
                 let slug = st.storage.cfg.profiles[i].slug.clone();
+                if crypt::locked(&slug) {
+                    show_toast(&w, &tr(&st.storage.cfg.lang, "t_profile_locked"));
+                    return;
+                }
                 st.storage.delete_profile(&slug);
                 st.storage.load();
                 drop(st);

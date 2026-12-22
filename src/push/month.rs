@@ -13,7 +13,7 @@ use crate::{AppLock, AppWindow, CategoryItem, DebtChoice, Details, RegisterEntry
 #[cfg(target_os = "android")]
 fn push_widget(state: &AppState) -> Result<(), crate::error::Error> {
     // The widget keeps its figures while the data is locked
-    if crate::crypt::locked() {
+    if crate::crypt::locked(&state.storage.cfg.active) {
         return Ok(());
     }
     let key = crate::model::detect_budget_month(state.storage.cfg.month_start);
@@ -204,7 +204,7 @@ pub fn push_details(window: &AppWindow, state: &AppState) {
         .collect();
     details.set_reminders(ModelRc::new(VecModel::from(reminders)));
 
-    AppLock::get(window).set_enabled(!cfg.master_hash.is_empty());
+    AppLock::get(window).set_enabled(cfg.has_password(&cfg.active));
 }
 
 pub fn push_register(window: &AppWindow, state: &AppState) {

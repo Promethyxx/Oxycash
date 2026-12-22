@@ -45,6 +45,10 @@ pub fn push_currencies(window: &AppWindow, state: &AppState) {
 
 /// Open the tutorial of the active profile unless it asked not to see it again.
 pub fn show_tutorial_if_due(window: &AppWindow, state: &AppState) {
+    // Its choice is only known once the profile is open
+    if crate::crypt::locked(&state.storage.cfg.active) {
+        return;
+    }
     let hidden = state.storage.data.tutorial == Some(false);
     window.set_tutorial_hide(hidden);
     if !hidden {

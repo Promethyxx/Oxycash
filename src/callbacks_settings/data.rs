@@ -102,9 +102,11 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 slug.to_string()
             };
             let lang = st.storage.cfg.lang.clone();
+            let locked = crate::crypt::locked(&slug);
             let export = json_export(&st.storage, &slug, &year);
             drop(st);
             match export {
+                None if locked => show_toast(&w, &tr(&lang, "t_profile_locked")),
                 Some((file, json)) => save_file(&w, &lang, &file, "json", json.as_bytes()),
                 None => show_toast(&w, &tr(&lang, "t_nothing")),
             }

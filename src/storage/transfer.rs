@@ -3,6 +3,9 @@ use super::*;
 impl Storage {
     /// A year of a profile with its shared entries, `None` when it has no data here.
     pub fn export_json(&self, slug: &str, year: i16) -> Option<String> {
+        if crypt::locked(slug) {
+            return None;
+        }
         let active = self.cfg.active == slug;
         if active && self.cfg.year == year {
             return Some(self.data.to_json());
@@ -23,6 +26,9 @@ impl Storage {
 
     /// Every year of a profile present on this device, in one file.
     pub fn export_profile(&self, slug: &str) -> Option<String> {
+        if crypt::locked(slug) {
+            return None;
+        }
         let name = self
             .cfg
             .profiles
@@ -94,7 +100,10 @@ impl Storage {
     /// Replace one year of a profile. Its shared lists only take what they were missing.
     #[cfg(not(target_os = "android"))]
     pub fn import_year(&mut self, slug: &str, year: i16, incoming: &AppData) -> bool {
-        if incoming.months.is_empty() || self.cfg.profiles.iter().all(|p| p.slug != slug) {
+        if incoming.months.is_empty()
+            || crypt::locked(slug)
+            || self.cfg.profiles.iter().all(|p| p.slug != slug)
+        {
             log_dav(&self.cfg, "import: nothing to import");
             return false;
         }
@@ -158,7 +167,7 @@ impl Storage {
     /// Empty every year and shared list of the active profile. A copy of the whole profile
     /// goes to the backups first, and nothing is erased without it.
     pub fn reset(&mut self) -> bool {
-        if crypt::locked() {
+        if crypt::locked(&self.cfg.active) {
             return false;
         }
         let slug = self.cfg.active.clone();
@@ -186,7 +195,7 @@ impl Storage {
         let copy = dir.join(format!("oxycash_{slug}_{reason}_{}.json", now_ts()));
         let kept = self.export_profile(slug).is_some_and(|bundle| {
             std::fs::create_dir_all(&dir)
-                .and_then(|()| crypt::write(&copy, &bundle))
+                .and_then(|()| crypt::write(slug, &copy, &bundle))
                 .is_ok()
         });
         if !kept {
@@ -202,7 +211,7 @@ impl Storage {
     /// once a copy of the profile is kept.
     #[cfg(not(target_os = "android"))]
     pub fn restore(&mut self, incoming: &AppData) -> bool {
-        if crypt::locked() || !self.keep_copy("restore") {
+        if crypt::locked(&self.cfg.active) || !self.keep_copy("restore") {
             return false;
         }
         self.data.set_year_part(incoming.year_part());

@@ -152,9 +152,9 @@ pub struct Message {
 }
 
 impl Snapshot {
-    /// With a master password, only the due dates leave the encrypted files.
+    /// With a profile password, only the due dates leave the encrypted files.
     pub fn new(years: &[&AppData], cfg: &Config) -> Self {
-        let hidden = cfg.has_password();
+        let hidden = cfg.has_password(&cfg.active);
         let mut entries: Vec<Entry> = years
             .iter()
             .flat_map(|data| {
@@ -368,11 +368,9 @@ mod tests {
     }
 
     #[test]
-    fn a_master_password_keeps_names_and_amounts_out() {
-        let cfg = Config {
-            master_hash: "set".into(),
-            ..Config::default()
-        };
+    fn a_profile_password_keeps_names_and_amounts_out() {
+        let mut cfg = Config::default();
+        cfg.locks.insert(cfg.active.clone(), Default::default());
         let snapshot = snapshot(&cfg);
         assert_eq!(snapshot.entries.len(), 1);
         let message = snapshot.message(jiff::civil::date(2026, 1, 16));
