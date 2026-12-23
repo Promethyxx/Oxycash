@@ -1,3 +1,50 @@
+## [3.9.2] - 2026-12-23
+
+### 🐛 Bug Fixes
+
+- *(android)* Keep the app data out of the system backup
+- Open the year of the current budget month at launch
+## [3.9.1] - 2026-12-22
+
+### 🚀 Features
+
+- *(security)* Give each profile its own password
+
+### 🐛 Bug Fixes
+
+- *(tabs)* Let the fiscal year tab be hidden
+- *(sync)* Keep the reference copy across token renewals
+- *(cloud)* Require https and trusted hosts
+- *(security)* Lock and decrypt safely
+- *(android)* Export debts and savings to Download
+- *(import)* Reject invalid hidden column counts
+- *(profiles)* Never create an empty slug
+- *(import)* Keep identical camt operations
+- *(security)* Restrict log file permissions
+
+### 📚 Documentation
+
+- *(privacy)* Describe the widget
+
+### ⚡ Performance
+
+- *(sync)* Read only the files that changed
+- *(sync)* Back up to the cloud at most once an hour
+
+### 🧪 Testing
+
+- *(import)* Move the hidden column test into the test module
+- *(fuzz)* Cover importers and merge
+
+### ⚙️ Miscellaneous Tasks
+
+- Pin cargo-apk2
+
+### ◀️ Revert
+
+- Back up to the cloud at most once an hour
+
+
 ## [3.9.0] - 2026-12-22
 
 ### 🚀 Features
