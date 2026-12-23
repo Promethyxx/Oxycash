@@ -16,8 +16,15 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let day = st.storage.cfg.month_start;
             st.current_month = detect_budget_month(day).to_string();
             w.set_settings_month_start_edit(day.to_string().into());
-            push_month(&w, &st);
-            push_charts(&w, &st);
+            let year = crate::years::current(day);
+            if year == st.storage.cfg.year {
+                push_month(&w, &st);
+                push_charts(&w, &st);
+            } else {
+                st.storage.switch_year(year);
+                drop(st);
+                sync::refresh(&w, &state_ref, None);
+            }
         });
     }
 

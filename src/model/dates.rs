@@ -110,6 +110,20 @@ pub fn detect_budget_month(month_start: u8) -> &'static str {
     month_of(jiff::ZonedDateTime::now().date(), month_start)
 }
 
+pub fn detect_budget_year(month_start: u8) -> i16 {
+    year_of(jiff::ZonedDateTime::now().date(), month_start)
+}
+
+/// The year of the budget month of a date: early January can still belong
+/// to the December of the year before.
+pub(crate) fn year_of(date: jiff::civil::Date, month_start: u8) -> i16 {
+    if date.month() == 1 && month_of(date, month_start) == "DEC" {
+        date.year() - 1
+    } else {
+        date.year()
+    }
+}
+
 /// The budget month of a date, when each one opens on the day `month_start`,
 /// or on its last day when it is shorter than that.
 pub(crate) fn month_of(date: jiff::civil::Date, month_start: u8) -> &'static str {

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
 use crate::layout;
-use crate::model::{AppData, MONTHS, Section, shift_due};
+use crate::model::{AppData, MONTHS, Section, detect_budget_year, shift_due};
 use crate::money::Money;
 
 /// The year of the data written before years existed, kept in the profile file.
@@ -46,6 +46,11 @@ pub fn docs(cfg: &Config, slug: &str) -> Vec<String> {
 
 pub fn all() -> RangeInclusive<i16> {
     YEARS
+}
+
+/// The year to open today.
+pub fn current(month_start: u8) -> i16 {
+    detect_budget_year(month_start).clamp(BASE_YEAR, *YEARS.end())
 }
 
 /// Every year of a profile in one file.

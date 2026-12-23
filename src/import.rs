@@ -7,7 +7,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::model::{AppData, Line, Payment, Section, month_of};
+use crate::model::{AppData, Line, Payment, Section, month_of, year_of};
 use crate::money::{Money, parse_number};
 
 const LABEL_LENGTH: usize = 60;
@@ -410,13 +410,7 @@ fn file(data: &mut AppData, op: &Operation, month_start: u8, year: i16) -> Outco
         return Outcome::Duplicate;
     }
     let key = month_of(op.date, month_start);
-    // Early January can still belong to the December of the year before
-    let opens = if key == "DEC" && op.date.month() == 1 {
-        op.date.year() - 1
-    } else {
-        op.date.year()
-    };
-    if opens != year {
+    if year_of(op.date, month_start) != year {
         return Outcome::OtherYear;
     }
     let Some(month) = data.months.get_mut(key) else {

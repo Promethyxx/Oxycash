@@ -111,7 +111,12 @@ pub fn run_desktop() -> Result<(), slint::PlatformError> {
 }
 
 fn run() -> Result<(), slint::PlatformError> {
-    let state = Arc::new(Mutex::new(AppState::new()));
+    let mut app = AppState::new();
+    let year = years::current(app.storage.cfg.month_start);
+    if year != app.storage.cfg.year {
+        app.storage.switch_year(year);
+    }
+    let state = Arc::new(Mutex::new(app));
     let window = AppWindow::new()?;
 
     setup(&window, &state);

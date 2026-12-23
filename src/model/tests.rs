@@ -91,6 +91,15 @@ fn the_month_opens_on_the_chosen_day() {
 }
 
 #[test]
+fn the_year_follows_the_budget_month() {
+    let on = |year, month, day, start| year_of(jiff::civil::date(year, month, day), start);
+    assert_eq!(on(2026, 12, 25, 25), 2026);
+    assert_eq!(on(2027, 1, 24, 25), 2026);
+    assert_eq!(on(2027, 1, 25, 25), 2027);
+    assert_eq!(on(2027, 1, 1, 1), 2027);
+}
+
+#[test]
 fn stored_format_is_unchanged() -> Result<(), serde_json::Error> {
     let json = r#"{"months":{"JAN":{"name":"January","revenus":[{"name":"Rent","banque":1.0,"cash":2.0,"payments":[{"date":"2026-01-01","amount":3.0,"quick":true}],"recurring":{"freq":1,"start":"JAN"},"debt_id":"d1"}],"retraits":[{"name":"Rent","banque":1.0,"cash":2.0,"payments":[{"date":"2026-01-01","amount":3.0,"quick":true}],"recurring":{"freq":1,"start":"JAN"},"debt_id":"d1"}],"fixes":[{"name":"Rent","banque":1.0,"cash":2.0,"payments":[{"date":"2026-01-01","amount":3.0,"quick":true}],"recurring":{"freq":1,"start":"JAN"},"debt_id":"d1"}],"variables":[{"name":"Rent","banque":1.0,"cash":2.0,"payments":[{"date":"2026-01-01","amount":3.0,"quick":true}],"recurring":{"freq":1,"start":"JAN"},"debt_id":"d1"}]}},"dettes":[{"id":"d1","rep":"r","creancier":"c","poursuite":"p","solde":1.0,"soldeOk":2.0,"etat":"e","date":"d"}],"epargne":{"sondages":[{"name":"n","total":1.0,"goal":2.0}],"wishlists":[{"label":"l","items":[{"name":"n","prix":1.0,"url":"u"}]}],"savings":[{"label":"l","montant":1.0,"cible":2.0,"rows":[{"name":"n","montant":1.0,"cible":2.0}],"open":true}]},"frais":{"fixes":[{"name":"n","monthly":[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]}],"ponctuels":[{"name":"n","monthly":[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]}],"retraits":[{"name":"n","monthly":[1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]}]},"viabilite":{"colonnes":[{"name":"Loyer","valeur":1.0,"is_income":false,"delta_type":"pct","delta_val":2.0}],"paliers":[{"valeurs":[1.0]}],"n_paliers":5}}"#;
     let saved = AppData::from_json(json)?.to_json();
