@@ -104,6 +104,7 @@ label    = "Oxycash"
 icon     = "@mipmap/ic_launcher"
 has_code = true
 has_fragile_user_data = true
+allow_backup = false
 
 [[package.metadata.android.application.activity]]
 name = "android.app.NativeActivity"
