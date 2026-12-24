@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use slint::ComponentHandle;
 
@@ -21,6 +21,11 @@ use crate::state::{AppState, lock};
 use crate::storage::{ProfileChange, Remote, sync_profiles};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client, now_ts};
+
+/// Entries typed one after the other are sent together.
+const QUIET: Duration = Duration::from_secs(3);
+/// Longest time a change waits while others keep coming.
+const PATIENCE: Duration = Duration::from_secs(15);
 
 type Done = Box<dyn FnOnce(&AppWindow, bool) + Send>;
 
@@ -56,6 +61,21 @@ fn enqueue(pending: &mut VecDeque<Job>, job: Job) {
     pending.push_back(job);
 }
 
+/// Wait for a pause in the changes. Anything but a save ends the wait at once.
+fn settle(rx: &Receiver<Job>, pending: &mut VecDeque<Job>) {
+    let start = Instant::now();
+    while pending.iter().all(|job| matches!(job, Job::Save { .. })) {
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        match rx.recv_timeout(QUIET.min(left)) {
+            Ok(job) => enqueue(pending, job),
+            Err(_) => return,
+        }
+        if left.is_zero() {
+            return;
+        }
+    }
+}
+
 fn worker(rx: Receiver<Job>) {
     let mut client = None;
     let mut pending = VecDeque::new();
@@ -69,6 +89,7 @@ fn worker(rx: Receiver<Job>) {
         while let Ok(job) = rx.try_recv() {
             enqueue(&mut pending, job);
         }
+        settle(&rx, &mut pending);
         let Some(job) = pending.pop_front() else {
             continue;
         };
@@ -277,4 +298,33 @@ pub fn refresh(w: &AppWindow, state: &Arc<Mutex<AppState>>, done: Option<Done>) 
         }),
     };
     let _ = queue().send(job);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn save(json: &str) -> Job {
+        Job::Save {
+            cfg: Config::default(),
+            slug: "a".into(),
+            json: json.into(),
+            ts: 0,
+        }
+    }
+
+    #[test]
+    fn a_flush_ends_the_wait_and_only_the_last_save_is_kept() -> Result<(), &'static str> {
+        let (tx, rx) = channel();
+        let (ack, _done) = channel();
+        let mut pending = VecDeque::from([save("1")]);
+        tx.send(save("2")).map_err(|_| "send")?;
+        tx.send(Job::Flush(ack)).map_err(|_| "send")?;
+        let start = Instant::now();
+        settle(&rx, &mut pending);
+        assert!(start.elapsed() < QUIET);
+        assert_eq!(pending.len(), 2);
+        assert!(matches!(&pending[0], Job::Save { json, .. } if json == "2"));
+        Ok(())
+    }
 }
