@@ -90,7 +90,7 @@ Usage: [USAGE.md](USAGE.md) · Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.
 - Monthly budget: income, withdrawals, paid, to pay, forecast and balance, split between bank and cash
 - Debts, savings and expenses (fixed, variable, withdrawals)
 - Projection and charts
-- Currencies and precious metals held, at the daily rate, with their change over 1, 3, 6 and 12 months
+- Currencies, precious metals and cryptocurrencies held, at the daily rate, with their change over 1, 3, 6 and 12 months
 - Multiple profiles and 10 currencies
 - 27 languages
 - Tabs you can show or hide
@@ -100,6 +100,8 @@ Usage: [USAGE.md](USAGE.md) · Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.
 ## Quick Start
 
 1. Download the latest release from [Releases](https://github.com/Promethyxx/Oxycash/releases)
+
+   On Windows, Oxycash is also on the [Microsoft Store](https://apps.microsoft.com/detail/9P2L4CJ1GX05): `winget install 9P2L4CJ1GX05 --source msstore`
 2. Run the executable - no installation needed
 3. Set up your profile, it will be stored in a JSON
 4. You can import or export JSON profiles

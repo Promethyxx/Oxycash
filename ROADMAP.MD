@@ -3,8 +3,6 @@
 ### 🟢 IN PROGRESS
 
 ### 🟡 NEXT
-#### chore:
-- WinGet release
 #### feat:
 - Shares tracking
 
@@ -12,5 +10,6 @@
 #### ci:
 - Automate WinGet updates through CI
 #### chore:
-- Add languages: Arabic, Egyptian Arabic, Iranian Persian, Urdu
+- WinGet release (community repository, the app is already on the Microsoft Store)
+- Add languages: Arabic, Egyptian Arabic, Iranian Persian, Urdu (waiting for [Slint RTL support](https://github.com/slint-ui/slint/issues/2294))
 ---
