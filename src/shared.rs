@@ -1,6 +1,7 @@
 // oxycash-rs - shared.rs
 // One synchronisation of a profile: read the server, merge, write back.
 use crate::error::Error;
+use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -254,6 +255,20 @@ fn reconcile(base: Option<&str>, local: &str, remote: &str, loading: bool) -> Op
     })
 }
 
+/// Servers get their backup when the app closes. Android may stop it without
+/// closing, so the first write of each document in a run is backed up there too.
+fn backup_after_write(client: &Client, cfg: &Config, target: &Target, json: &str) {
+    static DONE: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    if cfg!(target_os = "android")
+        && cfg.backup_webdav
+        && DONE
+            .lock()
+            .is_ok_and(|mut done| done.insert(target.key() + target.document()))
+    {
+        target.backup(client, json, cfg);
+    }
+}
+
 fn mirror(client: &Client, cfg: &Config, mirrors: &[&Target], json: &str, ts: u64) {
     for target in mirrors {
         let known = match target.read(client, cfg, json) {
@@ -263,9 +278,7 @@ fn mirror(client: &Client, cfg: &Config, mirrors: &[&Target], json: &str, ts: u6
         };
         if target.write(client, json, known.as_ref(), cfg) == Written::Done {
             target.write_marker(client, ts, cfg);
-            if cfg.backup_webdav {
-                target.backup(client, json, cfg);
-            }
+            backup_after_write(client, cfg, target, json);
         }
     }
 }
@@ -351,9 +364,7 @@ pub fn sync_data(
         match primary.write(client, &outcome.remote, known, cfg) {
             Written::Done => {
                 primary.write_marker(client, ts, cfg);
-                if cfg.backup_webdav {
-                    primary.backup(client, &outcome.remote, cfg);
-                }
+                backup_after_write(client, cfg, primary, &outcome.remote);
                 mirror(client, cfg, &mirrors, &outcome.remote, ts);
                 keep(&outcome);
                 return done(outcome);
@@ -554,6 +565,31 @@ mod tests {
         let first = |method: &str| done.requests.iter().position(|r| r.starts_with(method));
         assert!(first("MOVE").is_some() && first("MOVE") < first("GET"));
         assert!(!done.files.contains_key("old"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_backup_is_not_sent_with_every_write() -> Result<(), Box<dyn std::error::Error>> {
+        let (dir, server) = (
+            std::env::temp_dir(),
+            Arc::new(Mutex::new((stored(THEIRS), Vec::new()))),
+        );
+        let cfg = Config {
+            data_dir: dir
+                .join(format!("oxycash-nobackup-{}", std::process::id()))
+                .to_string_lossy()
+                .into_owned(),
+            dav_url: serve(server.clone(), Puts::Accepted)?,
+            dav_user: "u".into(),
+            dav_pass: "p".into(),
+            backup_webdav: true,
+            ..Config::default()
+        };
+        let synced = sync_data(&Client::new(), &cfg, "default", LOCAL, false, 1);
+        let _ = std::fs::remove_dir_all(&cfg.data_dir);
+        assert!(synced.is_ok());
+        let (files, _) = server.lock().map_err(|_| "server state")?.clone();
+        assert!(!files.keys().any(|name| name.starts_with("backup/")));
         Ok(())
     }
 

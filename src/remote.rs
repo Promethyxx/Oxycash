@@ -273,6 +273,10 @@ impl Target {
         Ok(())
     }
 
+    pub fn document(&self) -> &str {
+        self.doc()
+    }
+
     fn doc(&self) -> &str {
         match self {
             Target::Dav(dp) => &dp.slug,
