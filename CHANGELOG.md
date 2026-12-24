@@ -1,3 +1,17 @@
+## [3.10.0] - 2026-12-24
+
+### 📚 Documentation
+
+- Update roadmap, mention the Microsoft Store and cryptocurrencies
+
+### ⚡ Performance
+
+- Back up to the server on close instead of after every sync
+- Group changes typed in a row into one sync
+
+### 🚜 Refactor
+
+- [**breaking**] Keep each year in a single file
 ## [3.9.2] - 2026-12-23
 
 ### 🐛 Bug Fixes
