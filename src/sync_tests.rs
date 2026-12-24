@@ -130,7 +130,7 @@ fn only_the_files_that_changed_are_read_again() -> Outcome {
     sync::flush();
     let again = read()?;
     assert_eq!(again.len(), 1, "{again:?}");
-    assert!(again.iter().all(|r| r.ends_with("months.json")));
+    assert!(again.iter().all(|r| r.ends_with("2026.json")));
     assert_eq!(fixed(&second), ["Rent", "Water"]);
     Ok(())
 }

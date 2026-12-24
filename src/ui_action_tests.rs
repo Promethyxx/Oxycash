@@ -453,10 +453,8 @@ fn profile_index(app: &App, slug: &str) -> Option<i32> {
 }
 
 fn files_of(app: &App, slug: &str) -> std::io::Result<Vec<String>> {
-    let dir = crate::layout::profile_dir(&lock(&app.state).storage.cfg, slug).join("2026");
-    std::fs::read_dir(dir)?
-        .map(|entry| std::fs::read_to_string(entry?.path()))
-        .collect()
+    let dir = crate::layout::profile_dir(&lock(&app.state).storage.cfg, slug);
+    std::fs::read_to_string(dir.join("2026.json")).map(|text| vec![text])
 }
 
 #[test]

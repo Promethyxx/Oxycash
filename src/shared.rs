@@ -604,7 +604,7 @@ mod tests {
     #[test]
     fn a_truncated_server_copy_is_left_untouched() -> Result<(), Box<dyn std::error::Error>> {
         let mut files = stored(THEIRS);
-        files.insert("profiles/default/2026/months.json".into(), "{\"na".into());
+        files.insert("profiles/default/2026.json".into(), "{\"na".into());
         let done = exchange("truncated", files, Puts::Accepted)?;
         assert_eq!(done.synced.err(), Some(SyncError::Unreadable));
         assert_eq!(puts(&done.requests), 0);
@@ -642,15 +642,37 @@ mod tests {
     #[test]
     fn monthly_files_on_the_server_are_gathered() -> Result<(), Box<dyn std::error::Error>> {
         let mut files = stored(THEIRS);
-        files.remove("profiles/default/2026/months.json");
+        files.remove("profiles/default/2026.json");
         files.insert(
             "profiles/default/2026/02.json".into(),
             r#"{"name":"February","fixes":[{"name":"rent"}]}"#.into(),
         );
         let done = exchange("months", files, Puts::Accepted)?;
         assert!(done.synced.is_ok());
-        let months = done.files.get("profiles/default/2026/months.json");
+        let months = done.files.get("profiles/default/2026.json");
         assert!(months.is_some_and(|m| m.contains("rent")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_year_folder_on_the_server_becomes_one_file() -> Result<(), Box<dyn std::error::Error>> {
+        let mut files = stored(THEIRS);
+        files.remove("profiles/default/2026.json");
+        files.insert(
+            "profiles/default/2026/months.json".into(),
+            r#"{"FEB":{"name":"February","fixes":[{"name":"rent"}]}}"#.into(),
+        );
+        files.insert(
+            "profiles/default/2026/frais.json".into(),
+            r#"{"fixes":[{"name":"insurance","monthly":[1,1,1,1,1,1,1,1,1,1,1,1]}],"ponctuels":[],"retraits":[]}"#.into(),
+        );
+        let done = exchange("folder", files, Puts::Accepted)?;
+        assert!(done.synced.is_ok());
+        let year = done.files.get("profiles/default/2026.json");
+        assert!(year.is_some_and(|y| y.contains("rent") && y.contains("insurance")));
+        // Nothing is removed from the server
+        assert!(done.files.contains_key("profiles/default/2026/months.json"));
+        assert!(done.files.contains_key("profiles/default/2026/frais.json"));
         Ok(())
     }
 

@@ -286,7 +286,13 @@ mod tests {
         assert_eq!(profiles(&app), 2);
 
         lock(&app.state).storage.reset();
-        import_year_folder(&app.window, &app.state, &dir.join("2026"), "", "2026");
+        // A year folder of an earlier version
+        let folder = dir.join("2026");
+        std::fs::create_dir_all(&folder)?;
+        let year: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("2026.json"))?)?;
+        std::fs::write(folder.join("months.json"), year["months"].to_string())?;
+        import_year_folder(&app.window, &app.state, &folder, "", "2026");
         assert_eq!(lines(&app), ["Rent"]);
 
         let nothing = crate::config::app_dir().join("nothing");

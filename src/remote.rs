@@ -463,7 +463,10 @@ impl Target {
 
     fn remember(&self, cfg: &Config, cache: Cache) {
         let path = self.cache_file(cfg);
-        if path.parent().is_some_and(std::path::Path::is_dir)
+        // Only for a profile that is here
+        if layout::profile_dir(cfg, years::split_doc(self.doc()).0).is_dir()
+            && let Some(parent) = path.parent()
+            && std::fs::create_dir_all(parent).is_ok()
             && let Ok(text) = serde_json::to_string(&cache)
             && crypt::read(&path).ok().as_ref() != Some(&text)
             && let Err(e) = crypt::write(years::split_doc(self.doc()).0, &path, &text)
@@ -500,7 +503,7 @@ impl Target {
             cache.files.clear();
         }
         let mut tags = self.read_changed(client, &layout::names(doc), &cache, listing.as_ref())?;
-        if !tags.contains_key(&layout::months_name(doc)) {
+        if !tags.contains_key(&layout::year_name(doc)) {
             let old =
                 self.read_changed(client, &layout::old_names(doc), &cache, listing.as_ref())?;
             tags.extend(old);
@@ -588,19 +591,20 @@ impl Target {
             }));
         }
         let mut files = layout::split(doc, fallback).unwrap_or_default();
-        let months = layout::months_name(doc);
-        let legacy = !tags.contains_key(&months);
-        // The monthly files of the server come before the fallback
-        if legacy && layout::old_names(doc).iter().any(|n| tags.contains_key(n)) {
-            files.remove(&months);
-        }
+        let legacy = !tags.contains_key(&layout::year_name(doc));
         files.extend(
             tags.iter()
                 .map(|(name, (text, _))| (name.clone(), text.clone())),
         );
+        // The year folder of the server comes before the fallback
+        let json = if legacy {
+            layout::gather(doc, &mut files).and_then(|()| layout::join(doc, &files))
+        } else {
+            layout::join(doc, &files)
+        };
         Ok(Some(Snapshot {
             // An empty text is refused as unreadable by the merge
-            json: layout::join(doc, &files).unwrap_or_default(),
+            json: json.unwrap_or_default(),
             tags,
             legacy,
         }))
