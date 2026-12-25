@@ -384,7 +384,8 @@ impl Storage {
         crypt::convert(&base_dir(&self.cfg), &owned, key, encrypt, false)?;
         // Another profile may have left backups behind under a name alike
         crypt::convert(&backup_dir(&self.cfg), &owned, key, encrypt, true)?;
-        crypt::convert_tree(&layout::profile_dir(&self.cfg, slug), key, encrypt)
+        crypt::convert_tree(&layout::profile_dir(&self.cfg, slug), key, encrypt)?;
+        crypt::convert_tree(&shared::sync_root(&self.cfg, slug), key, encrypt)
     }
 
     // ── Status ────────────────────────────────────────────────────────────────

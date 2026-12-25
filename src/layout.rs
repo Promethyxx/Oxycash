@@ -1,5 +1,5 @@
 // oxycash-rs - layout.rs
-// A profile is a folder: one file per shared list, and one file per year.
+// A profile is a folder: its settings, one file for the shared lists and one per year.
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -21,8 +21,13 @@ pub const FOLDER: &str = "profiles";
 const CONFIG: &str = "config.json";
 const MONTHLY: &str = "months.json";
 
-/// File name and key in the budget. These belong to every year.
-const SHARED: [(&str, &str); 4] = [
+pub const SHARED_FILE: &str = "shared.json";
+
+/// Keys of the budget kept in the shared file, as they belong to every year.
+const SHARED: [&str; 4] = ["dettes", "epargne", "holdings", "members"];
+
+/// Earlier versions had one file for each of them.
+const OLD_SHARED: [(&str, &str); 4] = [
     ("dettes.json", "dettes"),
     ("epargne.json", "epargne"),
     ("holdings.json", "holdings"),
@@ -43,67 +48,103 @@ pub fn year_name(doc: &str) -> String {
     format!("{}.json", years::split_doc(doc).1)
 }
 
-/// Where earlier versions kept a year: the months in one file or one per month,
-/// and each other list in its own file.
+/// Where earlier versions kept what is now in the shared file and the year file.
 pub fn old_names(doc: &str) -> Vec<String> {
     let (_, year) = years::split_doc(doc);
-    std::iter::once(MONTHLY.to_string())
+    let months = std::iter::once(MONTHLY.to_string())
         .chain(OLD_YEARLY.iter().map(|(name, _)| name.to_string()))
         .chain((1..=MONTHS.len()).map(|month| format!("{month:02}.json")))
-        .map(|name| format!("{year}/{name}"))
+        .map(|name| format!("{year}/{name}"));
+    OLD_SHARED
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .filter(|_| year == BASE_YEAR)
+        .chain(months)
         .collect()
 }
 
 /// Every file a document can be made of.
 pub fn names(doc: &str) -> Vec<String> {
     let (_, year) = years::split_doc(doc);
-    std::iter::once(CONFIG)
-        .chain(SHARED.iter().map(|(name, _)| *name))
+    [CONFIG, SHARED_FILE]
+        .into_iter()
         .filter(|_| year == BASE_YEAR)
         .map(str::to_string)
         .chain(std::iter::once(year_name(doc)))
         .collect()
 }
 
-/// Gather the files of an earlier version into the file of the year. What they
-/// hold replaces what that file had. `None` when one of them cannot be understood.
-pub fn gather(doc: &str, files: &mut Files) -> Option<()> {
-    let old = old_names(doc);
-    if !old.iter().any(|name| files.contains_key(name)) {
+/// True when one of the files that replaced the earlier ones is not there.
+pub fn incomplete(doc: &str, has: impl Fn(&str) -> bool) -> bool {
+    names(doc).iter().any(|name| name != CONFIG && !has(name))
+}
+
+/// Gather the files of an earlier version into those in `missing`. What they
+/// hold replaces what `files` had there. `None` when one cannot be understood.
+pub fn gather(doc: &str, files: &mut Files, missing: &[String]) -> Option<()> {
+    let (_, year) = years::split_doc(doc);
+    if missing.iter().any(|name| name == SHARED_FILE) {
+        let mut shared = object(files, SHARED_FILE)?;
+        let mut found = false;
+        for (name, key) in OLD_SHARED {
+            if let Some(value) = part(files, name)? {
+                shared.insert(key.to_string(), value);
+                found = true;
+            }
+        }
+        if found {
+            let text = serde_json::to_string_pretty(&shared).ok()?;
+            files.insert(SHARED_FILE.to_string(), text);
+        }
+    }
+    let name = year_name(doc);
+    if !missing.contains(&name) {
         return Some(());
     }
-    let (_, year) = years::split_doc(doc);
-    let parse = |name: String| -> Option<Option<Value>> {
-        match files.get(&format!("{year}/{name}")) {
-            Some(text) => serde_json::from_str(text).ok().map(Some),
-            None => Some(None),
-        }
-    };
-    let mut gathered: Map<String, Value> = match files.get(&year_name(doc)) {
-        Some(text) => serde_json::from_str(text).ok()?,
-        None => Map::new(),
-    };
-    for (name, key) in OLD_YEARLY {
-        if let Some(value) = parse(name.to_string())? {
+    let old = |file: &str| format!("{year}/{file}");
+    let mut gathered = object(files, &name)?;
+    let mut found = false;
+    for (file, key) in OLD_YEARLY {
+        if let Some(value) = part(files, &old(file))? {
             gathered.insert(key.to_string(), value);
+            found = true;
         }
     }
-    if let Some(months) = parse(MONTHLY.to_string())? {
+    if let Some(months) = part(files, &old(MONTHLY))? {
         gathered.insert("months".to_string(), months);
+        found = true;
     } else {
         let mut months = Map::new();
         for (index, key) in MONTHS.iter().enumerate() {
-            if let Some(month) = parse(format!("{:02}.json", index + 1))? {
+            if let Some(month) = part(files, &old(&format!("{:02}.json", index + 1)))? {
                 months.insert(key.to_string(), month);
             }
         }
         if !months.is_empty() {
             gathered.insert("months".to_string(), Value::Object(months));
+            found = true;
         }
     }
-    let text = serde_json::to_string_pretty(&gathered).ok()?;
-    files.insert(year_name(doc), text);
+    if found {
+        files.insert(name, serde_json::to_string_pretty(&gathered).ok()?);
+    }
     Some(())
+}
+
+/// `Some(None)` when the file is not there, `None` when it cannot be understood.
+fn part(files: &Files, name: &str) -> Option<Option<Value>> {
+    match files.get(name) {
+        Some(text) => serde_json::from_str(text).ok().map(Some),
+        None => Some(None),
+    }
+}
+
+/// The content of a file made of several keys, empty when it is not there.
+fn object(files: &Files, name: &str) -> Option<Map<String, Value>> {
+    match files.get(name) {
+        Some(text) => serde_json::from_str(text).ok(),
+        None => Some(Map::new()),
+    }
 }
 
 /// The name of the profile, kept at the root of its folder.
@@ -156,9 +197,11 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
             }
         }
         add(CONFIG.to_string(), &config)?;
-        for (name, key) in SHARED {
-            add(name.to_string(), &value(key))?;
-        }
+        let shared: Map<String, Value> = SHARED
+            .iter()
+            .map(|key| (key.to_string(), value(key)))
+            .collect();
+        add(SHARED_FILE.to_string(), &Value::Object(shared))?;
     }
     let months: Map<String, Value> = MONTHS
         .iter()
@@ -176,19 +219,19 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
 /// `None` when there is nothing, or when a file cannot be understood.
 pub fn join(doc: &str, files: &Files) -> Option<String> {
     let (_, year) = years::split_doc(doc);
-    let parse = |name: &str| -> Option<Option<Value>> {
-        match files.get(name) {
-            Some(text) => serde_json::from_str(text).ok().map(Some),
-            None => Some(None),
-        }
-    };
     let known = names(doc).into_iter().chain(old_names(doc));
     if known.into_iter().all(|name| !files.contains_key(&name)) {
         return None;
     }
+    let mut complete = files.clone();
+    let missing: Vec<String> = names(doc)
+        .into_iter()
+        .filter(|name| !files.contains_key(name))
+        .collect();
+    gather(doc, &mut complete, &missing)?;
     let mut data = Map::new();
     if year == BASE_YEAR {
-        if let Some(mut config) = parse(CONFIG)? {
+        if let Some(mut config) = part(&complete, CONFIG)? {
             for key in [
                 "categories",
                 "categories_seeded",
@@ -203,20 +246,14 @@ pub fn join(doc: &str, files: &Files) -> Option<String> {
                 }
             }
         }
-        for (name, key) in SHARED {
-            if let Some(value) = parse(name)? {
+        let mut shared = object(&complete, SHARED_FILE)?;
+        for key in SHARED {
+            if let Some(value) = shared.remove(key) {
                 data.insert(key.to_string(), value);
             }
         }
     }
-    let mut year_files = files.clone();
-    if !files.contains_key(&year_name(doc)) {
-        gather(doc, &mut year_files)?;
-    }
-    let mut yearly: Map<String, Value> = match year_files.get(&year_name(doc)) {
-        Some(text) => serde_json::from_str(text).ok()?,
-        None => Map::new(),
-    };
+    let mut yearly = object(&complete, &year_name(doc))?;
     for key in YEARLY {
         if let Some(value) = yearly.remove(key) {
             data.insert(key.to_string(), value);
@@ -236,10 +273,10 @@ fn doc_dir(cfg: &Config, doc: &str) -> PathBuf {
     profile_dir(cfg, years::split_doc(doc).0)
 }
 
-/// The files to read from a folder: the old ones only while the year has no file.
+/// The files to read from a folder: the old ones only while a new one is missing.
 fn names_in(dir: &Path, doc: &str) -> Vec<String> {
     let mut all = names(doc);
-    if !dir.join(year_name(doc)).is_file() {
+    if incomplete(doc, |name| dir.join(name).is_file()) {
         all.extend(old_names(doc));
     }
     all
@@ -318,10 +355,12 @@ pub fn remove(cfg: &Config, doc: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Gather the year folder of an earlier version. The originals are left in place.
-fn upgrade_year(cfg: &Config, doc: &str) {
+/// Write the files of this version from those of an earlier one, left in place.
+fn upgrade(cfg: &Config, doc: &str) {
     let dir = doc_dir(cfg, doc);
-    if dir.join(year_name(doc)).is_file() || !old_names(doc).iter().any(|n| dir.join(n).is_file()) {
+    if !incomplete(doc, |name| dir.join(name).is_file())
+        || !old_names(doc).iter().any(|n| dir.join(n).is_file())
+    {
         return;
     }
     // A damaged part would be missing from the new file
@@ -336,11 +375,16 @@ fn upgrade_year(cfg: &Config, doc: &str) {
 
 /// Split the single files of earlier versions. The originals are moved to the backups.
 pub fn migrate(cfg: &Config) {
+    // Moving the sync files does not need the key of a protected profile
+    for profile in &cfg.profiles {
+        for year in years::all() {
+            crate::shared::adopt_base(cfg, &years::doc(&profile.slug, year));
+        }
+    }
     for profile in cfg.profiles.iter().filter(|p| !crypt::keyless(&p.slug)) {
         for year in years::all() {
             let doc = years::doc(&profile.slug, year);
-            crate::shared::adopt_base(cfg, &doc);
-            upgrade_year(cfg, &doc);
+            upgrade(cfg, &doc);
         }
         // The rebates and the projection of earlier versions applied to every year
         let base = base_dir(cfg).join(format!("oxycash_{}.json", profile.slug));
@@ -457,7 +501,7 @@ pub fn import(dir: &Path) -> io::Result<ProfileBundle> {
         let old = old_names(&doc);
         if files
             .keys()
-            .any(|name| *name == year_name(&doc) || old.contains(name))
+            .any(|name| *name == year_name(&doc) || name.contains('/') && old.contains(name))
         {
             content.insert(year, data.year_part());
         }
@@ -547,9 +591,7 @@ mod tests {
             assert_eq!(value(join(doc, &files)), value(Some(data.to_json())));
         }
         assert!(names("home").contains(&"2026.json".to_string()));
-        assert_eq!(names("home").len(), 6);
-        assert!(names("home").contains(&"membres.json".to_string()));
-        assert!(names("home").contains(&"holdings.json".to_string()));
+        assert_eq!(names("home"), ["config.json", "shared.json", "2026.json"]);
         assert_eq!(names("home-2027"), ["2027.json"]);
         assert_eq!(join("home", &Files::new()), None);
     }
@@ -599,7 +641,7 @@ mod tests {
         std::fs::write(year.join("02.json"), month)?;
         let rebates = r#"[]"#;
         std::fs::write(year.join("rabais.json"), rebates)?;
-        upgrade_year(&cfg, "default");
+        upgrade(&cfg, "default");
         assert!(profile.join("2026.json").is_file());
         assert!(year.join("02.json").is_file());
         std::fs::remove_file(year.join("02.json"))?;
@@ -617,13 +659,72 @@ mod tests {
             ("2027/months.json".to_string(), months),
             ("2027/rabais.json".to_string(), "[]".to_string()),
         ]);
-        assert_eq!(gather("home-2027", &mut files), Some(()));
+        assert_eq!(
+            gather("home-2027", &mut files, &names("home-2027")),
+            Some(())
+        );
         assert!(files.contains_key("2027.json"));
         let data = join("home-2027", &files).and_then(|json| AppData::from_json(&json).ok());
         assert_eq!(data.map(|d| d.months["FEB"].fixed.len()), Some(1));
         files.remove("2027.json");
         files.insert("2027/months.json".into(), "{\"na".into());
         assert_eq!(join("home-2027", &files), None);
+    }
+
+    #[test]
+    fn the_folder_of_the_previous_version_is_converted() -> io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-previous-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cfg = Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            ..Config::default()
+        };
+        let data = budget();
+        let new = split("default", &data.to_json()).unwrap_or_default();
+        let profile = profile_dir(&cfg, "default");
+        let year = profile.join("2026");
+        std::fs::create_dir_all(&year)?;
+        let shared = object(&new, SHARED_FILE).unwrap_or_default();
+        for (name, key) in OLD_SHARED {
+            std::fs::write(profile.join(name), json!(shared[key]).to_string())?;
+        }
+        let yearly = object(&new, "2026.json").unwrap_or_default();
+        for (name, key) in OLD_YEARLY {
+            std::fs::write(year.join(name), json!(yearly[key]).to_string())?;
+        }
+        std::fs::write(year.join(MONTHLY), json!(yearly["months"]).to_string())?;
+        std::fs::write(profile.join(CONFIG), &new[CONFIG])?;
+        std::fs::write(year.join("last_sync.json"), "1\n{}")?;
+        std::fs::write(year.join("seen_abc.json"), "{}")?;
+        migrate(&cfg);
+        assert!(profile.join(SHARED_FILE).is_file());
+        assert!(profile.join("2026.json").is_file());
+        assert!(dir.join("sync/default/2026/last_sync.json").is_file());
+        assert!(!year.join("last_sync.json").exists());
+        assert!(!year.join("seen_abc.json").exists());
+        // The old files can be removed by hand
+        for (name, _) in OLD_SHARED {
+            std::fs::remove_file(profile.join(name))?;
+        }
+        std::fs::remove_dir_all(&year)?;
+        let back = read(&cfg, "default");
+        std::fs::remove_dir_all(dir)?;
+        assert_eq!(value(back), value(Some(data.to_json())));
+        Ok(())
+    }
+
+    #[test]
+    fn the_four_shared_files_become_one() {
+        let data = budget();
+        let mut files = split("home", &data.to_json()).unwrap_or_default();
+        let shared = object(&files, SHARED_FILE).unwrap_or_default();
+        files.remove(SHARED_FILE);
+        for (name, key) in OLD_SHARED {
+            files.insert(name.to_string(), json!(shared[key]).to_string());
+        }
+        assert_eq!(value(join("home", &files)), value(Some(data.to_json())));
+        files.insert("dettes.json".into(), "{\"na".into());
+        assert_eq!(join("home", &files), None);
     }
 
     #[test]

@@ -12,6 +12,7 @@
 ### 🚜 Refactor
 
 - [**breaking**] Keep each year in a single file
+- [**breaking**] Group the shared lists in one file and move the sync files out of the profiles
 ## [3.9.2] - 2026-12-23
 
 ### 🐛 Bug Fixes

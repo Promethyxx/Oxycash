@@ -444,10 +444,11 @@ impl Target {
 
     /// Where the files last read from this server are kept.
     fn cache_file(&self, cfg: &Config) -> PathBuf {
-        let (slug, year) = years::split_doc(self.doc());
-        layout::profile_dir(cfg, slug)
-            .join(year.to_string())
-            .join(format!("{}{}.json", SEEN_FILE, shared::target_id(self)))
+        shared::sync_dir(cfg, self.doc()).join(format!(
+            "{}{}.json",
+            SEEN_FILE,
+            shared::target_id(self)
+        ))
     }
 
     fn cached(&self, cfg: &Config) -> Cache {
@@ -503,7 +504,7 @@ impl Target {
             cache.files.clear();
         }
         let mut tags = self.read_changed(client, &layout::names(doc), &cache, listing.as_ref())?;
-        if !tags.contains_key(&layout::year_name(doc)) {
+        if layout::incomplete(doc, |name| tags.contains_key(name)) {
             let old =
                 self.read_changed(client, &layout::old_names(doc), &cache, listing.as_ref())?;
             tags.extend(old);
@@ -591,17 +592,18 @@ impl Target {
             }));
         }
         let mut files = layout::split(doc, fallback).unwrap_or_default();
-        let legacy = !tags.contains_key(&layout::year_name(doc));
+        let missing: Vec<String> = layout::names(doc)
+            .into_iter()
+            .filter(|name| !tags.contains_key(name))
+            .collect();
+        let legacy = layout::incomplete(doc, |name| tags.contains_key(name));
         files.extend(
             tags.iter()
                 .map(|(name, (text, _))| (name.clone(), text.clone())),
         );
-        // The year folder of the server comes before the fallback
-        let json = if legacy {
-            layout::gather(doc, &mut files).and_then(|()| layout::join(doc, &files))
-        } else {
-            layout::join(doc, &files)
-        };
+        // What an earlier version left on the server comes before the fallback
+        let json =
+            layout::gather(doc, &mut files, &missing).and_then(|()| layout::join(doc, &files));
         Ok(Some(Snapshot {
             // An empty text is refused as unreadable by the merge
             json: json.unwrap_or_default(),

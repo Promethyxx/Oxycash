@@ -72,6 +72,15 @@ fn rename_locked(cfg: &mut Config, from: &str, to: &str) {
         log_dav(cfg, &format!("profiles: move '{from}' failed: {e}"));
         return;
     }
+    let (old, new) = (shared::sync_root(cfg, from), shared::sync_root(cfg, to));
+    if old.exists()
+        && let Err(e) = std::fs::rename(&old, &new)
+    {
+        log_dav(
+            cfg,
+            &format!("profiles: move sync files of '{from}' failed: {e}"),
+        );
+    }
     move_lock(cfg, from, to);
 }
 

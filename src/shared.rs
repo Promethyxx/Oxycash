@@ -144,19 +144,40 @@ fn legacy_base(target: &Target, mark: &str) -> bool {
 
 pub const BASE_FILE: &str = "last_sync.json";
 
-fn base_file(cfg: &Config, doc: &str) -> PathBuf {
-    let (slug, year) = years::split_doc(doc);
-    layout::profile_dir(cfg, slug)
-        .join(year.to_string())
-        .join(BASE_FILE)
+pub const SYNC_FOLDER: &str = "sync";
+
+/// Where the sync files of a profile are kept, apart from its data.
+pub fn sync_root(cfg: &Config, slug: &str) -> PathBuf {
+    base_dir(cfg).join(SYNC_FOLDER).join(slug)
 }
 
-/// Move the reference copy that earlier versions kept at the root into its profile.
+pub fn sync_dir(cfg: &Config, doc: &str) -> PathBuf {
+    let (slug, year) = years::split_doc(doc);
+    sync_root(cfg, slug).join(year.to_string())
+}
+
+fn base_file(cfg: &Config, doc: &str) -> PathBuf {
+    sync_dir(cfg, doc).join(BASE_FILE)
+}
+
+/// Move the reference copy that earlier versions kept elsewhere, and drop what
+/// they kept of the servers inside the profile.
 pub fn adopt_base(cfg: &Config, doc: &str) {
-    let old = base_dir(cfg).join(format!(".oxycash_{doc}.base.json"));
     let new = base_file(cfg, doc);
-    if old.is_file() && !new.exists() {
-        move_file(cfg, &old, &new);
+    let (slug, year) = years::split_doc(doc);
+    let in_profile = layout::profile_dir(cfg, slug)
+        .join(year.to_string())
+        .join(BASE_FILE);
+    let at_root = base_dir(cfg).join(format!(".oxycash_{doc}.base.json"));
+    for old in [&in_profile, &at_root] {
+        if old.is_file() && !new.exists() {
+            move_file(cfg, old, &new);
+        }
+    }
+    forget_seen(&in_profile);
+    // Only succeeds once the folder is empty
+    if let Some(folder) = in_profile.parent() {
+        let _ = std::fs::remove_dir(folder);
     }
 }
 
@@ -686,10 +707,10 @@ mod tests {
         };
         std::fs::write(dir.join(".oxycash_peter-2027.base.json"), "1\n{}")?;
         adopt_base(&cfg, "peter-2027");
-        assert!(dir.join("profiles/peter/2027/last_sync.json").is_file());
+        assert!(dir.join("sync/peter/2027/last_sync.json").is_file());
         assert!(base_file(&cfg, "peter-2027").is_file());
         forget_base(&cfg, "peter-2027");
-        assert!(!dir.join("profiles/peter").exists());
+        assert!(!dir.join("sync/peter/2027").exists());
         std::fs::remove_dir_all(dir)
     }
 
