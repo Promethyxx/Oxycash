@@ -25,9 +25,9 @@ component SummaryCard inherits Rectangle {
 
     border-radius: 12px; background: Palette.card;
     border-width: 1px; border-color: Palette.card-border;
-    vertical-stretch: 0;
+    height: content.preferred-height;
 
-    VerticalLayout {
+    content := VerticalLayout {
         padding: 14px; spacing: 0px;
         Text { text: label; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text3; letter-spacing: 1px; }
         Rectangle { height: 4px; }
