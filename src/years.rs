@@ -15,7 +15,7 @@ use crate::money::Money;
 pub const BASE_YEAR: i16 = 2026;
 
 /// The years offered in the lists.
-const YEARS: RangeInclusive<i16> = 2000..=2030;
+const YEARS: RangeInclusive<i16> = 2000..=2040;
 
 /// The name under which a year of a profile is stored and synchronised.
 pub fn doc(slug: &str, year: i16) -> String {
