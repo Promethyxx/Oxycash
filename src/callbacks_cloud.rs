@@ -1,6 +1,7 @@
 // oxycash-rs - callbacks_cloud.rs
 // Browser sign-in to Nextcloud, Dropbox, OneDrive and Google Drive.
 use crate::error::Error;
+use crate::webdav::same_origin;
 use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -105,6 +106,9 @@ fn sign_in_nextcloud(server: &str, attempt: u64) -> Result<Option<Connected>, Er
         let Ok(Some(creds)) = nextcloud::poll(&client, &login.poll) else {
             continue;
         };
+        if !same_origin(&creds.server, &login.poll.endpoint) {
+            return Err("invalid server answer".into());
+        }
         let url = nextcloud::files_url(&creds.server, &creds.login_name)
             .ok_or("invalid server answer")?;
         return Ok(Some(Connected::Nextcloud {
