@@ -1,4 +1,4 @@
-## [4.0.0] - 2026-12-26
+## [4.0.1] - 2026-12-26
 
 ### 🚀 Features
 
@@ -9,6 +9,7 @@
 - Undo the last changes
 - Search lines across all months and years
 - Allow years up to 2040
+- *(month)* Remove the carried balance card
 
 ### 🐛 Bug Fixes
 
@@ -20,10 +21,23 @@
 - *(storage)* Never take a deleted file for a removal
 - *(i18n)* Say that cloud files are encrypted only with cloud encryption
 - *(webdav)* Send the real version in the user agent
+- *(security)* Try the system vault again after a failure
+- *(sync)* Reject Nextcloud credentials naming another server
+- *(import)* Refuse oversized files
+- *(security)* Create exported files readable by their owner only
+- *(month)* Show the To pay card before the Paid card
+- *(month)* Make the card totals larger than their parts
+- Always show amounts with two decimals
+- *(month)* Keep the cards at the height of their content
+- *(month)* Use the section colours in the payments chart
+- *(month)* Recolour the withdrawals, To pay and Paid totals
+- *(month)* Show the withdrawals total in yellow
+- *(month)* Show the Paid total in mauve
 
 ### 📚 Documentation
 
 - Update roadmap, mention the Microsoft Store and cryptocurrencies
+- Describe search, undo, cloud encryption and backup restore
 
 ### ⚡ Performance
 
@@ -86,8 +100,6 @@
 ### ◀️ Revert
 
 - Back up to the cloud at most once an hour
-
-
 ## [3.9.0] - 2026-12-22
 
 ### 🚀 Features
@@ -112,11 +124,13 @@
 - *(fuzz)* Follow the model into its folder
 - Build the screenshots feature again
 - *(books)* Show the accounting cards and a carried balance that adds up
+- *(android)* Build the library again
 
 ### 📚 Documentation
 
 - Update roadmap
 - Describe the fiscal year screen and the camt import
+- Add roadmap link to README
 
 ### 🚜 Refactor
 
@@ -129,6 +143,10 @@
 - *(storage)* Split the storage into submodules
 - *(settings)* Split the settings callbacks by topic
 - *(ui)* Split the settings view
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* 3.9.0
 ## [3.8.0] - 2026-12-21
 
 ### 🚀 Features
