@@ -526,9 +526,9 @@ export component MonthView inherits Rectangle {
                     VerticalLayout { padding: 14px; spacing: 6px;
                         Text { text: I18n.chart-budget-vs; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text3; letter-spacing: 1px; }
                         HorizontalLayout { spacing: 4px; alignment: space-around;
-                            BarCol { label: I18n.chart-withdrawals; val-str: sum-withdrawals; budget-pct: chart-max > 0.0 ? chart-ret-budget / chart-max : 0.0; paid-pct: chart-max > 0.0 ? chart-ret-paid / chart-max : 0.0; bar-color: Palette.teal; }
-                            BarCol { label: I18n.chart-fixed; val-str: sum-sec-fixed; budget-pct: chart-max > 0.0 ? chart-fix-budget / chart-max : 0.0; paid-pct: chart-max > 0.0 ? chart-fix-paid / chart-max : 0.0; bar-color: Palette.gold; }
-                            BarCol { label: I18n.chart-variable; val-str: sum-sec-variable; budget-pct: chart-max > 0.0 ? chart-var-budget / chart-max : 0.0; paid-pct: chart-max > 0.0 ? chart-var-paid / chart-max : 0.0; bar-color: Palette.danger; }
+                            BarCol { label: I18n.chart-withdrawals; val-str: sum-withdrawals; budget-pct: chart-max > 0.0 ? chart-ret-budget / chart-max : 0.0; paid-pct: chart-max > 0.0 ? chart-ret-paid / chart-max : 0.0; bar-color: Palette.amber; }
+                            BarCol { label: I18n.chart-fixed; val-str: sum-sec-fixed; budget-pct: chart-max > 0.0 ? chart-fix-budget / chart-max : 0.0; paid-pct: chart-max > 0.0 ? chart-fix-paid / chart-max : 0.0; bar-color: Palette.blue; }
+                            BarCol { label: I18n.chart-variable; val-str: sum-sec-variable; budget-pct: chart-max > 0.0 ? chart-var-budget / chart-max : 0.0; paid-pct: chart-max > 0.0 ? chart-var-paid / chart-max : 0.0; bar-color: Palette.gold; }
                         }
                     }
                 }
