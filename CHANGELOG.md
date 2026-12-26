@@ -1,4 +1,25 @@
-## [3.11.0] - 2026-12-25
+## [3.12.0] - 2026-12-26
+
+### 🚀 Features
+
+- *(storage)* Refuse data written by a newer format
+- *(sync)* Encrypt cloud files with an optional passphrase
+- *(storage)* Restore a damaged profile from its latest backup
+- *(sync)* Show when the last synchronisation succeeded
+- Undo the last changes
+- Search lines across all months and years
+- Allow years up to 2040
+
+### 🐛 Bug Fixes
+
+- *(storage)* Never overwrite or sync an unreadable profile
+- *(security)* Never encrypt with a key that could not be saved
+- *(storage)* Report changes that cannot be written
+- *(security)* Reschedule reminders when the password changes
+- *(import)* Keep identical payments of two accounts apart
+- *(storage)* Never take a deleted file for a removal
+- *(i18n)* Say that cloud files are encrypted only with cloud encryption
+- *(webdav)* Send the real version in the user agent
 
 ### 📚 Documentation
 
@@ -13,6 +34,13 @@
 
 - [**breaking**] Keep each year in a single file
 - [**breaking**] Group the shared lists in one file and move the sync files out of the profiles
+
+### ⚙️ Miscellaneous Tasks
+
+- Merge coverage and Scorecard workflows
+- Run fuzz, coverage and Scorecard weekly
+- Keep the release write token away from builds
+- Sign the APK from the environment instead of Cargo.toml
 ## [3.9.2] - 2026-12-23
 
 ### 🐛 Bug Fixes
