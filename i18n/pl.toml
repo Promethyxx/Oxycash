@@ -267,6 +267,7 @@ lock_damaged = "Ten profil zawiera nieczytelny plik. Nic nie jest zapisywane ani
 lock_retry = "Spróbuj ponownie"
 lock_newer = "Te dane pochodzą z nowszej wersji Oxycash: zaktualizuj aplikację"
 lock_restore = "Przywróć kopię"
+cfg_last_sync = "Ostatnia udana synchronizacja:"
 cfg_phrase = "Szyfrowanie w chmurze"
 cfg_phrase_hint = "Pliki wysyłane do chmury są szyfrowane. Wpisz to samo hasło-frazę na każdym urządzeniu i przekaż je członkom tego budżetu. Co najmniej 8 znaków. Po zapomnieniu kopii w chmurze nie da się odczytać."
 cfg_phrase_on = "Szyfrowanie jest włączone. Aby zmienić frazę, wpisz nową na każdym urządzeniu."

@@ -27,5 +27,5 @@ pub use projection::push_projection;
 pub use rates::push_rates;
 pub use rebates::{FREQUENCIES, bills, push_rebates};
 pub use savings::push_savings;
-pub use settings::{push_currencies, push_settings, show_tutorial_if_due};
+pub use settings::{push_currencies, push_last_success, push_settings, show_tutorial_if_due};
 pub use translations::push_i18n;

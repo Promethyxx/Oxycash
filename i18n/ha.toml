@@ -267,6 +267,7 @@ lock_damaged = "Wannan bayanin yana da fayil da ba a iya karantawa. Ba za a adan
 lock_retry = "Sake gwadawa"
 lock_newer = "Sabon sigar Oxycash ne ya rubuta waɗannan bayanai: sabunta manhajar"
 lock_restore = "Maido da ajiyar"
+cfg_last_sync = "Daidaitawar ƙarshe da ta yi nasara:"
 cfg_phrase = "Ɓoyewa a gajimare"
 cfg_phrase_hint = "Ana ɓoye fayilolin da ake aikawa gajimare. Rubuta kalmar sirri iri ɗaya a kowace na'ura kuma ka raba ta da membobin wannan kasafi. Aƙalla haruffa 8. Idan aka manta, ba za a iya karanta kwafin gajimare ba."
 cfg_phrase_on = "Ɓoyewa tana aiki. Don sauya kalmar sirri, rubuta sabuwa a kowace na'ura."

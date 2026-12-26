@@ -416,6 +416,7 @@ export component SettingsView inherits Rectangle {
         // ── Cloud encryption ─────────────────
         Card {
             title: I18n.cfg-phrase;
+            if SyncSeal.last-success != "" : Text { text: I18n.cfg-last-sync + " " + SyncSeal.last-success; font-size: 13px + Palette.font-offset; color: Palette.text2; wrap: word-wrap; }
             Text { text: SyncSeal.enabled ? I18n.cfg-phrase-on : I18n.cfg-phrase-hint; font-size: 12px + Palette.font-offset; color: Palette.text3; wrap: word-wrap; }
             InputField { label-text: I18n.cfg-phrase-new; value <=> root.sync-phrase; is-password: true; }
             InputField { label-text: I18n.cfg-phrase-again; value <=> root.sync-phrase-again; is-password: true; }

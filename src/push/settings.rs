@@ -57,9 +57,16 @@ pub fn show_tutorial_if_due(window: &AppWindow, state: &AppState) {
     }
 }
 
+pub fn push_last_success(window: &AppWindow, state: &AppState) {
+    let cfg = &state.storage.cfg;
+    let last = crate::shared::last_success(cfg, &cfg.active).unwrap_or_default();
+    SyncSeal::get(window).set_last_success(last.into());
+}
+
 pub fn push_settings(window: &AppWindow, state: &AppState) {
     let cfg = &state.storage.cfg;
     SyncSeal::get(window).set_enabled(cfg.sync_phrases.contains_key(&cfg.active));
+    push_last_success(window, state);
     let cfg = &state.storage.cfg;
     let active_slug = &cfg.active;
 

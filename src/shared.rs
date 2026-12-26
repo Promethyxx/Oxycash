@@ -146,6 +146,25 @@ fn legacy_base(target: &Target, mark: &str) -> bool {
         .is_ok_and(|mark| mark == hasher.finish() || matches!(target, Target::OneDrive { .. }))
 }
 
+const SUCCESS_FILE: &str = "last_success";
+
+fn note_success(cfg: &Config, slug: &str, ts: u64) {
+    let root = sync_root(cfg, slug);
+    let written = std::fs::create_dir_all(&root)
+        .and_then(|()| std::fs::write(root.join(SUCCESS_FILE), ts.to_string()));
+    if let Err(e) = written {
+        log_dav(cfg, &format!("sync: keep the time of success failed: {e}"));
+    }
+}
+
+/// When the server last agreed with this device, in local time.
+pub fn last_success(cfg: &Config, slug: &str) -> Option<String> {
+    let text = std::fs::read_to_string(sync_root(cfg, slug).join(SUCCESS_FILE)).ok()?;
+    let time = jiff::Timestamp::from_second(text.trim().parse().ok()?).ok()?;
+    let local = time.to_zoned_datetime(jiff::tz::TimeZone::system());
+    Some(local.strftime("%Y-%m-%d %H:%M").to_string())
+}
+
 pub const BASE_FILE: &str = "last_sync.json";
 
 pub const SYNC_FOLDER: &str = "sync";
@@ -336,6 +355,7 @@ pub fn sync_data(
     }
     let base = read_base(cfg, slug);
     let done = |outcome: Reconciled| {
+        note_success(cfg, years::split_doc(slug).0, ts);
         Ok(Synced {
             slug: slug.to_string(),
             target: key,
@@ -712,7 +732,9 @@ mod tests {
         };
         let run = || sync_data(&Client::new(), &cfg, "resealed", THEIRS, false, 1);
         crate::seal::set("resealed", Some("our shared passphrase"));
+        assert_eq!(last_success(&cfg, "resealed"), None);
         assert!(run().is_ok());
+        assert!(last_success(&cfg, "resealed").is_some());
         let (sealed, all) = state();
         assert!(all > 0 && sealed == all);
         assert!(run().is_ok());

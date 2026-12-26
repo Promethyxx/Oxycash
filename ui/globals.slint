@@ -49,6 +49,8 @@ export global Graphs {
 
 export global SyncSeal {
     in property <bool> enabled;
+    // When the server last agreed with this device, empty if never
+    in property <string> last-success;
     callback save(string, string);
     callback remove();
 }

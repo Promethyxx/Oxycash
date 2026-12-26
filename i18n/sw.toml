@@ -267,6 +267,7 @@ lock_damaged = "Wasifu huu una faili isiyosomeka. Hakuna kitakachohifadhiwa wala
 lock_retry = "Jaribu tena"
 lock_newer = "Data hii iliandikwa na toleo jipya zaidi la Oxycash: sasisha programu"
 lock_restore = "Rejesha nakala"
+cfg_last_sync = "Usawazishaji wa mwisho uliofaulu:"
 cfg_phrase = "Usimbaji wa wingu"
 cfg_phrase_hint = "Faili zinazotumwa kwenye wingu husimbwa. Andika neno-siri lile lile kwenye kila kifaa na ulishiriki na wanachama wa bajeti hii. Angalau herufi 8. Likisahaulika, nakala ya wingu haiwezi kusomwa."
 cfg_phrase_on = "Usimbaji umewashwa. Ili kubadilisha neno-siri, andika jipya kwenye kila kifaa."

@@ -267,6 +267,7 @@ lock_damaged = "Dit profiel bevat een onleesbaar bestand. Er wordt niets opgesla
 lock_retry = "Opnieuw proberen"
 lock_newer = "Deze gegevens komen van een nieuwere versie van Oxycash: werk de app bij"
 lock_restore = "Back-up terugzetten"
+cfg_last_sync = "Laatste geslaagde synchronisatie:"
 cfg_phrase = "Cloudversleuteling"
 cfg_phrase_hint = "Bestanden naar de cloud worden versleuteld. Voer op elk apparaat dezelfde wachtwoordzin in en deel die met de leden van dit budget. Minstens 8 tekens. Bij vergeten is de cloudkopie onleesbaar."
 cfg_phrase_on = "Versleuteling staat aan. Voer een nieuwe wachtwoordzin op elk apparaat in om die te wijzigen."

@@ -13,8 +13,8 @@ use crate::config::Config;
 use crate::i18n::tr;
 use crate::profiles::ProfileSync;
 use crate::push::{
-    push_charts, push_debts, push_expenses, push_month, push_projection, push_rebates,
-    push_savings, push_settings,
+    push_charts, push_debts, push_expenses, push_last_success, push_month, push_projection,
+    push_rebates, push_savings, push_settings,
 };
 use crate::shared::{SyncError, Synced, sync_data};
 use crate::state::{AppState, lock};
@@ -217,6 +217,7 @@ pub(crate) fn push_data(w: &AppWindow, st: &mut AppState) {
 }
 
 fn push_status(w: &AppWindow, st: &AppState) {
+    push_last_success(w, st);
     w.set_syncing(st.storage.syncing);
     w.set_sync_status(
         if st.storage.syncing {
