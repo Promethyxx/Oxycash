@@ -35,6 +35,7 @@ pub fn show_lock(window: &AppWindow, state: &AppState) {
     let app_lock = AppLock::get(window);
     let damaged = state.storage.damaged.as_ref();
     let locked = crypt::locked(&cfg.active) || damaged.is_some();
+    app_lock.set_newer(damaged.is_some_and(|path| crate::layout::made_by_newer(path)));
     app_lock.set_damaged(
         damaged
             .map_or_else(String::new, |path| path.display().to_string())

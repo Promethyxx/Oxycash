@@ -249,6 +249,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_lock_unlock, "lock_unlock");
     set!(set_lock_damaged, "lock_damaged");
     set!(set_lock_retry, "lock_retry");
+    set!(set_lock_newer, "lock_newer");
     set!(set_proj_amount, "proj_amount");
     set!(set_tab_rebates, "tab_rebates");
     set!(set_tab_categories, "tab_categories");

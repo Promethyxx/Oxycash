@@ -18,6 +18,8 @@ use crate::years::{self, BASE_YEAR};
 pub type Files = BTreeMap<String, String>;
 
 pub const FOLDER: &str = "profiles";
+/// Written in every file. Raise it when an older version would lose what a newer one writes.
+const FORMAT: u64 = 1;
 const CONFIG: &str = "config.json";
 const MONTHLY: &str = "months.json";
 
@@ -183,7 +185,8 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
     let value = |key: &str| data.get(key).cloned().unwrap_or_else(|| json!([]));
     if year == BASE_YEAR {
         let (slug, _) = years::split_doc(doc);
-        let mut config = json!({ "name": slug, "categories": value("categories") });
+        let mut config =
+            json!({ "format": FORMAT, "name": slug, "categories": value("categories") });
         for key in [
             "categories_seeded",
             "vat_rates",
@@ -197,10 +200,11 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
             }
         }
         add(CONFIG.to_string(), &config)?;
-        let shared: Map<String, Value> = SHARED
+        let mut shared: Map<String, Value> = SHARED
             .iter()
             .map(|key| (key.to_string(), value(key)))
             .collect();
+        shared.insert("format".to_string(), json!(FORMAT));
         add(SHARED_FILE.to_string(), &Value::Object(shared))?;
     }
     let months: Map<String, Value> = MONTHS
@@ -208,6 +212,7 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
         .filter_map(|key| Some((key.to_string(), data.get("months")?.get(key)?.clone())))
         .collect();
     let mut yearly = Map::new();
+    yearly.insert("format".to_string(), json!(FORMAT));
     yearly.insert("months".to_string(), Value::Object(months));
     for key in YEARLY {
         yearly.insert(key.to_string(), value(key));
@@ -216,11 +221,21 @@ pub fn split(doc: &str, json: &str) -> Option<Files> {
     Some(files)
 }
 
+/// True when a later version wrote the file, in a way this one would damage.
+pub fn is_newer(text: &str) -> bool {
+    serde_json::from_str::<Value>(text)
+        .ok()
+        .and_then(|value| value.get("format")?.as_u64())
+        .is_some_and(|format| format > FORMAT)
+}
+
 /// `None` when there is nothing, or when a file cannot be understood.
 pub fn join(doc: &str, files: &Files) -> Option<String> {
     let (_, year) = years::split_doc(doc);
     let known = names(doc).into_iter().chain(old_names(doc));
-    if known.into_iter().all(|name| !files.contains_key(&name)) {
+    if known.into_iter().all(|name| !files.contains_key(&name))
+        || files.values().any(|text| is_newer(text))
+    {
         return None;
     }
     let mut complete = files.clone();
@@ -300,7 +315,9 @@ pub fn read(cfg: &Config, doc: &str) -> Option<String> {
         Ok(json) => json,
         Err((path, e)) => {
             log_dav(cfg, &format!("load: '{}' unreadable: {e}", path.display()));
-            keep_unreadable(cfg, &path);
+            if !made_by_newer(&path) {
+                keep_unreadable(cfg, &path);
+            }
             None
         }
     }
@@ -312,6 +329,10 @@ pub fn damaged(cfg: &Config, doc: &str) -> Option<PathBuf> {
         return None;
     }
     load(cfg, doc).err().map(|(path, _)| path)
+}
+
+pub fn made_by_newer(path: &Path) -> bool {
+    crypt::read(path).is_ok_and(|text| is_newer(&text))
 }
 
 /// A document is read whole or not at all: a part left out would pass for a removal.
@@ -326,6 +347,7 @@ fn load(cfg: &Config, doc: &str) -> Result<Option<String>, (PathBuf, String)> {
         let text = crypt::read(&path)
             .map_err(|e| e.to_string())
             .and_then(|text| match serde_json::from_str::<Value>(&text) {
+                Ok(_) if is_newer(&text) => Err("made by a newer version".into()),
                 Ok(value) if name == CONFIG && !value.is_object() => Err("not an object".into()),
                 Ok(_) => Ok(text),
                 Err(e) => Err(e.to_string()),

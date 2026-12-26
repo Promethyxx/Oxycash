@@ -55,6 +55,8 @@ pub struct Snapshot {
     pub tags: Tags,
     /// Still in the format of an earlier version
     pub legacy: bool,
+    /// Written by a later version, to be left as it is
+    pub newer: bool,
 }
 
 /// A file as last read, with the version the folder listing gave for it then.
@@ -589,6 +591,7 @@ impl Target {
                 json,
                 tags,
                 legacy: true,
+                newer: false,
             }));
         }
         let mut files = layout::split(doc, fallback).unwrap_or_default();
@@ -597,6 +600,7 @@ impl Target {
             .filter(|name| !tags.contains_key(name))
             .collect();
         let legacy = layout::incomplete(doc, |name| tags.contains_key(name));
+        let newer = tags.values().any(|(text, _)| layout::is_newer(text));
         files.extend(
             tags.iter()
                 .map(|(name, (text, _))| (name.clone(), text.clone())),
@@ -609,6 +613,7 @@ impl Target {
             json: json.unwrap_or_default(),
             tags,
             legacy,
+            newer,
         }))
     }
 

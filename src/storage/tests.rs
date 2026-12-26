@@ -385,4 +385,35 @@ mod rename_tests {
         assert_eq!(storage.save(), SyncStatus::SaveFailed);
         Ok(())
     }
+
+    #[test]
+    fn a_file_of_a_newer_version_is_left_as_it_is() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-newer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                year: BASE_YEAR,
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+            damaged: None,
+        };
+        storage.load();
+        let file = crate::layout::profile_dir(&storage.cfg, "default").join("2026.json");
+        assert!(std::fs::read_to_string(&file)?.contains("\"format\""));
+        let newer = r#"{"format":2,"months":{}}"#;
+        std::fs::write(&file, newer)?;
+        storage.load();
+        storage.save();
+        assert_eq!(storage.damaged.as_deref(), Some(file.as_path()));
+        assert!(crate::layout::made_by_newer(&file));
+        assert_eq!(std::fs::read_to_string(&file)?, newer);
+        std::fs::remove_dir_all(dir)
+    }
 }

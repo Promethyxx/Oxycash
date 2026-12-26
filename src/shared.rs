@@ -28,6 +28,7 @@ pub enum SyncError {
     Refused,
     Server,
     Unreadable,
+    Newer,
 }
 
 impl SyncError {
@@ -38,6 +39,7 @@ impl SyncError {
             Self::Refused => "t_sync_refused",
             Self::Server => "t_sync_server",
             Self::Unreadable => "t_sync_unreadable",
+            Self::Newer => "lock_newer",
         }
     }
 
@@ -293,6 +295,7 @@ fn backup_after_write(client: &Client, cfg: &Config, target: &Target, json: &str
 fn mirror(client: &Client, cfg: &Config, mirrors: &[&Target], json: &str, ts: u64) {
     for target in mirrors {
         let known = match target.read(client, cfg, json) {
+            Ok(Some(found)) if found.newer => continue,
             Ok(Some(found)) => Some(found.tags),
             Ok(None) => Some(Tags::new()),
             Err(_) => None,
@@ -361,6 +364,10 @@ pub fn sync_data(
                 return Err(SyncError::from_read(&e));
             }
         };
+        if found.as_ref().is_some_and(|snapshot| snapshot.newer) {
+            log_once(cfg, "sync: server copy of a newer version, left untouched");
+            return Err(SyncError::Newer);
+        }
         let seen = found.as_ref().map(|snapshot| snapshot.json.clone());
         let (outcome, known) = match found {
             None if is_empty_data(local) && base.is_none() => {
@@ -628,6 +635,21 @@ mod tests {
         files.insert("profiles/default/2026.json".into(), "{\"na".into());
         let done = exchange("truncated", files, Puts::Accepted)?;
         assert_eq!(done.synced.err(), Some(SyncError::Unreadable));
+        assert_eq!(puts(&done.requests), 0);
+        assert!(!done.referenced);
+        Ok(())
+    }
+
+    #[test]
+    fn a_server_copy_of_a_newer_version_is_left_untouched() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut files = stored(THEIRS);
+        files.insert(
+            "profiles/default/2026.json".into(),
+            r#"{"format":2}"#.into(),
+        );
+        let done = exchange("newer", files, Puts::Accepted)?;
+        assert_eq!(done.synced.err(), Some(SyncError::Newer));
         assert_eq!(puts(&done.requests), 0);
         assert!(!done.referenced);
         Ok(())
