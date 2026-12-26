@@ -119,6 +119,9 @@ pub struct Config {
     pub master_hash: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub master_key: String,
+    /// Passphrase of each profile whose cloud files are encrypted
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sync_phrases: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -287,6 +290,7 @@ impl Default for Config {
             locks: Default::default(),
             master_hash: String::new(),
             master_key: String::new(),
+            sync_phrases: Default::default(),
         }
     }
 }
@@ -676,6 +680,23 @@ fn unlock_passwords(cfg: &mut Config) {
             Err(e) => crate::webdav::log_dav(&log, &format!("vault: read {account} failed: {e}")),
         }
     }
+    for profile in &cfg.profiles {
+        let account = secrets::sync_account(&profile.slug);
+        if !cfg.sync_phrases.contains_key(&profile.slug) {
+            match secrets::load(&account) {
+                Ok(Some(phrase)) => {
+                    cfg.sync_phrases.insert(profile.slug.clone(), phrase);
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    crate::webdav::log_dav(&log, &format!("vault: read {account} failed: {e}"))
+                }
+            }
+        }
+    }
+    for (slug, phrase) in &cfg.sync_phrases {
+        crate::seal::set(slug, Some(phrase));
+    }
     if legacy {
         save_config(cfg);
     }
@@ -712,6 +733,15 @@ fn lock_passwords(cfg: &Config) -> Config {
             }
         }
     }
+    stored.sync_phrases.retain(|slug, phrase| {
+        let account = secrets::sync_account(slug);
+        secrets::save(&account, phrase)
+            .inspect_err(|e| {
+                crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
+                refused = true;
+            })
+            .is_err()
+    });
     VAULT_REFUSED.store(refused, Ordering::Relaxed);
     stored
 }

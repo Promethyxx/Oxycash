@@ -29,6 +29,7 @@ pub enum SyncError {
     Server,
     Unreadable,
     Newer,
+    Sealed,
 }
 
 impl SyncError {
@@ -40,6 +41,7 @@ impl SyncError {
             Self::Server => "t_sync_server",
             Self::Unreadable => "t_sync_unreadable",
             Self::Newer => "lock_newer",
+            Self::Sealed => "sync_phrase_needed",
         }
     }
 
@@ -295,7 +297,7 @@ fn backup_after_write(client: &Client, cfg: &Config, target: &Target, json: &str
 fn mirror(client: &Client, cfg: &Config, mirrors: &[&Target], json: &str, ts: u64) {
     for target in mirrors {
         let known = match target.read(client, cfg, json) {
-            Ok(Some(found)) if found.newer => continue,
+            Ok(Some(found)) if found.newer || found.sealed => continue,
             Ok(Some(found)) => Some(found.tags),
             Ok(None) => Some(Tags::new()),
             Err(_) => None,
@@ -367,6 +369,13 @@ pub fn sync_data(
         if found.as_ref().is_some_and(|snapshot| snapshot.newer) {
             log_once(cfg, "sync: server copy of a newer version, left untouched");
             return Err(SyncError::Newer);
+        }
+        if found.as_ref().is_some_and(|snapshot| snapshot.sealed) {
+            log_once(
+                cfg,
+                "sync: encrypted server copy, passphrase missing or wrong",
+            );
+            return Err(SyncError::Sealed);
         }
         let seen = found.as_ref().map(|snapshot| snapshot.json.clone());
         let (outcome, known) = match found {
@@ -651,6 +660,77 @@ mod tests {
         let done = exchange("newer", files, Puts::Accepted)?;
         assert_eq!(done.synced.err(), Some(SyncError::Newer));
         assert_eq!(puts(&done.requests), 0);
+        assert!(!done.referenced);
+        Ok(())
+    }
+
+    fn on_server(slug: &str, json: &str, seal: bool) -> Files {
+        layout::split(slug, json)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, text)| {
+                let text = if seal {
+                    crate::seal::seal("sealer", &text).unwrap_or_default()
+                } else {
+                    text
+                };
+                (format!("profiles/{slug}/{name}"), text)
+            })
+            .collect()
+    }
+
+    fn sealed_count(files: &Files) -> (usize, usize) {
+        let data = files
+            .iter()
+            .filter(|(name, _)| name.starts_with("profiles/"));
+        let sealed = data
+            .clone()
+            .filter(|(_, c)| c.starts_with(crate::seal::HEADER));
+        (sealed.count(), data.count())
+    }
+
+    #[test]
+    fn a_passphrase_rewrites_the_server_copy_and_removing_it_does_too()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("oxycash-sealed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let files = on_server("resealed", THEIRS, false);
+        let server = Arc::new(Mutex::new((files, Vec::new())));
+        let cfg = Config {
+            data_dir: dir.to_string_lossy().into_owned(),
+            dav_url: serve(server.clone(), Puts::Accepted)?,
+            dav_user: "u".into(),
+            dav_pass: "p".into(),
+            backup_webdav: false,
+            ..Config::default()
+        };
+        let state = || {
+            server
+                .lock()
+                .map(|s| sealed_count(&s.0))
+                .unwrap_or_default()
+        };
+        let run = || sync_data(&Client::new(), &cfg, "resealed", THEIRS, false, 1);
+        crate::seal::set("resealed", Some("our shared passphrase"));
+        assert!(run().is_ok());
+        let (sealed, all) = state();
+        assert!(all > 0 && sealed == all);
+        assert!(run().is_ok());
+        crate::seal::set("resealed", None);
+        assert!(run().is_ok());
+        assert_eq!(state(), (0, all));
+        std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_sealed_server_copy_is_left_to_those_with_the_passphrase()
+    -> Result<(), Box<dyn std::error::Error>> {
+        crate::seal::set("sealer", Some("a passphrase nobody else has"));
+        let files = on_server("default", THEIRS, true);
+        let done = exchange("stranger", files.clone(), Puts::Accepted)?;
+        assert_eq!(done.synced.err(), Some(SyncError::Sealed));
+        assert_eq!(done.files, files);
         assert!(!done.referenced);
         Ok(())
     }

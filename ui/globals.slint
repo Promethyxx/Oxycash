@@ -47,6 +47,12 @@ export global Graphs {
     in property <[CategoryRow]> category-rows;
 }
 
+export global SyncSeal {
+    in property <bool> enabled;
+    callback save(string, string);
+    callback remove();
+}
+
 export global AppLock {
     in property <bool> enabled;
     in-out property <bool> locked;

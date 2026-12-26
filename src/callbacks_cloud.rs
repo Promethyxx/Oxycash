@@ -12,7 +12,9 @@ use crate::push::push_settings;
 use crate::state::{AppState, lock};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client};
-use crate::{AppWindow, Details, dropbox, google, nextcloud, oauth, onedrive, sync};
+use crate::{
+    AppWindow, Details, SyncSeal, dropbox, google, nextcloud, oauth, onedrive, seal, sync,
+};
 
 pub const NEXTCLOUD: i32 = 0;
 pub const DROPBOX: i32 = 1;
@@ -206,7 +208,58 @@ fn reload(w: &AppWindow, state: &Arc<Mutex<AppState>>, mut st: MutexGuard<'_, Ap
     );
 }
 
+fn set_phrase(w: &AppWindow, state: &Arc<Mutex<AppState>>, phrase: Option<&str>) {
+    let mut st = lock(state);
+    if crate::crypt::locked(&st.storage.cfg.active) {
+        return;
+    }
+    st.storage.set_sync_phrase(phrase);
+    push_settings(w, &st);
+    show_toast(w, &tr(&st.storage.cfg.lang, "t_saved"));
+    // Reads again what a missing passphrase had refused
+    st.storage.load();
+    drop(st);
+    sync::refresh(w, state, None);
+}
+
+fn register_phrase(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let seal_ui = SyncSeal::get(window);
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        seal_ui.on_save(move |phrase, again| {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let refused = if phrase.chars().count() < seal::MIN_LENGTH {
+                Some("t_phrase_short")
+            } else if phrase != again {
+                Some("t_phrase_differs")
+            } else {
+                None
+            };
+            match refused {
+                Some(key) => {
+                    let lang = lock(&state_ref).storage.cfg.lang.clone();
+                    show_toast(&w, &tr(&lang, key));
+                }
+                None => set_phrase(&w, &state_ref, Some(phrase.as_str())),
+            }
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        seal_ui.on_remove(move || {
+            if let Some(w) = ww.upgrade() {
+                set_phrase(&w, &state_ref, None);
+            }
+        });
+    }
+}
+
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    register_phrase(window, state);
     Details::get(window)
         .on_cloud_path(|url, folder, in_use| cloud_path(&url, &folder, in_use).into());
     {

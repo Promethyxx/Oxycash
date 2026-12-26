@@ -210,6 +210,10 @@ fn write_synced(path: &Path, content: &str) -> io::Result<()> {
 /// Plain files are returned as they are, the others with whichever key opens them.
 pub fn read(path: &Path) -> io::Result<String> {
     let content = std::fs::read_to_string(path)?;
+    if content.starts_with(crate::seal::HEADER) {
+        return crate::seal::open_any(&content)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cannot decrypt"));
+    }
     if !content.starts_with(HEADER) {
         return Ok(content);
     }

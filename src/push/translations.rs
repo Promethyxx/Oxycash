@@ -250,6 +250,12 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_lock_damaged, "lock_damaged");
     set!(set_lock_retry, "lock_retry");
     set!(set_lock_newer, "lock_newer");
+    set!(set_cfg_phrase, "cfg_phrase");
+    set!(set_cfg_phrase_hint, "cfg_phrase_hint");
+    set!(set_cfg_phrase_on, "cfg_phrase_on");
+    set!(set_cfg_phrase_new, "cfg_phrase_new");
+    set!(set_cfg_phrase_again, "cfg_phrase_again");
+    set!(set_cfg_phrase_off, "cfg_phrase_off");
     set!(set_proj_amount, "proj_amount");
     set!(set_tab_rebates, "tab_rebates");
     set!(set_tab_categories, "tab_categories");

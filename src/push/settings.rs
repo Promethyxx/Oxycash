@@ -6,7 +6,7 @@ use crate::i18n;
 use crate::model::Mode;
 use crate::state::AppState;
 use crate::years;
-use crate::{AppWindow, Choice, Details, ProfileItem};
+use crate::{AppWindow, Choice, Details, ProfileItem, SyncSeal};
 use crate::{callbacks_cloud, nextcloud};
 
 const CURRENCIES: [(&str, &str); 10] = [
@@ -58,6 +58,8 @@ pub fn show_tutorial_if_due(window: &AppWindow, state: &AppState) {
 }
 
 pub fn push_settings(window: &AppWindow, state: &AppState) {
+    let cfg = &state.storage.cfg;
+    SyncSeal::get(window).set_enabled(cfg.sync_phrases.contains_key(&cfg.active));
     let cfg = &state.storage.cfg;
     let active_slug = &cfg.active;
 

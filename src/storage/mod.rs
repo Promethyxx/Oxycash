@@ -412,6 +412,31 @@ impl Storage {
 
     // ── Encryption ────────────────────────────────────────────────────────────
 
+    /// Set or remove the cloud passphrase of the shown profile, then rewrite what was sent.
+    pub fn set_sync_phrase(&mut self, phrase: Option<&str>) {
+        let slug = self.cfg.active.clone();
+        crate::seal::set(&slug, phrase);
+        match phrase {
+            Some(phrase) => {
+                let phrase = phrase.to_string();
+                self.cfg.sync_phrases.insert(slug.clone(), phrase);
+            }
+            None => {
+                self.cfg.sync_phrases.remove(&slug);
+                profiles::forget_password(&self.cfg, &secrets::sync_account(&slug));
+            }
+        }
+        save_config(&self.cfg);
+        if self.cfg.targets(&slug).is_empty() {
+            return;
+        }
+        for doc in years::docs(&self.cfg, &slug) {
+            if let Some(json) = layout::read(&self.cfg, &doc) {
+                sync::queue_save(self.cfg.clone(), doc, json, now_ts());
+            }
+        }
+    }
+
     /// Encrypt or decrypt the data files of a profile and their backups.
     pub fn convert_files(
         &self,

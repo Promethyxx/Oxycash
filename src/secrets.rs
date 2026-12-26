@@ -56,6 +56,10 @@ fn open_store() -> Result<()> {
     Ok(())
 }
 
+pub fn sync_account(slug: &str) -> String {
+    format!("sync:{slug}")
+}
+
 fn entry(account: &str) -> Result<Entry> {
     static STORE: OnceLock<bool> = OnceLock::new();
     if !*STORE.get_or_init(|| open_store().is_ok()) {

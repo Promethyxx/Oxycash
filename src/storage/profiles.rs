@@ -51,12 +51,22 @@ pub(super) fn forget_password(cfg: &Config, account: &str) {
 
 /// The password of a renamed profile goes with it.
 fn move_lock(cfg: &mut Config, from: &str, to: &str) {
+    move_phrase(cfg, from, to);
     if cfg.locks.contains_key(to) {
         return;
     }
     if let Some(lock) = cfg.locks.remove(from) {
         cfg.locks.insert(to.to_string(), lock);
         crypt::rename(from, to);
+    }
+}
+
+/// Its cloud passphrase too.
+fn move_phrase(cfg: &mut Config, from: &str, to: &str) {
+    if let Some(phrase) = cfg.sync_phrases.remove(from) {
+        crate::seal::set(to, Some(&phrase));
+        cfg.sync_phrases.insert(to.to_string(), phrase);
+        forget_password(cfg, &secrets::sync_account(from));
     }
 }
 
@@ -146,6 +156,8 @@ impl Storage {
         }
         self.cfg.locks.remove(slug);
         crypt::forget(slug);
+        self.cfg.sync_phrases.remove(slug);
+        forget_password(&self.cfg, &secrets::sync_account(slug));
         if self.cfg.active == slug
             && let Some(first) = self.cfg.profiles.first()
         {

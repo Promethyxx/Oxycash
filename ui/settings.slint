@@ -2,7 +2,7 @@
 
 import { I18n } from "i18n.slint";
 import { Palette } from "palette.slint";
-import { Details, AppLock, Import, Restore } from "globals.slint";
+import { Details, AppLock, SyncSeal, Import, Restore } from "globals.slint";
 
 import { Card, ActionBtn, Toggle, Stepper, Dropdown, Picker, InputField } from "settings_widgets.slint";
 import { ProfileItem, Choice } from "settings_types.slint";
@@ -10,6 +10,8 @@ export { ProfileItem, Choice }
 
 export component SettingsView inherits Rectangle {
     property <bool> dav2-added: false;
+    property <string> sync-phrase;
+    property <string> sync-phrase-again;
     property <string> current-password;
     property <string> new-password;
 
@@ -408,6 +410,27 @@ export component SettingsView inherits Rectangle {
             if dav2-status != "" : Text {
                 text: dav2-status; font-size: 13px + Palette.font-offset;
                 color: Palette.text2; wrap: word-wrap;
+            }
+        }
+
+        // ── Cloud encryption ─────────────────
+        Card {
+            title: I18n.cfg-phrase;
+            Text { text: SyncSeal.enabled ? I18n.cfg-phrase-on : I18n.cfg-phrase-hint; font-size: 12px + Palette.font-offset; color: Palette.text3; wrap: word-wrap; }
+            InputField { label-text: I18n.cfg-phrase-new; value <=> root.sync-phrase; is-password: true; }
+            InputField { label-text: I18n.cfg-phrase-again; value <=> root.sync-phrase-again; is-password: true; }
+            ActionBtn {
+                label: I18n.cfg-save;
+                bg-color: Palette.gold; text-color: #1a1a1a;
+                clicked => {
+                    SyncSeal.save(root.sync-phrase, root.sync-phrase-again);
+                    root.sync-phrase = "";
+                    root.sync-phrase-again = "";
+                }
+            }
+            if SyncSeal.enabled : ActionBtn {
+                label: I18n.cfg-phrase-off;
+                clicked => { SyncSeal.remove(); }
             }
         }
 

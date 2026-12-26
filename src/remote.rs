@@ -17,6 +17,7 @@ use crate::google;
 use crate::layout;
 use crate::onedrive;
 use crate::profiles::{ProfileEntry, parse_index};
+use crate::seal;
 use crate::shared;
 use crate::webdav::{
     dav_adopt_folder, dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename,
@@ -57,6 +58,8 @@ pub struct Snapshot {
     pub legacy: bool,
     /// Written by a later version, to be left as it is
     pub newer: bool,
+    /// Encrypted with a passphrase this device does not have
+    pub sealed: bool,
 }
 
 /// A file as last read, with the version the folder listing gave for it then.
@@ -230,6 +233,10 @@ fn inside(folder: &str, name: &str) -> String {
 fn marker_body(slug: &str, ts: u64) -> String {
     let id = jiff::Timestamp::now().as_nanosecond().to_string();
     serde_json::json!({ "ts": ts, "id": id, "app": "Oxycash", "profile": slug }).to_string()
+}
+
+fn slug_of(doc: &str) -> &str {
+    years::split_doc(doc).0
 }
 
 fn file_path(doc: &str, name: &str) -> String {
@@ -587,11 +594,15 @@ impl Target {
         let tags = self.files(client, cfg)?;
         if tags.is_empty() {
             let old = self.get_file(client, &dav_filename(doc))?;
-            return Ok(old.map(|(json, _)| Snapshot {
-                json,
-                tags,
-                legacy: true,
-                newer: false,
+            return Ok(old.map(|(content, _)| {
+                let opened = seal::open(slug_of(doc), &content);
+                Snapshot {
+                    sealed: opened.is_none(),
+                    json: opened.map(|o| o.text).unwrap_or_default(),
+                    tags,
+                    legacy: true,
+                    newer: false,
+                }
             }));
         }
         let mut files = layout::split(doc, fallback).unwrap_or_default();
@@ -599,21 +610,28 @@ impl Target {
             .into_iter()
             .filter(|name| !tags.contains_key(name))
             .collect();
-        let legacy = layout::incomplete(doc, |name| tags.contains_key(name));
-        let newer = tags.values().any(|(text, _)| layout::is_newer(text));
-        files.extend(
-            tags.iter()
-                .map(|(name, (text, _))| (name.clone(), text.clone())),
-        );
+        let mut legacy = layout::incomplete(doc, |name| tags.contains_key(name));
+        let (mut newer, mut sealed) = (false, false);
+        for (name, (content, _)) in &tags {
+            let Some(opened) = seal::open(slug_of(doc), content) else {
+                sealed = true;
+                continue;
+            };
+            newer |= layout::is_newer(&opened.text);
+            // Written again, in the form the profile now asks for
+            legacy |= opened.stale;
+            files.insert(name.clone(), opened.text);
+        }
         // What an earlier version left on the server comes before the fallback
         let json =
             layout::gather(doc, &mut files, &missing).and_then(|()| layout::join(doc, &files));
         Ok(Some(Snapshot {
             // An empty text is refused as unreadable by the merge
-            json: json.unwrap_or_default(),
+            json: json.filter(|_| !sealed).unwrap_or_default(),
             tags,
             legacy,
             newer,
+            sealed,
         }))
     }
 
@@ -637,13 +655,19 @@ impl Target {
         };
         layout::set_name(&mut files, layout::profile_name(cfg, doc));
         for (name, body) in files {
+            let up_to_date = |content: &str| {
+                seal::open(slug_of(doc), content).is_some_and(|o| !o.stale && o.text == body)
+            };
             let expect = match known.map(|tags| tags.get(&name)) {
                 None => Expect::Any,
                 Some(None) => Expect::Absent,
-                Some(Some((text, _))) if *text == body => continue,
+                Some(Some((content, _))) if up_to_date(content) => continue,
                 Some(Some((_, version))) => version.clone().map_or(Expect::Any, Expect::Version),
             };
-            match self.put_file(client, &file_path(doc, &name), &body, &expect, cfg) {
+            let Some(sent) = seal::seal(slug_of(doc), &body) else {
+                return Written::Failed;
+            };
+            match self.put_file(client, &file_path(doc, &name), &sent, &expect, cfg) {
                 Written::Done => {}
                 other => {
                     if let Ok(mut doubted) = DOUBTED.lock() {
@@ -704,6 +728,11 @@ impl Target {
     }
 
     pub fn backup(&self, client: &Client, json: &str, cfg: &Config) {
+        let Some(sealed) = seal::seal(slug_of(self.doc()), json) else {
+            log_dav(cfg, "backup: cannot encrypt, nothing sent");
+            return;
+        };
+        let json = sealed.as_str();
         match self {
             Target::Dav(dp) => dav_backup_upload(client, dp, json, cfg),
             Target::Dropbox {

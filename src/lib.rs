@@ -55,6 +55,7 @@ mod remote;
 mod report;
 #[cfg(not(target_os = "android"))]
 mod restore_ui;
+mod seal;
 mod secrets;
 mod shared;
 #[cfg(feature = "screenshots")]
