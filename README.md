@@ -93,9 +93,13 @@ Usage: [USAGE.md](USAGE.md) · Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.
 - Currencies, precious metals and cryptocurrencies held, at the daily rate, with their change over 1, 3, 6 and 12 months
 - Multiple profiles and 10 currencies
 - 27 languages
+- Search by name or amount across all months and years
+- Undo of the last changes
 - Tabs you can show or hide
 - Light and dark themes, adjustable font size
 - Local JSON storage, with optional synchronization through Nextcloud, Dropbox, OneDrive, Google Drive or WebDAV (kDrive...)
+- Optional passphrase encryption of the files sent to the cloud
+- Daily local backup, restored in one click if a profile file becomes unreadable
 
 ## Quick Start
 
