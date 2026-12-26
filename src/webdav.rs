@@ -11,7 +11,7 @@ use crate::i18n::tr;
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::remote::{Expect, Written};
 
-const UA: &str = "Oxycash-rs/0.1";
+const UA: &str = concat!("Oxycash/", env!("CARGO_PKG_VERSION"));
 
 // ── HTTP client ───────────────────────────────────────────────────────────────
 
