@@ -167,3 +167,18 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         RELEASE_TAG: ${{ needs.build-flatpak.outputs.tag }}
       run: gh release upload "$RELEASE_TAG" Oxycash_Lin_x64.flatpak --clobber --repo "$GITHUB_REPOSITORY"
+
+  cleanup:
+    needs: upload
+    runs-on: ubuntu-latest
+    name: Delete previous runs
+    permissions:
+      actions: write
+    steps:
+    - name: Delete previous runs
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        gh run list --workflow oxycash_flatpak.yml --status completed --limit 1000 --json databaseId --jq '.[].databaseId' |
+          xargs -r -n 1 gh run delete
