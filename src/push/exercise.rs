@@ -1,6 +1,6 @@
 use slint::Global;
 
-use crate::exercise::{carried, statement};
+use crate::exercise::statement;
 use crate::i18n::tr;
 use crate::model::{MONTHS, Mode, fmt, fmt_sign};
 use crate::state::AppState;
@@ -48,21 +48,13 @@ pub fn push_exercise(window: &AppWindow, state: &AppState) {
     view.set_debts(fmt(sheet.debts).into());
     view.set_net(fmt_sign(sheet.net()).into());
     super::push_members(window, state, exercise);
-    push_carried(window, state);
+    push_month_lock(window, state);
 }
 
-/// The carried balance shown under the cards of a month.
-pub fn push_carried(window: &AppWindow, state: &AppState) {
+/// Whether the shown month belongs to a closed year.
+pub fn push_month_lock(window: &AppWindow, state: &AppState) {
     let shown = MONTHS.iter().position(|&m| m == state.current_month);
     let year = state.storage.cfg.year;
-    let data = &state.storage.data;
-    let view = Exercise::get(window);
-    let end =
-        shown.and_then(|month| carried(data, year, (year + (month / 11) as i16, (month + 1) % 12)));
-    view.set_locked(shown.is_some_and(|month| data.books.is_closed(year, month)));
-    view.set_has_carried(end.is_some());
-    let end = end.unwrap_or_default();
-    view.set_carried_bank(fmt_sign(end.bank).into());
-    view.set_carried_cash(fmt_sign(end.cash).into());
-    view.set_available(fmt_sign(end.total()).into());
+    let books = &state.storage.data.books;
+    Exercise::get(window).set_locked(shown.is_some_and(|month| books.is_closed(year, month)));
 }

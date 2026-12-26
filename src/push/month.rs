@@ -51,7 +51,7 @@ pub fn push_month(window: &AppWindow, state: &AppState) {
     let Some(m) = state.month() else { return };
 
     // Summary cards
-    super::push_carried(window, state);
+    super::push_month_lock(window, state);
     let s = compute_summary(m);
     window.set_sum_income(fmt_sign(s.income).into());
     window.set_sum_income_b(fmt(s.income_b).into());

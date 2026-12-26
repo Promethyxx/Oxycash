@@ -298,7 +298,6 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_ex_receivables, "ex_receivables");
     set!(set_ex_debts, "ex_debts");
     set!(set_ex_net, "ex_net");
-    set!(set_card_available, "card_available");
     set!(set_jr_cancelled, "jr_cancelled");
     set!(set_ex_report, "ex_report");
     set!(set_ex_opening_balance, "ex_opening_balance");

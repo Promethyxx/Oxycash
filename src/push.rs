@@ -18,7 +18,7 @@ mod translations;
 pub use categories::push_categories;
 pub use charts::push_charts;
 pub use debts::push_debts;
-pub use exercise::{push_carried, push_exercise};
+pub use exercise::{push_exercise, push_month_lock};
 pub use expenses::push_expenses;
 pub use journal::push_journal;
 pub use members::push_members;

@@ -61,7 +61,7 @@ For the Excel reimport, keep the sheets and their columns. The `Σ` sheets are c
 
 ## Fiscal year
 
-The months stay filed by calendar year; the fiscal year, which may start in any month, sets the period of the opening balance, the closing and the report. The balance of each month is carried over to the next ones.
+The months stay filed by calendar year; the fiscal year, which may start in any month, sets the period of the opening balance, the closing and the report. In the fiscal year figures and report, the balance of each month is carried over to the next ones.
 
 A closed year refuses changes to its months until it is reopened. Debts and invoices are not locked. In accounting mode a deleted line stays in the journal, marked as cancelled.
 
