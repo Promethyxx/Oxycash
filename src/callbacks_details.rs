@@ -542,6 +542,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
                 show_toast(&w, &tr(&lang, "t_error"));
                 return;
             }
+            notify::refresh(&st.storage);
             push_details(&w, &st);
             show_toast(&w, &tr(&lang, "t_saved"));
         });
