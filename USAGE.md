@@ -35,7 +35,7 @@ Each profile has its own data, in either budget or accounting mode.
 
 The CSV file is UTF-8 with a BOM, separated by semicolons, with a dot as decimal separator. Its columns are, in order: month, section, name, category, bank, cash, paid, payment dates, due date, document number. The headers follow the language of the application.
 
-On Android, the JSON, Excel, CSV and PDF files are saved in `Download/Oxycash`.
+On Android, the JSON, Excel, CSV and PDF files are saved in `Download/Oxycash`. This folder is public: other apps with access to files can read them, and they are not encrypted.
 
 ## Imports
 

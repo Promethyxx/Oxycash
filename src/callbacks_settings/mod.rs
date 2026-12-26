@@ -37,10 +37,24 @@ pub(crate) fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, 
     else {
         return;
     };
-    match std::fs::write(&path, bytes) {
+    match write_private(&path, bytes) {
         Ok(()) => show_toast(w, &tr(lang, "t_exported")),
         Err(e) => show_toast(w, &format!("{}: {}", tr(lang, "t_error"), e)),
     }
+}
+
+/// A new file is readable by its owner only; an existing one keeps its permissions.
+#[cfg(not(target_os = "android"))]
+fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(bytes)
 }
 
 #[cfg(target_os = "android")]
