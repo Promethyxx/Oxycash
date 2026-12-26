@@ -4,8 +4,8 @@ import { Palette }      from "palette.slint";
 import { I18n }         from "i18n.slint";
 export { Palette }
 export { I18n }
-import { Details, Graphs, SyncSeal, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Rates, RateRow, RateChange, RateChoice, Conflicts, ConflictRow, Import, ImportRow, Restore, RestoreRow } from "globals.slint";
-export { Details, Graphs, SyncSeal, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Rates, RateRow, RateChange, RateChoice, Conflicts, ConflictRow, Import, ImportRow, Restore, RestoreRow }
+import { Details, Graphs, Tools, SyncSeal, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Rates, RateRow, RateChange, RateChoice, Conflicts, ConflictRow, Import, ImportRow, Restore, RestoreRow } from "globals.slint";
+export { Details, Graphs, Tools, SyncSeal, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Rates, RateRow, RateChange, RateChoice, Conflicts, ConflictRow, Import, ImportRow, Restore, RestoreRow }
 import { RebatesView } from "rebates_view.slint";
 import { RatesView } from "rates_view.slint";
 import { LockView } from "lock_view.slint";
@@ -530,6 +530,8 @@ export component AppWindow inherits Window {
                     tabs := HorizontalLayout {
                         spacing: 4px;
                         alignment: start;
+
+                        TabButton { label: "↶"; clicked => { Tools.undo(); } }
 
                         TabDropdown {
                             labels: [I18n.jan, I18n.feb, I18n.mar, I18n.apr, I18n.mai, I18n.jun, I18n.jul, I18n.aug, I18n.sep, I18n.oct, I18n.nov, I18n.dec];

@@ -1,6 +1,8 @@
 use super::*;
 use crate::config::local_backups;
 
+const UNDO_STEPS: usize = 20;
+
 pub struct Restorable {
     doc: String,
     json: String,
@@ -71,6 +73,44 @@ impl Storage {
         // The server copy wins over an older backup rather than losing what it gained
         shared::forget_base(&self.cfg, &found.doc);
         self.load();
+        true
+    }
+
+    pub(super) fn remember(&mut self, before: &AppData) {
+        let (Ok(old), Ok(new)) = (
+            serde_json::to_value(before),
+            serde_json::to_value(&self.data),
+        ) else {
+            return;
+        };
+        if old == new {
+            return;
+        }
+        if self.history.len() == UNDO_STEPS {
+            self.history.remove(0);
+        }
+        self.history.push((old.to_string(), new.to_string()));
+    }
+
+    /// Take back the last change, keeping what was brought in since.
+    pub fn undo(&mut self) -> bool {
+        if crypt::locked(&self.cfg.active) || self.damaged.is_some() {
+            return false;
+        }
+        let Some((before, after)) = self.history.pop() else {
+            return false;
+        };
+        let Some(data) = shared::combine(&after, &self.data.to_json(), &before)
+            .and_then(|json| AppData::from_json(&json).ok())
+        else {
+            return false;
+        };
+        let steps = self.history.len();
+        self.data = data;
+        self.refresh_paid_elsewhere();
+        self.save();
+        // Saving recorded the undo itself
+        self.history.truncate(steps);
         true
     }
 }

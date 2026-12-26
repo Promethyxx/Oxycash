@@ -1,14 +1,16 @@
 // oxycash-rs - callbacks_misc.rs
 // Callbacks: manual save, go-to-config shortcut, on_close backup.
-use slint::{ComponentHandle, Weak};
+use slint::{ComponentHandle, Global, Weak};
 use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 
 use crate::i18n::tr;
+use crate::push::push_settings;
 use crate::state::{AppState, lock};
 use crate::storage::{SyncStatus, on_write_failure};
+use crate::sync::push_data;
 use crate::ui_helpers::{show_toast, status_str};
-use crate::{AppWindow, Tab};
+use crate::{AppWindow, Tab, Tools};
 
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     // A change that could not be written is announced once the current action is over
@@ -22,6 +24,28 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 w.set_sync_status(status_str(SyncStatus::SaveFailed).into());
                 show_toast(&w, &tr(&lang, "t_save_failed"));
             });
+        });
+    }
+
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        Tools::get(window).on_undo(move || {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            if st.storage.syncing {
+                return;
+            }
+            let key = if st.storage.undo() {
+                push_data(&w, &mut st);
+                push_settings(&w, &st);
+                "t_undone"
+            } else {
+                "t_nothing"
+            };
+            show_toast(&w, &tr(&st.storage.cfg.lang, key));
         });
     }
 

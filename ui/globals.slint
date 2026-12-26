@@ -47,6 +47,10 @@ export global Graphs {
     in property <[CategoryRow]> category-rows;
 }
 
+export global Tools {
+    callback undo();
+}
+
 export global SyncSeal {
     in property <bool> enabled;
     // When the server last agreed with this device, empty if never

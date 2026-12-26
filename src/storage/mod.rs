@@ -53,6 +53,8 @@ pub struct Storage {
     pub conflicts: std::collections::BTreeMap<String, Vec<Conflict>>,
     /// The unreadable file of the shown profile: nothing of it is written or synchronised
     pub damaged: Option<PathBuf>,
+    /// What each save changed, as the budget before and after it
+    pub history: Vec<(String, String)>,
 }
 
 pub enum Remote {
@@ -163,6 +165,7 @@ impl Storage {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         }
     }
 
@@ -174,6 +177,7 @@ impl Storage {
         self.load_seq += 1;
         self.dav_ok = false;
         self.damaged = None;
+        self.history.clear();
         // Nothing is read, written or synchronised before the password is typed
         if crypt::locked(&slug) {
             self.syncing = false;
@@ -339,7 +343,10 @@ impl Storage {
         self.data.assign_ids();
         self.data.apply_rebates();
         self.keep_closed_months();
-        self.stamp_changes();
+        let before = self.stamp_changes();
+        if let Some(before) = before {
+            self.remember(&before);
+        }
 
         let dir = base_dir(&self.cfg);
         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -384,19 +391,17 @@ impl Storage {
         }
     }
 
-    fn stamp_changes(&mut self) {
+    /// Date what changed, and return the budget as it was on disk.
+    fn stamp_changes(&mut self) -> Option<AppData> {
         let slug = self.cfg.active.clone();
-        let Some(mut before) = self.read_doc(&slug) else {
-            return;
-        };
+        let mut before = self.read_doc(&slug)?;
         let year = self.cfg.year;
         if year != BASE_YEAR {
-            let Some(content) = self.read_doc(&years::doc(&slug, year)) else {
-                return;
-            };
+            let content = self.read_doc(&years::doc(&slug, year))?;
             before.set_year_part(content);
         }
         self.data.stamp(&before, now_ts());
+        Some(before)
     }
 
     // ── Exit backup ───────────────────────────────────────────────────────────

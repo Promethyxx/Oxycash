@@ -20,6 +20,7 @@ mod year_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         storage.load();
         storage.data.months.entry("JAN".into()).or_default().name = "January".into();
@@ -53,6 +54,7 @@ mod year_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         let fixed = |data: &AppData| -> Vec<(String, Money)> {
             data.months
@@ -173,6 +175,7 @@ mod reset_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         storage.load();
         storage.data.categories.push("home".into());
@@ -224,6 +227,7 @@ mod corruption_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         storage.load();
 
@@ -268,6 +272,7 @@ mod rename_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         storage.store(
             "old",
@@ -315,6 +320,7 @@ mod rename_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         assert_eq!(storage.add_profile("!!!"), "profile");
         assert_eq!(storage.add_profile("???"), "profile_2");
@@ -346,6 +352,7 @@ mod rename_tests {
                 sync_error: None,
                 conflicts: Default::default(),
                 damaged: None,
+                history: Vec::new(),
             };
             storage.load();
             storage.save();
@@ -380,6 +387,7 @@ mod rename_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         storage.load();
         assert_eq!(storage.save(), SyncStatus::Local);
@@ -407,6 +415,7 @@ mod rename_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         storage.load();
         let file = crate::layout::profile_dir(&storage.cfg, "default").join("2026.json");
@@ -437,6 +446,7 @@ mod rename_tests {
             sync_error: None,
             conflicts: Default::default(),
             damaged: None,
+            history: Vec::new(),
         };
         storage.load();
         storage
@@ -481,6 +491,27 @@ mod rename_tests {
         assert_eq!(storage.damaged, None);
         assert!(storage.data.categories.iter().any(|c| *c == "kept"));
         assert!(!storage.restore_backup());
+        std::fs::remove_dir_all(&storage.cfg.data_dir)
+    }
+
+    #[test]
+    fn undo_takes_back_one_change_at_a_time() -> std::io::Result<()> {
+        let mut storage = fresh("undo");
+        storage.save();
+        let month = storage.data.months.entry("JAN".into()).or_default();
+        month.fixed.push(crate::model::Line::new("rent"));
+        storage.save();
+        let month = storage.data.months.entry("JAN".into()).or_default();
+        month.fixed.clear();
+        storage.save();
+        let rent = |s: &Storage| s.data.months.get("JAN").map_or(0, |m| m.fixed.len());
+        assert!(storage.undo());
+        assert_eq!(rent(&storage), 1);
+        assert!(storage.undo());
+        assert_eq!(rent(&storage), 0);
+        storage.load();
+        assert_eq!(rent(&storage), 0);
+        assert!(!storage.undo());
         std::fs::remove_dir_all(&storage.cfg.data_dir)
     }
 }
