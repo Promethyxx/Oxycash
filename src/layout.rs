@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::config::{Config, backup_dir, base_dir, keep_unreadable};
 use crate::crypt;
 use crate::model::{AppData, MONTHS};
+use crate::shared::BASE_FILE;
 use crate::webdav::log_dav;
 #[cfg(not(target_os = "android"))]
 use crate::years::ProfileBundle;
@@ -315,7 +316,7 @@ pub fn read(cfg: &Config, doc: &str) -> Option<String> {
         Ok(json) => json,
         Err((path, e)) => {
             log_dav(cfg, &format!("load: '{}' unreadable: {e}", path.display()));
-            if !made_by_newer(&path) {
+            if path.is_file() && !made_by_newer(&path) {
                 keep_unreadable(cfg, &path);
             }
             None
@@ -333,6 +334,20 @@ pub fn damaged(cfg: &Config, doc: &str) -> Option<PathBuf> {
 
 pub fn made_by_newer(path: &Path) -> bool {
     crypt::read(path).is_ok_and(|text| is_newer(&text))
+}
+
+/// The first file gone from a document that had been written.
+pub fn missing(cfg: &Config, doc: &str) -> Option<PathBuf> {
+    let dir = doc_dir(cfg, doc);
+    let there = |name: &String| dir.join(name).is_file();
+    if old_names(doc).iter().any(there) {
+        return None;
+    }
+    let gone = names(doc).into_iter().find(|name| !there(name))?;
+    // A year that was never written misses its only file, unless it was synchronised
+    let written =
+        names(doc).iter().any(there) || crate::shared::sync_dir(cfg, doc).join(BASE_FILE).is_file();
+    written.then(|| dir.join(gone))
 }
 
 /// A document is read whole or not at all: a part left out would pass for a removal.
@@ -357,6 +372,12 @@ fn load(cfg: &Config, doc: &str) -> Result<Option<String>, (PathBuf, String)> {
     }
     if files.is_empty() {
         return Ok(None);
+    }
+    // With a server, the missing part comes back from it
+    if cfg.targets(years::split_doc(doc).0).is_empty()
+        && let Some(path) = missing(cfg, doc)
+    {
+        return Err((path, "missing".to_string()));
     }
     match join(doc, &files) {
         Some(json) => Ok(Some(json)),

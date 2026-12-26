@@ -181,6 +181,7 @@ impl Storage {
             return;
         }
         layout::migrate(&self.cfg);
+        self.forget_gutted(&slug);
         // Starting over, or without a part, would erase what cannot be read
         self.damaged = damaged_file(&self.cfg, &slug);
         if self.damaged.is_some() {
@@ -497,6 +498,7 @@ mod cloud;
 mod incoming;
 mod prefs;
 mod profiles;
+mod safety;
 #[cfg(test)]
 mod tests;
 mod transfer;

@@ -416,4 +416,48 @@ mod rename_tests {
         assert_eq!(std::fs::read_to_string(&file)?, newer);
         std::fs::remove_dir_all(dir)
     }
+
+    fn fresh(name: &str) -> Storage {
+        let dir = std::env::temp_dir().join(format!("oxycash-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                year: BASE_YEAR,
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+            damaged: None,
+        };
+        storage.load();
+        storage
+    }
+
+    #[test]
+    fn a_deleted_file_is_not_taken_for_a_removal() -> std::io::Result<()> {
+        let mut storage = fresh("deleted");
+        let folder = crate::layout::profile_dir(&storage.cfg, "default");
+        let file = folder.join("2026.json");
+        std::fs::remove_file(&file)?;
+        storage.load();
+        storage.save();
+        assert_eq!(storage.damaged.as_deref(), Some(file.as_path()));
+        assert!(!file.exists());
+
+        storage.cfg.dav_url = "http://127.0.0.1:9".into();
+        storage.cfg.dav_user = "u".into();
+        storage.cfg.dav_pass = "p".into();
+        crate::shared::write_base(&storage.cfg, "default", "{}");
+        let base = crate::shared::sync_dir(&storage.cfg, "default").join(crate::shared::BASE_FILE);
+        assert!(base.is_file());
+        storage.load();
+        assert!(!base.exists());
+        assert_eq!(storage.damaged, None);
+        std::fs::remove_dir_all(&storage.cfg.data_dir)
+    }
 }
