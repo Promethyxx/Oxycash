@@ -270,6 +270,7 @@ lock_newer = "이 데이터는 최신 버전의 Oxycash에서 작성되었습니
 lock_restore = "백업 복원"
 cfg_last_sync = "마지막 동기화 성공:"
 cfg_phrase = "클라우드 암호화"
+search_hint = "이름 또는 금액"
 cfg_phrase_hint = "클라우드로 보내는 파일을 암호화합니다. 모든 기기에 같은 암호 문구를 입력하고 이 예산의 구성원과 공유하세요. 8자 이상. 잊으면 클라우드 사본을 읽을 수 없습니다."
 cfg_phrase_on = "암호화가 켜져 있습니다. 암호 문구를 바꾸려면 모든 기기에 새 문구를 입력하세요."
 cfg_phrase_new = "암호 문구"

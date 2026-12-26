@@ -47,6 +47,15 @@ export global Graphs {
     in property <[CategoryRow]> category-rows;
 }
 
+export struct SearchRow { name: string, when: string, amount: string, year: int, month: string }
+
+export global Search {
+    in property <[SearchRow]> rows;
+    in-out property <bool> open;
+    callback run(string);
+    callback pick(int, string);
+}
+
 export global Tools {
     callback undo();
 }

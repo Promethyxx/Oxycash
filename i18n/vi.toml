@@ -270,6 +270,7 @@ lock_newer = "Dữ liệu này do phiên bản Oxycash mới hơn tạo ra: hãy
 lock_restore = "Khôi phục bản sao lưu"
 cfg_last_sync = "Đồng bộ thành công gần nhất:"
 cfg_phrase = "Mã hóa đám mây"
+search_hint = "Tên hoặc số tiền"
 cfg_phrase_hint = "Tệp gửi lên đám mây được mã hóa. Nhập cùng một cụm mật khẩu trên mọi thiết bị và chia sẻ với các thành viên của ngân sách này. Tối thiểu 8 ký tự. Nếu quên, không thể đọc bản trên đám mây."
 cfg_phrase_on = "Mã hóa đang bật. Để đổi cụm mật khẩu, hãy nhập cụm mới trên mọi thiết bị."
 cfg_phrase_new = "Cụm mật khẩu"

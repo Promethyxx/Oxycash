@@ -270,6 +270,7 @@ lock_newer = "This data was written by a newer version of Oxycash: update the ap
 lock_restore = "Restore the backup"
 cfg_last_sync = "Last successful sync:"
 cfg_phrase = "Cloud encryption"
+search_hint = "Name or amount"
 cfg_phrase_hint = "Files sent to the cloud are encrypted. Type the same passphrase on every device and share it with the members of this budget. At least 8 characters. If forgotten, the cloud copy cannot be read."
 cfg_phrase_on = "Encryption is on. To change the passphrase, type a new one on every device."
 cfg_phrase_new = "Passphrase"

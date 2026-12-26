@@ -270,6 +270,7 @@ lock_newer = "Mas bagong bersyon ng Oxycash ang sumulat ng data na ito: i-update
 lock_restore = "Ibalik ang backup"
 cfg_last_sync = "Huling matagumpay na sync:"
 cfg_phrase = "Pag-encrypt sa cloud"
+search_hint = "Pangalan o halaga"
 cfg_phrase_hint = "Naka-encrypt ang mga file na ipinapadala sa cloud. I-type ang parehong passphrase sa bawat device at ibahagi ito sa mga kasapi ng badyet. Hindi bababa sa 8 karakter. Kapag nakalimutan, hindi mababasa ang kopya sa cloud."
 cfg_phrase_on = "Naka-on ang pag-encrypt. Para palitan ang passphrase, i-type ang bago sa bawat device."
 cfg_phrase_new = "Passphrase"

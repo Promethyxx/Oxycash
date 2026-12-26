@@ -270,6 +270,7 @@ lock_newer = "Bu veriler Oxycash'in daha yeni bir sürümüne ait: uygulamayı g
 lock_restore = "Yedeği geri yükle"
 cfg_last_sync = "Son başarılı eşitleme:"
 cfg_phrase = "Bulut şifreleme"
+search_hint = "Ad veya tutar"
 cfg_phrase_hint = "Buluta gönderilen dosyalar şifrelenir. Her cihazda aynı parola cümlesini yazın ve bu bütçenin üyeleriyle paylaşın. En az 8 karakter. Unutulursa bulut kopyası okunamaz."
 cfg_phrase_on = "Şifreleme açık. Parola cümlesini değiştirmek için yenisini her cihazda yazın."
 cfg_phrase_new = "Parola cümlesi"

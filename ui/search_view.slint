@@ -1,0 +1,99 @@
+// oxycash-rs - ui/search_view.slint
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette } from "palette.slint";
+import { I18n } from "i18n.slint";
+import { Search } from "globals.slint";
+
+export component SearchView inherits Rectangle {
+    in property <length> top-inset;
+
+    background: Palette.bg;
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 12px;
+        padding-top: 12px + root.top-inset;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 36px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Palette.card-border;
+                background: Palette.card;
+                field := TextInput {
+                    x: 8px; width: parent.width - 16px; height: parent.height;
+                    font-size: 15px + Palette.font-offset;
+                    color: Palette.text;
+                    vertical-alignment: center;
+                    edited => { Search.run(self.text); }
+                }
+                if field.text == "" : Text {
+                    x: 8px; height: parent.height;
+                    text: "🔍 " + I18n.search-hint;
+                    font-size: 15px + Palette.font-offset;
+                    color: Palette.text2;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Palette.card-border;
+                TouchArea { clicked => { Search.open = false; } }
+                Text {
+                    text: "✕";
+                    color: Palette.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                spacing: 6px;
+                padding-right: 12px;
+                for row in Search.rows : Rectangle {
+                    border-radius: 8px;
+                    background: area.has-hover ? Palette.card-border : Palette.card;
+                    area := TouchArea { clicked => { Search.pick(row.year, row.month); } }
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            Text {
+                                text: row.name;
+                                font-size: 14px + Palette.font-offset;
+                                color: Palette.text;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: row.when;
+                                font-size: 12px + Palette.font-offset;
+                                color: Palette.text2;
+                            }
+                        }
+                        Text {
+                            text: row.amount;
+                            font-size: 14px + Palette.font-offset;
+                            color: Palette.text;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    init => { Search.run(""); field.focus(); }
+}

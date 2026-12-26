@@ -270,6 +270,7 @@ lock_newer = "Estos datos son de una versión más reciente de Oxycash: actualiz
 lock_restore = "Restaurar la copia"
 cfg_last_sync = "Última sincronización correcta:"
 cfg_phrase = "Cifrado en la nube"
+search_hint = "Nombre o importe"
 cfg_phrase_hint = "Los archivos enviados a la nube se cifran. Escribe la misma frase de contraseña en cada dispositivo y compártela con los miembros de este presupuesto. Mínimo 8 caracteres. Si se olvida, la copia en la nube no se puede leer."
 cfg_phrase_on = "El cifrado está activo. Para cambiar la frase, escribe la nueva en cada dispositivo."
 cfg_phrase_new = "Frase de contraseña"

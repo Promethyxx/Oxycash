@@ -56,6 +56,7 @@ mod report;
 #[cfg(not(target_os = "android"))]
 mod restore_ui;
 mod seal;
+mod search;
 mod secrets;
 mod shared;
 #[cfg(feature = "screenshots")]
@@ -182,6 +183,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     callbacks_rates::register(window, state);
     callbacks_exercise::register(window, state);
     conflicts::register(window, state);
+    search::register(window, state);
     #[cfg(not(target_os = "android"))]
     import_ui::register(window, state);
     #[cfg(not(target_os = "android"))]

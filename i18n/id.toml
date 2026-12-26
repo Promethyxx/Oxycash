@@ -270,6 +270,7 @@ lock_newer = "Data ini dibuat oleh versi Oxycash yang lebih baru: perbarui aplik
 lock_restore = "Pulihkan cadangan"
 cfg_last_sync = "Sinkronisasi berhasil terakhir:"
 cfg_phrase = "Enkripsi cloud"
+search_hint = "Nama atau jumlah"
 cfg_phrase_hint = "Berkas yang dikirim ke cloud dienkripsi. Ketik frasa sandi yang sama di setiap perangkat dan bagikan kepada anggota anggaran ini. Minimal 8 karakter. Jika lupa, salinan cloud tidak dapat dibaca."
 cfg_phrase_on = "Enkripsi aktif. Untuk mengganti frasa sandi, ketik yang baru di setiap perangkat."
 cfg_phrase_new = "Frasa sandi"
