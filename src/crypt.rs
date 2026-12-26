@@ -207,9 +207,30 @@ fn write_synced(path: &Path, content: &str) -> io::Result<()> {
     file.sync_all()
 }
 
+/// No budget or bank statement comes close: anything beyond this is a mistake or an attack.
+const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The content of a file, refusing oversized ones.
+pub fn read_bounded(path: &Path) -> io::Result<Vec<u8>> {
+    read_at_most(path, MAX_FILE_BYTES)
+}
+
+fn read_at_most(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(max + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "file too large"));
+    }
+    Ok(bytes)
+}
+
 /// Plain files are returned as they are, the others with whichever key opens them.
 pub fn read(path: &Path) -> io::Result<String> {
-    let content = std::fs::read_to_string(path)?;
+    let content = String::from_utf8(read_bounded(path)?)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     if content.starts_with(crate::seal::HEADER) {
         return crate::seal::open_any(&content)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cannot decrypt"));
@@ -459,5 +480,14 @@ mod tests {
             0o600
         );
         std::fs::remove_dir_all(&dir)
+    }
+
+    #[test]
+    fn an_oversized_file_is_refused() -> std::io::Result<()> {
+        let path = std::env::temp_dir().join(format!("oxycash-big-{}", std::process::id()));
+        std::fs::write(&path, "12345")?;
+        assert_eq!(read_at_most(&path, 5)?, b"12345");
+        assert!(read_at_most(&path, 4).is_err());
+        std::fs::remove_file(&path)
     }
 }

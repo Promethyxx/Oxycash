@@ -117,7 +117,7 @@ fn open(window: &AppWindow, state: &AppState, pending: &mut Pending) {
         return;
     };
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let statement = std::fs::read(&path)
+    let statement = crate::crypt::read_bounded(&path)
         .ok()
         .and_then(|bytes| import::read(&name, &bytes));
     *pending = Pending::default();

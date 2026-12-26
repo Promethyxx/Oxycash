@@ -25,7 +25,7 @@ fn open(window: &AppWindow, state: &AppState) -> Option<Pending> {
     let path = rfd::FileDialog::new()
         .add_filter("XLSX", &["xlsx"])
         .pick_file()?;
-    let book = std::fs::read(path)
+    let book = crate::crypt::read_bounded(&path)
         .map_err(|_| Error::Unreadable)
         .and_then(|bytes| workbook_read::read(&bytes));
     let read = book.and_then(|book| Ok((workbook_read::apply(&book)?, book)));
