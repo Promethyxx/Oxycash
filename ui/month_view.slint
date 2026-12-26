@@ -25,7 +25,7 @@ component SummaryCard inherits Rectangle {
 
     border-radius: 12px; background: Palette.card;
     border-width: 1px; border-color: Palette.card-border;
-    height: big ? 110px : 100px;
+    vertical-stretch: 0;
 
     VerticalLayout {
         padding: 14px; spacing: 0px;
@@ -33,16 +33,16 @@ component SummaryCard inherits Rectangle {
         Rectangle { height: 4px; }
         HorizontalLayout { alignment: space-between; height: 20px;
             Text { text: row1-label; font-size: 14px + Palette.font-offset; color: Palette.text2; vertical-alignment: center; }
-            Text { text: row1-val; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.text; vertical-alignment: center; }
+            Text { text: row1-val; font-size: 13px + Palette.font-offset; font-weight: 600; color: Palette.text; vertical-alignment: center; }
         }
         HorizontalLayout { alignment: space-between; height: 20px;
             Text { text: row2-label; font-size: 14px + Palette.font-offset; color: Palette.text2; vertical-alignment: center; }
-            Text { text: row2-val; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.text; vertical-alignment: center; }
+            Text { text: row2-val; font-size: 13px + Palette.font-offset; font-weight: 600; color: Palette.text; vertical-alignment: center; }
         }
         Rectangle { height: 1px; background: Palette.card-border; }
         HorizontalLayout { alignment: space-between; height: 28px;
             Text { text: I18n.col-total; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.text2; vertical-alignment: center; }
-            Text { text: total; font-size: big ? 22px : 13px; font-weight: 700; color: total-color; vertical-alignment: center; }
+            Text { text: total; font-size: (big ? 22px : 18px) + Palette.font-offset; font-weight: 700; color: total-color; vertical-alignment: center; }
         }
     }
 }
