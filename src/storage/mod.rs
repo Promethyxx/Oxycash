@@ -210,6 +210,7 @@ impl Storage {
             .prepare_categories(|key| crate::i18n::tr(&lang, key));
         apply_recurring(&mut self.data);
         self.refresh_paid_elsewhere();
+        self.daily_backup(&slug);
     }
 
     /// The local copy of a document.

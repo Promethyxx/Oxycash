@@ -36,6 +36,13 @@ pub fn show_lock(window: &AppWindow, state: &AppState) {
     let damaged = state.storage.damaged.as_ref();
     let locked = crypt::locked(&cfg.active) || damaged.is_some();
     app_lock.set_newer(damaged.is_some_and(|path| crate::layout::made_by_newer(path)));
+    app_lock.set_backup(
+        state
+            .storage
+            .restorable()
+            .map_or_else(String::new, |found| found.when)
+            .into(),
+    );
     app_lock.set_damaged(
         damaged
             .map_or_else(String::new, |path| path.display().to_string())
@@ -523,6 +530,26 @@ pub fn register(window: &AppWindow, state: &Shared) {
                 drop(st);
                 sync::refresh(&w, &state_ref, None);
             }
+        });
+    }
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        app_lock.on_restore(move || {
+            let Some(w) = ww.upgrade() else {
+                return;
+            };
+            let mut st = lock(&state_ref);
+            if !st.storage.restore_backup() {
+                let lang = st.storage.cfg.lang.clone();
+                show_toast(&w, &tr(&lang, "t_error"));
+                return;
+            }
+            if st.storage.damaged.is_none() {
+                opened(&st);
+            }
+            drop(st);
+            sync::refresh(&w, &state_ref, None);
         });
     }
     {

@@ -915,6 +915,29 @@ fn prune_backups(cfg: &Config, dir: &std::path::Path, doc: &str) {
     }
 }
 
+/// The local backups of a document, newest first, each with the time it was made.
+pub fn local_backups(cfg: &Config, doc: &str) -> Vec<(PathBuf, String)> {
+    let Ok(entries) = std::fs::read_dir(backup_dir(cfg)) else {
+        return Vec::new();
+    };
+    let mut found: Vec<_> = entries
+        .filter_map(|entry| {
+            let name = entry.ok()?.file_name().into_string().ok()?;
+            if !is_backup_of(&name, doc) {
+                return None;
+            }
+            let stamp = name.strip_suffix(".json")?;
+            let stamp = stamp.get(stamp.len() - 17..)?;
+            let (day, time) = stamp.split_once('_')?;
+            let when = format!("{day} {}:{}", time.get(..2)?, time.get(2..4)?);
+            Some((backup_dir(cfg).join(name), when))
+        })
+        .collect();
+    found.sort();
+    found.reverse();
+    found
+}
+
 pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     if !cfg.backup_local {
         return;

@@ -191,7 +191,11 @@ mod reset_tests {
         let fixed = storage
             .read_doc("default-2027")
             .and_then(|d| d.months.get("JAN").map(|m| m.fixed.len()));
-        let copies = std::fs::read_dir(backup_dir(&storage.cfg)).map(|d| d.count());
+        let copies = std::fs::read_dir(backup_dir(&storage.cfg)).map(|d| {
+            d.flatten()
+                .filter(|entry| entry.file_name().to_string_lossy().contains("_reset_"))
+                .count()
+        });
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(categories, Some(Vec::new()));
         assert_eq!(fixed, Some(0));
@@ -458,6 +462,25 @@ mod rename_tests {
         storage.load();
         assert!(!base.exists());
         assert_eq!(storage.damaged, None);
+        std::fs::remove_dir_all(&storage.cfg.data_dir)
+    }
+
+    #[test]
+    fn a_damaged_profile_comes_back_from_its_backup() -> std::io::Result<()> {
+        let mut storage = fresh("restore");
+        storage.data.categories.push("kept".into());
+        storage.save();
+        let backups = crate::config::backup_dir(&storage.cfg);
+        let _ = std::fs::remove_dir_all(&backups);
+        storage.load();
+        let file = crate::layout::profile_dir(&storage.cfg, "default").join("shared.json");
+        std::fs::write(&file, "{\"na")?;
+        storage.load();
+        assert!(storage.restorable().is_some());
+        assert!(storage.restore_backup());
+        assert_eq!(storage.damaged, None);
+        assert!(storage.data.categories.iter().any(|c| *c == "kept"));
+        assert!(!storage.restore_backup());
         std::fs::remove_dir_all(&storage.cfg.data_dir)
     }
 }

@@ -250,6 +250,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_lock_damaged, "lock_damaged");
     set!(set_lock_retry, "lock_retry");
     set!(set_lock_newer, "lock_newer");
+    set!(set_lock_restore, "lock_restore");
     set!(set_cfg_phrase, "cfg_phrase");
     set!(set_cfg_phrase_hint, "cfg_phrase_hint");
     set!(set_cfg_phrase_on, "cfg_phrase_on");

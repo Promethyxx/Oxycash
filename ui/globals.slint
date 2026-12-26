@@ -66,6 +66,9 @@ export global AppLock {
     // The file that keeps the profile from being opened, empty when all are readable
     in property <string> damaged;
     in property <bool> newer;
+    // When the backup offered in place of a damaged file was made
+    in property <string> backup;
+    callback restore();
 }
 
 export struct RebateRow { title: string, detail: string, name: string, value: string, refund: bool, percent: bool, freq: int, start: int, idx: int }

@@ -1,4 +1,12 @@
 use super::*;
+use crate::config::local_backups;
+
+pub struct Restorable {
+    doc: String,
+    json: String,
+    /// When the backup was made
+    pub when: String,
+}
 
 impl Storage {
     /// A synchronised document that lost a file is taken again from the server: merging
@@ -12,5 +20,57 @@ impl Storage {
                 shared::forget_base(&self.cfg, &doc);
             }
         }
+    }
+
+    /// The exit backup alone would leave nothing recent after a crash.
+    pub(super) fn daily_backup(&self, slug: &str) {
+        let today = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
+        let mut docs = vec![slug.to_string(), years::doc(slug, self.cfg.year)];
+        docs.dedup();
+        for doc in docs {
+            let done = local_backups(&self.cfg, &doc)
+                .first()
+                .is_some_and(|(_, when)| when.starts_with(&today));
+            if !done && let Some(json) = layout::read(&self.cfg, &doc) {
+                backup_local(&self.cfg, &doc, &json);
+            }
+        }
+    }
+
+    /// The latest readable backup of the damaged document.
+    pub fn restorable(&self) -> Option<Restorable> {
+        let damaged = self.damaged.as_ref()?;
+        // Going back to a backup would undo what a newer version wrote
+        if layout::made_by_newer(damaged) {
+            return None;
+        }
+        let doc = years::docs(&self.cfg, &self.cfg.active)
+            .into_iter()
+            .find(|doc| layout::damaged(&self.cfg, doc).as_ref() == Some(damaged))?;
+        local_backups(&self.cfg, &doc)
+            .into_iter()
+            .find_map(|(path, when)| {
+                let json = crypt::read(&path).ok()?;
+                AppData::from_json(&json).ok()?;
+                Some(Restorable {
+                    doc: doc.clone(),
+                    json,
+                    when,
+                })
+            })
+    }
+
+    pub fn restore_backup(&mut self) -> bool {
+        let Some(found) = self.restorable() else {
+            return false;
+        };
+        if let Err(e) = layout::restore(&self.cfg, &found.doc, &found.json) {
+            log_dav(&self.cfg, &format!("restore '{}' failed: {e}", found.doc));
+            return false;
+        }
+        // The server copy wins over an older backup rather than losing what it gained
+        shared::forget_base(&self.cfg, &found.doc);
+        self.load();
+        true
     }
 }

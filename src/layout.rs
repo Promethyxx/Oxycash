@@ -408,6 +408,24 @@ pub fn write(cfg: &Config, doc: &str, json: &str) -> io::Result<()> {
         let text = format!("{} is unreadable and is left as it is", path.display());
         return Err(io::Error::new(io::ErrorKind::InvalidData, text));
     }
+    store(cfg, doc, files)
+}
+
+/// Put a backup in place of a damaged document, keeping a copy of what was there.
+pub fn restore(cfg: &Config, doc: &str, json: &str) -> io::Result<()> {
+    let mut files = split(doc, json)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not a budget"))?;
+    set_name(&mut files, profile_name(cfg, doc));
+    let dir = doc_dir(cfg, doc);
+    for path in names(doc).iter().map(|name| dir.join(name)) {
+        if path.is_file() {
+            keep_unreadable(cfg, &path);
+        }
+    }
+    store(cfg, doc, files)
+}
+
+fn store(cfg: &Config, doc: &str, files: Files) -> io::Result<()> {
     let dir = doc_dir(cfg, doc);
     for (name, text) in files {
         let path = dir.join(name);

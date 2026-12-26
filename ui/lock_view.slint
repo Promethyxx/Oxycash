@@ -21,6 +21,11 @@ export component LockView inherits Rectangle {
         if AppLock.profiles.length > 1 : Text { text: AppLock.profiles[AppLock.current]; font-size: 16px + Palette.font-offset; color: Palette.text3; horizontal-alignment: center; }
         if AppLock.damaged != "" : Text { text: AppLock.newer ? I18n.lock-newer : I18n.lock-damaged; font-size: 15px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; wrap: word-wrap; }
         if AppLock.damaged != "" : Text { text: AppLock.damaged; font-size: 13px + Palette.font-offset; color: Palette.text; horizontal-alignment: center; wrap: char-wrap; }
+        if AppLock.backup != "" : Rectangle {
+            height: 40px; border-radius: 8px; border-width: 1px; border-color: Palette.gold;
+            TouchArea { clicked => { AppLock.restore(); } }
+            Text { text: I18n.lock-restore + " (" + AppLock.backup + ")"; font-size: 15px + Palette.font-offset; color: Palette.text; horizontal-alignment: center; vertical-alignment: center; }
+        }
         if AppLock.damaged != "" : Rectangle {
             height: 40px; border-radius: 8px; background: Palette.gold;
             TouchArea { clicked => { AppLock.choose(AppLock.current); } }
