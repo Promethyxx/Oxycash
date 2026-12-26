@@ -289,12 +289,33 @@ pub fn exists(cfg: &Config, doc: &str) -> bool {
         .any(|name| dir.join(name).is_file())
 }
 
-/// The local copy of a document. A damaged file is kept aside and left out.
+/// The local copy of a document. `None` when there is none or when one of its files
+/// cannot be understood, which is then copied aside.
 pub fn read(cfg: &Config, doc: &str) -> Option<String> {
     // Files that cannot be opened yet are not damaged ones
     if crypt::keyless(years::split_doc(doc).0) {
         return None;
     }
+    match load(cfg, doc) {
+        Ok(json) => json,
+        Err((path, e)) => {
+            log_dav(cfg, &format!("load: '{}' unreadable: {e}", path.display()));
+            keep_unreadable(cfg, &path);
+            None
+        }
+    }
+}
+
+/// The file that keeps a document from being read, if any.
+pub fn damaged(cfg: &Config, doc: &str) -> Option<PathBuf> {
+    if crypt::keyless(years::split_doc(doc).0) {
+        return None;
+    }
+    load(cfg, doc).err().map(|(path, _)| path)
+}
+
+/// A document is read whole or not at all: a part left out would pass for a removal.
+fn load(cfg: &Config, doc: &str) -> Result<Option<String>, (PathBuf, String)> {
     let dir = doc_dir(cfg, doc);
     let mut files = Files::new();
     for name in names_in(&dir, doc) {
@@ -302,24 +323,37 @@ pub fn read(cfg: &Config, doc: &str) -> Option<String> {
         if !path.is_file() {
             continue;
         }
-        let parsed = crypt::read(&path)
+        let text = crypt::read(&path)
             .map_err(|e| e.to_string())
-            .and_then(|text| {
-                serde_json::from_str::<Value>(&text)
-                    .map(|_| text)
-                    .map_err(|e| e.to_string())
-            });
-        match parsed {
-            Ok(text) => {
-                files.insert(name, text);
-            }
-            Err(e) => {
-                log_dav(cfg, &format!("load: '{doc}/{name}' unreadable: {e}"));
-                keep_unreadable(cfg, &path);
-            }
-        }
+            .and_then(|text| match serde_json::from_str::<Value>(&text) {
+                Ok(value) if name == CONFIG && !value.is_object() => Err("not an object".into()),
+                Ok(_) => Ok(text),
+                Err(e) => Err(e.to_string()),
+            })
+            .map_err(|e| (path.clone(), e))?;
+        files.insert(name, text);
     }
-    join(doc, &files)
+    if files.is_empty() {
+        return Ok(None);
+    }
+    match join(doc, &files) {
+        Some(json) => Ok(Some(json)),
+        None => Err((
+            dir.join(culprit(doc, &files)),
+            "unexpected content".to_string(),
+        )),
+    }
+}
+
+/// The first file that cannot be understood on its own.
+fn culprit(doc: &str, files: &Files) -> String {
+    files
+        .iter()
+        .find(|(name, text)| {
+            let alone = Files::from([((*name).clone(), (*text).clone())]);
+            join(doc, &alone).is_none()
+        })
+        .map_or_else(|| year_name(doc), |(name, _)| name.clone())
 }
 
 /// Only the files that changed are written.
@@ -327,6 +361,10 @@ pub fn write(cfg: &Config, doc: &str, json: &str) -> io::Result<()> {
     let mut files = split(doc, json)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not a budget"))?;
     set_name(&mut files, profile_name(cfg, doc));
+    if let Some(path) = damaged(cfg, doc) {
+        let text = format!("{} is unreadable and is left as it is", path.display());
+        return Err(io::Error::new(io::ErrorKind::InvalidData, text));
+    }
     let dir = doc_dir(cfg, doc);
     for (name, text) in files {
         let path = dir.join(name);

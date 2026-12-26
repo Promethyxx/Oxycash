@@ -3,7 +3,7 @@ use super::*;
 impl Storage {
     /// A year of a profile with its shared entries, `None` when it has no data here.
     pub fn export_json(&self, slug: &str, year: i16) -> Option<String> {
-        if crypt::locked(slug) {
+        if crypt::locked(slug) || damaged_file(&self.cfg, slug).is_some() {
             return None;
         }
         let active = self.cfg.active == slug;
@@ -26,7 +26,7 @@ impl Storage {
 
     /// Every year of a profile present on this device, in one file.
     pub fn export_profile(&self, slug: &str) -> Option<String> {
-        if crypt::locked(slug) {
+        if crypt::locked(slug) || damaged_file(&self.cfg, slug).is_some() {
             return None;
         }
         let name = self
@@ -102,6 +102,7 @@ impl Storage {
     pub fn import_year(&mut self, slug: &str, year: i16, incoming: &AppData) -> bool {
         if incoming.months.is_empty()
             || crypt::locked(slug)
+            || damaged_file(&self.cfg, slug).is_some()
             || self.cfg.profiles.iter().all(|p| p.slug != slug)
         {
             log_dav(&self.cfg, "import: nothing to import");
@@ -152,6 +153,13 @@ impl Storage {
 
     /// Write a document that is not necessarily shown, and synchronise it.
     pub(super) fn store(&self, doc: &str, mut data: AppData) {
+        if layout::damaged(&self.cfg, doc).is_some() {
+            log_dav(
+                &self.cfg,
+                &format!("store: '{doc}' is unreadable, left as it is"),
+            );
+            return;
+        }
         data.assign_ids();
         let json = data.to_json();
         if let Err(e) = std::fs::create_dir_all(base_dir(&self.cfg)) {

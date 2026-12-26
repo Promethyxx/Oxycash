@@ -57,6 +57,8 @@ export global AppLock {
     callback choose(int);
     callback unlock(string);
     callback set-password(string, string);
+    // The file that keeps the profile from being opened, empty when all are readable
+    in property <string> damaged;
 }
 
 export struct RebateRow { title: string, detail: string, name: string, value: string, refund: bool, percent: bool, freq: int, start: int, idx: int }

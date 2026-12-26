@@ -247,6 +247,8 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_master_new, "cfg_master_new");
     set!(set_cfg_master_hint, "cfg_master_hint");
     set!(set_lock_unlock, "lock_unlock");
+    set!(set_lock_damaged, "lock_damaged");
+    set!(set_lock_retry, "lock_retry");
     set!(set_proj_amount, "proj_amount");
     set!(set_tab_rebates, "tab_rebates");
     set!(set_tab_categories, "tab_categories");

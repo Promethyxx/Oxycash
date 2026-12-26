@@ -19,6 +19,7 @@ mod year_tests {
             load_seq: 0,
             sync_error: None,
             conflicts: Default::default(),
+            damaged: None,
         };
         storage.load();
         storage.data.months.entry("JAN".into()).or_default().name = "January".into();
@@ -51,6 +52,7 @@ mod year_tests {
             load_seq: 0,
             sync_error: None,
             conflicts: Default::default(),
+            damaged: None,
         };
         let fixed = |data: &AppData| -> Vec<(String, Money)> {
             data.months
@@ -170,6 +172,7 @@ mod reset_tests {
             load_seq: 0,
             sync_error: None,
             conflicts: Default::default(),
+            damaged: None,
         };
         storage.load();
         storage.data.categories.push("home".into());
@@ -216,6 +219,7 @@ mod corruption_tests {
             load_seq: 0,
             sync_error: None,
             conflicts: Default::default(),
+            damaged: None,
         };
         storage.load();
 
@@ -259,6 +263,7 @@ mod rename_tests {
             load_seq: 0,
             sync_error: None,
             conflicts: Default::default(),
+            damaged: None,
         };
         storage.store(
             "old",
@@ -305,8 +310,52 @@ mod rename_tests {
             load_seq: 0,
             sync_error: None,
             conflicts: Default::default(),
+            damaged: None,
         };
         assert_eq!(storage.add_profile("!!!"), "profile");
         assert_eq!(storage.add_profile("???"), "profile_2");
+    }
+
+    #[test]
+    fn an_unreadable_file_is_never_written_over() -> std::io::Result<()> {
+        for (file, broken) in [
+            ("2026.json", "{\"mon"),
+            (
+                "shared.json",
+                "{\"dettes\": [{\"creancier\": \"X\", \"solde\": \"50\"}]}",
+            ),
+            ("config.json", "[]"),
+        ] {
+            let dir =
+                std::env::temp_dir().join(format!("oxycash-damaged-{file}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let mut storage = Storage {
+                cfg: Config {
+                    data_dir: dir.to_string_lossy().into_owned(),
+                    year: BASE_YEAR,
+                    ..Config::default()
+                },
+                data: AppData::default(),
+                dav_ok: false,
+                syncing: false,
+                load_seq: 0,
+                sync_error: None,
+                conflicts: Default::default(),
+                damaged: None,
+            };
+            storage.load();
+            storage.save();
+            let path = crate::layout::profile_dir(&storage.cfg, "default").join(file);
+            std::fs::write(&path, broken)?;
+
+            storage.load();
+            storage.save();
+            assert_eq!(storage.damaged.as_deref(), Some(path.as_path()), "{file}");
+            assert_eq!(std::fs::read_to_string(&path)?, broken);
+            assert!(crate::layout::read(&storage.cfg, "default").is_none());
+            assert!(crate::layout::write(&storage.cfg, "default", "{\"months\":{}}").is_err());
+            assert!(storage.export_profile("default").is_none());
+        }
+        Ok(())
     }
 }

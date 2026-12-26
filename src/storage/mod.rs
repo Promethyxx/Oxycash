@@ -1,5 +1,6 @@
 // oxycash-rs - storage.rs
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use crate::config::copy_data_files;
 use crate::config::{
@@ -33,6 +34,8 @@ pub struct Storage {
     pub sync_error: Option<SyncError>,
     /// Found by the last exchange of each document, waiting for a choice
     pub conflicts: std::collections::BTreeMap<String, Vec<Conflict>>,
+    /// The unreadable file of the shown profile: nothing of it is written or synchronised
+    pub damaged: Option<PathBuf>,
 }
 
 pub enum Remote {
@@ -54,7 +57,11 @@ fn backup_on_exit(cfg: &Config, shown: &[(String, String)]) {
     let client = make_client().ok();
 
     // A protected profile that was not opened cannot be read
-    for prof in cfg.profiles.iter().filter(|p| !crypt::keyless(&p.slug)) {
+    for prof in cfg
+        .profiles
+        .iter()
+        .filter(|p| !crypt::keyless(&p.slug) && damaged_file(cfg, &p.slug).is_none())
+    {
         for doc in years::docs(cfg, &prof.slug) {
             // The shown documents come from memory, the others from their local file
             let json = match shown.iter().find(|(name, _)| *name == doc) {
@@ -109,6 +116,7 @@ pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option
 
     // A default profile that cannot be read is not an unused one
     let unused = !crypt::keyless("default")
+        && damaged_file(cfg, "default").is_none()
         && is_empty_data(&layout::read(cfg, "default").unwrap_or_default());
     let sync = ProfileSync::new(&cfg.entries(), &remote, unused);
 
@@ -137,6 +145,7 @@ impl Storage {
             load_seq: 0,
             sync_error: None,
             conflicts: Default::default(),
+            damaged: None,
         }
     }
 
@@ -147,14 +156,22 @@ impl Storage {
         let slug = self.cfg.active.clone();
         self.load_seq += 1;
         self.dav_ok = false;
+        self.damaged = None;
         // Nothing is read, written or synchronised before the password is typed
         if crypt::locked(&slug) {
             self.syncing = false;
             self.data = AppData::new_empty();
             return;
         }
-        self.syncing = !self.cfg.targets(&slug).is_empty();
         layout::migrate(&self.cfg);
+        // Starting over, or without a part, would erase what cannot be read
+        self.damaged = damaged_file(&self.cfg, &slug);
+        if self.damaged.is_some() {
+            self.syncing = false;
+            self.data = AppData::new_empty();
+            return;
+        }
+        self.syncing = !self.cfg.targets(&slug).is_empty();
 
         self.data = match self.read_doc(&slug) {
             Some(data) => data,
@@ -293,7 +310,7 @@ impl Storage {
     }
 
     pub fn save(&mut self) -> SyncStatus {
-        if crypt::locked(&self.cfg.active) {
+        if crypt::locked(&self.cfg.active) || self.damaged.is_some() {
             return self.status();
         }
         let slug = self.cfg.active.clone();
@@ -361,7 +378,7 @@ impl Storage {
 
     /// Take what the exit backup needs, so that it can run away from the UI thread.
     pub fn exit_backup(&self) -> impl FnOnce() + Send + 'static {
-        let shown = if crypt::locked(&self.cfg.active) {
+        let shown = if crypt::locked(&self.cfg.active) || self.damaged.is_some() {
             Vec::new()
         } else {
             self.documents()
@@ -401,6 +418,13 @@ impl Storage {
     }
 
     // ── Import / Export / Reset ───────────────────────────────────────────────
+}
+
+/// The unreadable file of any year of a profile.
+fn damaged_file(cfg: &Config, slug: &str) -> Option<PathBuf> {
+    years::docs(cfg, slug)
+        .iter()
+        .find_map(|doc| layout::damaged(cfg, doc))
 }
 
 /// The profile a data file of the base or backup folder belongs to, under its present name.

@@ -19,8 +19,16 @@ export component LockView inherits Rectangle {
 
         Text { text: "Oxycash"; font-size: 26px + Palette.font-offset; font-weight: 700; color: Palette.text; horizontal-alignment: center; }
         if AppLock.profiles.length > 1 : Text { text: AppLock.profiles[AppLock.current]; font-size: 16px + Palette.font-offset; color: Palette.text3; horizontal-alignment: center; }
+        if AppLock.damaged != "" : Text { text: I18n.lock-damaged; font-size: 15px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; wrap: word-wrap; }
+        if AppLock.damaged != "" : Text { text: AppLock.damaged; font-size: 13px + Palette.font-offset; color: Palette.text; horizontal-alignment: center; wrap: char-wrap; }
+        if AppLock.damaged != "" : Rectangle {
+            height: 40px; border-radius: 8px; background: Palette.gold;
+            TouchArea { clicked => { AppLock.choose(AppLock.current); } }
+            Text { text: I18n.lock-retry; font-size: 15px + Palette.font-offset; font-weight: 600; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
+        }
         Rectangle {
-            height: 40px; border-radius: 8px; border-width: 1px; border-color: Palette.card-border; background: Palette.card;
+            visible: AppLock.damaged == "";
+            height: AppLock.damaged == "" ? 40px : 0px; border-radius: 8px; border-width: 1px; border-color: Palette.card-border; background: Palette.card;
             input := TextInput {
                 x: 12px; width: parent.width - 24px; height: parent.height;
                 text <=> root.secret;
@@ -30,7 +38,8 @@ export component LockView inherits Rectangle {
             }
         }
         Rectangle {
-            height: 40px; border-radius: 8px; background: Palette.gold;
+            visible: AppLock.damaged == "";
+            height: AppLock.damaged == "" ? 40px : 0px; border-radius: 8px; background: Palette.gold;
             TouchArea { clicked => { root.submit(); } }
             Text { text: I18n.lock-unlock; font-size: 15px + Palette.font-offset; font-weight: 600; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
         }

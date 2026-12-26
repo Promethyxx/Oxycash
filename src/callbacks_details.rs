@@ -22,7 +22,9 @@ const MAX_REMINDER_DAYS: i32 = 60;
 pub fn start(window: &AppWindow, state: &AppState) {
     let locked = crypt::locked(&state.storage.cfg.active);
     AppLock::get(window).set_locked(locked);
-    if !locked {
+    if state.storage.damaged.is_some() {
+        show_lock(window, state);
+    } else if !locked {
         opened(state);
     }
 }
@@ -31,7 +33,13 @@ pub fn start(window: &AppWindow, state: &AppState) {
 pub fn show_lock(window: &AppWindow, state: &AppState) {
     let cfg = &state.storage.cfg;
     let app_lock = AppLock::get(window);
-    let locked = crypt::locked(&cfg.active);
+    let damaged = state.storage.damaged.as_ref();
+    let locked = crypt::locked(&cfg.active) || damaged.is_some();
+    app_lock.set_damaged(
+        damaged
+            .map_or_else(String::new, |path| path.display().to_string())
+            .into(),
+    );
     let names: Vec<slint::SharedString> = cfg
         .profiles
         .iter()

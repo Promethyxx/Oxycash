@@ -627,11 +627,30 @@ pub fn dav_marker_filename(slug: &str) -> String {
 
 /// Copy a file that can no longer be parsed, so that it is never silently overwritten.
 pub fn keep_unreadable(cfg: &Config, path: &std::path::Path) {
+    if already_kept(path) {
+        return;
+    }
     let mut name = path.as_os_str().to_owned();
     name.push(format!(".corrupt-{}", ts_filename()));
     if let Err(e) = std::fs::copy(path, &name) {
         crate::webdav::log_dav(cfg, &format!("keep {:?} failed: {}", path, e));
     }
+}
+
+/// Whether a copy with the same content is already next to the file.
+fn already_kept(path: &std::path::Path) -> bool {
+    let (Some(dir), Some(name), Ok(content)) =
+        (path.parent(), path.file_name(), std::fs::read(path))
+    else {
+        return false;
+    };
+    let prefix = format!("{}.corrupt-", name.to_string_lossy());
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|entry| {
+            entry.file_name().to_string_lossy().starts_with(&prefix)
+                && std::fs::read(entry.path()).is_ok_and(|kept| kept == content)
+        })
+    })
 }
 
 /// Read passwords from the vault, and move any still written in the config file into it.
