@@ -166,5 +166,6 @@ pub fn status_str(s: SyncStatus) -> &'static str {
         SyncStatus::Dav => "dav",
         SyncStatus::DavError => "dav_err",
         SyncStatus::Local => "local",
+        SyncStatus::SaveFailed => "save_err",
     }
 }

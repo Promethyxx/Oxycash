@@ -6,10 +6,25 @@ use std::sync::{Arc, Mutex};
 
 use crate::i18n::tr;
 use crate::state::{AppState, lock};
+use crate::storage::{SyncStatus, on_write_failure};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::{AppWindow, Tab};
 
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    // A change that could not be written is announced once the current action is over
+    {
+        let state_ref = state.clone();
+        let ww = window.as_weak();
+        on_write_failure(move || {
+            let state_ref = state_ref.clone();
+            let _ = ww.upgrade_in_event_loop(move |w| {
+                let lang = lock(&state_ref).storage.cfg.lang.clone();
+                w.set_sync_status(status_str(SyncStatus::SaveFailed).into());
+                show_toast(&w, &tr(&lang, "t_save_failed"));
+            });
+        });
+    }
+
     // Manual save
     {
         let state_ref = state.clone();
@@ -21,7 +36,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mut st = lock(&state_ref);
             let status = st.storage.save();
             w.set_sync_status(status_str(status).into());
-            show_toast(&w, &tr(&st.storage.cfg.lang, "t_saved"));
+            if status != SyncStatus::SaveFailed {
+                show_toast(&w, &tr(&st.storage.cfg.lang, "t_saved"));
+            }
         });
     }
 

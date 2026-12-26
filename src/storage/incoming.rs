@@ -136,6 +136,7 @@ impl Storage {
         let (slug, year) = years::split_doc(doc);
         if let Err(e) = layout::write(&self.cfg, doc, &app.to_json()) {
             log_dav(&self.cfg, &format!("sync: write local failed: {e}"));
+            write_failed();
             return None;
         }
         if self.cfg.active != slug {

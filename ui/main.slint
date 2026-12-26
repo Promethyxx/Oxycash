@@ -152,19 +152,20 @@ component SyncBadge inherits Rectangle {
     border-radius: 8px;
     background: status == "syncing" ? #85CDCA22
               : status == "dav"     ? #7BC47F22
-              : status == "dav_err" ? #E0555522
+              : status == "dav_err" || status == "save_err" ? #E0555522
               : #F2D38822;
 
     Text {
         text: status == "syncing" ? I18n.status-sync
             : status == "dav"     ? root.name
             : status == "dav_err" ? I18n.status-offline
+            : status == "save_err" ? I18n.status-save-failed
             : I18n.status-local;
         font-size: 12px + Palette.font-offset;
         font-weight: 600;
         color: status == "syncing" ? Palette.teal
              : status == "dav"     ? Palette.green
-             : status == "dav_err" ? Palette.danger
+             : status == "dav_err" || status == "save_err" ? Palette.danger
              : Palette.amber;
         vertical-alignment: center;
         horizontal-alignment: center;

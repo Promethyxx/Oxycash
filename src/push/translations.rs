@@ -266,6 +266,7 @@ pub fn push_i18n(window: &AppWindow, lang: &str) {
     set!(set_cfg_backups, "cfg_backups");
     set!(set_status_sync, "status_sync");
     set!(set_status_offline, "status_offline");
+    set!(set_status_save_failed, "status_save_failed");
     set!(set_status_local, "status_local");
     set!(set_mon_jan, "mon_jan");
     set!(set_mon_feb, "mon_feb");

@@ -1,6 +1,7 @@
 // oxycash-rs - storage.rs
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use crate::config::copy_data_files;
 use crate::config::{
@@ -23,6 +24,22 @@ pub enum SyncStatus {
     Dav,
     DavError,
     Local,
+    /// The last change is only in memory
+    SaveFailed,
+}
+
+type Hook = Box<dyn Fn() + Send + Sync>;
+static WRITE_FAILED: OnceLock<Hook> = OnceLock::new();
+
+/// Called each time a change cannot be written to the disk.
+pub fn on_write_failure(hook: impl Fn() + Send + Sync + 'static) {
+    let _ = WRITE_FAILED.set(Box::new(hook));
+}
+
+fn write_failed() {
+    if let Some(hook) = WRITE_FAILED.get() {
+        hook();
+    }
 }
 
 pub struct Storage {
@@ -202,10 +219,13 @@ impl Storage {
             .ok()
     }
 
-    fn write_doc(&self, doc: &str, json: &str) {
-        if let Err(e) = layout::write(&self.cfg, doc, json) {
+    fn write_doc(&self, doc: &str, json: &str) -> bool {
+        let written = layout::write(&self.cfg, doc, json);
+        if let Err(e) = &written {
             log_dav(&self.cfg, &format!("save: write '{doc}' failed: {e}"));
+            write_failed();
         }
+        written.is_ok()
     }
 
     fn create_profile_file(&self, slug: &str) -> AppData {
@@ -324,15 +344,18 @@ impl Storage {
             log_dav(&self.cfg, &format!("save: create_dir failed: {}", e));
         }
         let synchronised = !self.cfg.targets(&slug).is_empty();
+        let mut written = true;
         for (doc, json) in self.documents() {
-            self.write_doc(&doc, &json);
+            written &= self.write_doc(&doc, &json);
             if synchronised {
                 sync::queue_save(self.cfg.clone(), doc, json, now_ts());
             }
         }
 
         self.dav_ok = synchronised;
-        if synchronised {
+        if !written {
+            SyncStatus::SaveFailed
+        } else if synchronised {
             SyncStatus::Dav
         } else {
             SyncStatus::Local

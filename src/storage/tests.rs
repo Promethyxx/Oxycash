@@ -358,4 +358,31 @@ mod rename_tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn a_change_that_cannot_be_written_is_reported() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-readonly-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut storage = Storage {
+            cfg: Config {
+                data_dir: dir.to_string_lossy().into_owned(),
+                year: BASE_YEAR,
+                ..Config::default()
+            },
+            data: AppData::default(),
+            dav_ok: false,
+            syncing: false,
+            load_seq: 0,
+            sync_error: None,
+            conflicts: Default::default(),
+            damaged: None,
+        };
+        storage.load();
+        assert_eq!(storage.save(), SyncStatus::Local);
+        let folder = crate::layout::profile_dir(&storage.cfg, "default");
+        std::fs::remove_dir_all(&folder)?;
+        std::fs::write(&folder, "")?;
+        assert_eq!(storage.save(), SyncStatus::SaveFailed);
+        Ok(())
+    }
 }
