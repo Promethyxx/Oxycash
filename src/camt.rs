@@ -95,6 +95,7 @@ fn entry_operations(account: &str, entry: Node) -> Vec<Operation> {
             label,
             amount: money,
             id,
+            former_id: String::new(),
         }
     };
     match split {

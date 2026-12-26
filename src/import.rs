@@ -19,10 +19,14 @@ pub struct Operation {
     /// Negative for money going out
     pub amount: Money,
     pub id: String,
+    /// Identifier given by versions that left the account out, when it differs
+    pub former_id: String,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Table {
+    /// IBAN written above the headers, empty without one
+    pub account: String,
     pub headers: Vec<String>,
     pub rows: Vec<Vec<String>>,
 }
@@ -134,6 +138,42 @@ pub fn parse_amount(text: &str) -> Option<Money> {
     Some(Money::from(if negative { -value } else { value }))
 }
 
+fn is_iban(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() >= 15
+        && bytes[..2].iter().all(u8::is_ascii_uppercase)
+        && bytes[2..4].iter().all(u8::is_ascii_digit)
+        && bytes.iter().all(u8::is_ascii_alphanumeric);
+    shaped
+        && bytes[4..].iter().chain(&bytes[..4]).fold(0u32, |rest, &b| {
+            let value = char::from(b).to_digit(36).unwrap_or_default();
+            (rest * if value > 9 { 100 } else { 10 } + value) % 97
+        }) == 1
+}
+
+/// The first IBAN of a cell, spaces allowed.
+fn iban(text: &str) -> Option<String> {
+    let joined: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    (0..joined.len()).find_map(|start| {
+        (15..=34)
+            .rev()
+            .filter_map(|length| joined.get(start..start + length))
+            .find(|part| is_iban(part))
+            .map(str::to_string)
+    })
+}
+
+/// The identifier within an account, and the one without it that older payments carry.
+fn scoped(account: &str, parts: &[&str]) -> (String, String) {
+    let plain = identifier(parts);
+    if account.is_empty() {
+        return (plain, String::new());
+    }
+    let mut all = vec![account];
+    all.extend_from_slice(parts);
+    (identifier(&all), plain)
+}
+
 fn tag(block: &str, name: &str) -> Option<String> {
     let open = format!("<{name}>");
     let start = block.to_ascii_uppercase().find(&open)? + open.len();
@@ -170,15 +210,19 @@ fn ofx(text: &str) -> Vec<Operation> {
                     .or_else(|| tag(block, "MEMO"))
                     .unwrap_or_default(),
             );
-            let id = match tag(block, "FITID") {
-                Some(fit) => identifier(&[&account, &fit]),
-                None => identifier(&[&date.to_string(), &format!("{:?}", amount), &label]),
+            let (id, former_id) = match tag(block, "FITID") {
+                Some(fit) => (identifier(&[&account, &fit]), String::new()),
+                None => scoped(
+                    &account,
+                    &[&date.to_string(), &format!("{:?}", amount), &label],
+                ),
             };
             Some(Operation {
                 date,
                 label,
                 amount,
                 id,
+                former_id,
             })
         })
         .collect()
@@ -261,6 +305,11 @@ fn table(mut rows: Vec<Vec<String>>) -> Option<Table> {
         .iter()
         .rposition(|row| row.iter().filter(|c| !c.trim().is_empty()).count() >= 2);
     let body = rows.split_off(first);
+    let account = rows
+        .iter()
+        .flatten()
+        .find_map(|cell| iban(cell))
+        .unwrap_or_default();
     let width = body.iter().map(Vec::len).max().unwrap_or_default();
     let mut headers = header.map(|i| rows.swap_remove(i)).unwrap_or_default();
     headers.resize(width, String::new());
@@ -271,6 +320,7 @@ fn table(mut rows: Vec<Vec<String>>) -> Option<Table> {
         }
     }
     Some(Table {
+        account,
         headers,
         rows: body,
     })
@@ -344,17 +394,21 @@ pub fn operations(table: &Table, columns: &Columns) -> Vec<Operation> {
                 .entry((date, format!("{:.2}", amount.to_f64()), label.clone()))
                 .or_default();
             *count += 1;
-            let id = identifier(&[
-                &date.to_string(),
-                &format!("{:.2}", amount.to_f64()),
-                &label,
-                &count.to_string(),
-            ]);
+            let (id, former_id) = scoped(
+                &table.account,
+                &[
+                    &date.to_string(),
+                    &format!("{:.2}", amount.to_f64()),
+                    &label,
+                    &count.to_string(),
+                ],
+            );
             Some(Operation {
                 date,
                 label,
                 amount,
                 id,
+                former_id,
             })
         })
         .filter(|op| !op.amount.is_zero())
@@ -392,7 +446,7 @@ fn known(data: &AppData, op: &Operation, paid: Money) -> bool {
             .chain(&month.fixed)
             .chain(&month.variables)
             .flat_map(|l| &l.payments)
-            .any(|p| p.bank_id == op.id);
+            .any(|p| p.bank_id == op.id || (!op.former_id.is_empty() && p.bank_id == op.former_id));
         // Typed by hand before the statement came
         imported
             || lines.iter().any(|l| {
@@ -550,6 +604,7 @@ mod tests {
             label: label.into(),
             amount: amount.into(),
             id: id.into(),
+            former_id: String::new(),
         };
         let ops = [op("NETFLIX.COM", -19.9, "1"), op("Migros", -42.0, "2")];
         let first = apply(&mut data, &ops, None, 1, 2026);
@@ -573,6 +628,37 @@ mod tests {
         assert_eq!(
             apply(&mut data, &[op("x", -1.0, "3")], None, 1, 2027),
             [Outcome::OtherYear]
+        );
+    }
+
+    #[test]
+    fn the_same_payment_on_two_accounts_is_not_a_duplicate() {
+        let file = |account: &str| {
+            let text =
+                format!("Compte;{account}\nDate;Libellé;Montant\n05.03.2026;Netflix;-19.90\n");
+            match read("a.csv", text.as_bytes()) {
+                Some(Statement::Table(table)) => operations(&table, &guess(&table)),
+                _ => Vec::new(),
+            }
+        };
+        let first = file("CH93 0076 2011 6238 5295 7");
+        let second = file("DE89370400440532013000");
+        let bare = file("-");
+        assert_ne!(first[0].id, second[0].id);
+        assert_eq!(first[0].former_id, bare[0].id);
+        assert!(bare[0].former_id.is_empty());
+
+        let mut data = AppData::new_empty();
+        apply(&mut data, &bare, None, 1, 2026);
+        assert_eq!(
+            apply(&mut data, &first, None, 1, 2026),
+            [Outcome::Duplicate]
+        );
+        let mut data = AppData::new_empty();
+        apply(&mut data, &first, None, 1, 2026);
+        assert_ne!(
+            apply(&mut data, &second, None, 1, 2026),
+            [Outcome::Duplicate]
         );
     }
 }
