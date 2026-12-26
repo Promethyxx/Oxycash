@@ -6,6 +6,7 @@ use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
 use crate::i18n::tr;
 use crate::model::{AppData, Line, MONTHS, fmt};
+use crate::money::Money;
 use crate::state::{AppState, lock};
 use crate::ui_helpers::month_key_to_tab;
 use crate::{AppWindow, Search, SearchRow};
@@ -19,10 +20,13 @@ struct Hit<'a> {
 }
 
 fn matches(line: &Line, wanted: &str) -> bool {
-    let amount = wanted.replace(',', ".");
+    let amount = wanted
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .map(Money::from);
     line.name.to_lowercase().contains(wanted)
-        || fmt(line.budget_total()) == amount
-        || fmt(line.paid()) == amount
+        || amount.is_some_and(|a| a == line.budget_total() || a == line.paid())
 }
 
 /// The newest first. `shown` is the year whose months are on screen.

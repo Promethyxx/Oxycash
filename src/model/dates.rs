@@ -138,14 +138,7 @@ pub fn new_debt_id(salt: usize) -> String {
 
 // --- Formatting
 pub fn fmt(n: Money) -> String {
-    let s = format!("{:.2}", n.to_f64());
-    if s.ends_with("00") {
-        return s[..s.len() - 3].to_string();
-    }
-    if s.ends_with('0') {
-        return s[..s.len() - 1].to_string();
-    }
-    s
+    format!("{:.2}", n.to_f64())
 }
 
 pub fn fmt_sign(n: Money) -> String {
