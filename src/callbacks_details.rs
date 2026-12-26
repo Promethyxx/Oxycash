@@ -4,7 +4,7 @@ use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
 use crate::applock;
 use crate::compute::{link_line_to_debt, sync_expenses_from_months};
-use crate::config::{ProfileLock, save_config};
+use crate::config::{ProfileLock, save_config, save_lock};
 use crate::crypt;
 use crate::i18n::tr;
 use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, Section, parse_due, shift_due};
@@ -74,35 +74,41 @@ fn opened(state: &AppState) {
 
 /// Check the password of the active profile, then give access to its files, encrypting them
 /// if it is not done yet.
-fn open_data(st: &mut AppState, password: &str) -> bool {
+fn open_data(st: &mut AppState, password: &str) -> Result<(), &'static str> {
     let slug = st.storage.cfg.active.clone();
     let Some(lock) = st.storage.cfg.locks.get(&slug) else {
-        return false;
+        return Err("lock_wrong");
     };
     let key = if !lock.key.is_empty() {
         let Some(key) = crypt::unwrap_key(password, &lock.key) else {
-            return false;
+            return Err("lock_wrong");
         };
         key
     } else if applock::verify(password, &lock.hash) {
         // A password set before the files were encrypted
         let Some((key, wrapped)) = new_key(password) else {
-            return false;
+            return Err("t_error");
         };
         let lock = ProfileLock {
             hash: lock.hash.clone(),
             key: wrapped,
         };
-        st.storage.cfg.locks.insert(slug.clone(), lock);
-        save_config(&st.storage.cfg);
+        keep_lock(st, &slug, Some(lock)).ok_or("t_error")?;
         key
     } else {
-        return false;
+        return Err("lock_wrong");
     };
     crypt::unlock(&slug, key);
     // Also finishes an encryption that was interrupted
     encrypt_files(st, &slug, &key);
-    true
+    Ok(())
+}
+
+/// `None` when the config could not be written, which leaves the password as it was.
+fn keep_lock(st: &mut AppState, slug: &str, lock: Option<ProfileLock>) -> Option<()> {
+    save_lock(&mut st.storage.cfg, slug, lock)
+        .map_err(|e| log_dav(&st.storage.cfg, &format!("password not saved: {e}")))
+        .ok()
 }
 
 fn new_key(password: &str) -> Option<(crypt::Key, String)> {
@@ -139,8 +145,12 @@ fn change_password(st: &mut AppState, current: &str, new: &str) -> Option<()> {
             encrypt_files(st, &slug, &key);
             return None;
         }
-        st.storage.cfg.locks.remove(&slug);
-        save_config(&st.storage.cfg);
+        if keep_lock(st, &slug, None).is_none() {
+            if let Some(key) = old {
+                encrypt_files(st, &slug, &key);
+            }
+            return None;
+        }
         crypt::forget(&slug);
         return Some(());
     }
@@ -152,9 +162,8 @@ fn change_password(st: &mut AppState, current: &str, new: &str) -> Option<()> {
         hash: applock::hash(new)?,
         key: crypt::wrap(new, &key)?,
     };
-    st.storage.cfg.locks.insert(slug.clone(), lock);
     // The key is saved before any file needs it
-    save_config(&st.storage.cfg);
+    keep_lock(st, &slug, Some(lock))?;
     crypt::unlock(&slug, key);
     encrypt_files(st, &slug, &key);
     Some(())
@@ -502,7 +511,9 @@ pub fn register(window: &AppWindow, state: &Shared) {
             };
             let mut st = lock(&state_ref);
             let app_lock = AppLock::get(&w);
-            if open_data(&mut st, &password) {
+            if let Err(key) = open_data(&mut st, &password) {
+                app_lock.set_error(tr(&st.storage.cfg.lang, key).into());
+            } else {
                 app_lock.set_error("".into());
                 app_lock.set_locked(false);
                 st.storage.load();
@@ -510,8 +521,6 @@ pub fn register(window: &AppWindow, state: &Shared) {
                 crate::push::show_tutorial_if_due(&w, &st);
                 drop(st);
                 sync::refresh(&w, &state_ref, None);
-            } else {
-                app_lock.set_error(tr(&st.storage.cfg.lang, "lock_wrong").into());
             }
         });
     }

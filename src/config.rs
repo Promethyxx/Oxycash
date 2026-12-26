@@ -793,13 +793,41 @@ fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
 }
 
 pub fn save_config(cfg: &Config) {
-    let path = default_conf_file();
+    if let Err(e) = write_config(&default_conf_file(), cfg) {
+        crate::webdav::log_dav(cfg, &format!("config not saved: {e}"));
+    }
+}
+
+fn write_config(path: &std::path::Path, cfg: &Config) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        let _ = create_private_dir(parent);
+        create_private_dir(parent)?;
     }
-    if let Ok(json) = serde_json::to_string_pretty(&lock_passwords(cfg)) {
-        let _ = crypt::replace(&path, &json);
-    }
+    let json = serde_json::to_string_pretty(&lock_passwords(cfg))?;
+    crypt::replace(path, &json)
+}
+
+/// Set or remove the password of a profile. Nothing changes unless the config is written,
+/// as files must never be encrypted with a key that is not on disk.
+pub fn save_lock(cfg: &mut Config, slug: &str, lock: Option<ProfileLock>) -> std::io::Result<()> {
+    write_lock(&default_conf_file(), cfg, slug, lock)
+}
+
+fn write_lock(
+    path: &std::path::Path,
+    cfg: &mut Config,
+    slug: &str,
+    lock: Option<ProfileLock>,
+) -> std::io::Result<()> {
+    let before = match lock {
+        Some(lock) => cfg.locks.insert(slug.to_string(), lock),
+        None => cfg.locks.remove(slug),
+    };
+    write_config(path, cfg).inspect_err(|_| {
+        match before {
+            Some(lock) => cfg.locks.insert(slug.to_string(), lock),
+            None => cfg.locks.remove(slug),
+        };
+    })
 }
 
 pub fn slugify(name: &str) -> String {
@@ -1058,6 +1086,31 @@ mod tests {
             .count();
         std::fs::remove_dir_all(&dir)?;
         assert_eq!(kept, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_password_that_cannot_be_saved_is_not_set() -> std::io::Result<()> {
+        let dir = std::env::temp_dir().join(format!("oxycash-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let blocker = dir.join("file");
+        std::fs::write(&blocker, "")?;
+        let lock = ProfileLock {
+            hash: "hash".into(),
+            key: "key".into(),
+        };
+        let mut cfg = Config::default();
+        let unwritable = blocker.join("config.json");
+        assert!(write_lock(&unwritable, &mut cfg, "default", Some(lock.clone())).is_err());
+        assert!(cfg.locks.is_empty());
+        write_lock(
+            &dir.join("config.json"),
+            &mut cfg,
+            "default",
+            Some(lock.clone()),
+        )?;
+        assert!(write_lock(&unwritable, &mut cfg, "default", None).is_err());
+        assert_eq!(cfg.locks.get("default"), Some(&lock));
         Ok(())
     }
 }
