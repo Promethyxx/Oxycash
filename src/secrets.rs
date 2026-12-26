@@ -61,9 +61,11 @@ pub fn sync_account(slug: &str) -> String {
 }
 
 fn entry(account: &str) -> Result<Entry> {
-    static STORE: OnceLock<bool> = OnceLock::new();
-    if !*STORE.get_or_init(|| open_store().is_ok()) {
-        return Err(Error::NoDefaultStore);
+    // Only a success is kept: a vault still locked or starting is tried again
+    static STORE: OnceLock<()> = OnceLock::new();
+    if STORE.get().is_none() {
+        open_store()?;
+        let _ = STORE.set(());
     }
     Entry::new(SERVICE, account)
 }
