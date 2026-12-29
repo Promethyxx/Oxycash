@@ -41,7 +41,7 @@ url = "2.5"
 
 # --- Desktop (Windows + Linux) ---
 [target.'cfg(not(target_os = "android"))'.dependencies]
-calamine = "0.40"
+calamine = "0.41"
 dirs  = "7"
 rfd   = "0.18"
 roxmltree = "0.21"
