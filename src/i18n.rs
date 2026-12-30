@@ -11,6 +11,7 @@ const SOURCES: &[(&str, &str, &str)] = &[
     ("nl", "Dutch", include_str!("../i18n/nl.toml")),
     ("it", "Italian", include_str!("../i18n/it.toml")),
     ("pl", "Polish", include_str!("../i18n/pl.toml")),
+    ("sl", "Slovenian", include_str!("../i18n/sl.toml")),
     ("uk", "Ukrainian", include_str!("../i18n/uk.toml")),
     ("ru", "Russian", include_str!("../i18n/ru.toml")),
     ("tr", "Turkish", include_str!("../i18n/tr.toml")),

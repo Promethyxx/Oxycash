@@ -27,7 +27,7 @@
 </p>
 
 <details>
-<summary><b>Languages</b> (27)</summary>
+<summary><b>Languages</b> (28)</summary>
 <br>
 <table align="center">
   <tr>
@@ -68,6 +68,7 @@
   <tr>
     <td align="center">Kiswahili</td>
     <td align="center">Naijá</td>
+    <td align="center">Slovenščina</td>
   </tr>
 </table>
 </details>
@@ -92,7 +93,7 @@ Usage: [USAGE.md](USAGE.md) · Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.
 - Projection and charts
 - Currencies, precious metals and cryptocurrencies held, at the daily rate, with their change over 1, 3, 6 and 12 months
 - Multiple profiles and 10 currencies
-- 27 languages
+- 28 languages
 - Search by name or amount across all months and years
 - Undo of the last changes
 - Tabs you can show or hide
