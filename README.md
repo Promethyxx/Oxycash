@@ -107,6 +107,13 @@ Usage: [USAGE.md](USAGE.md) · Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.
 1. Download the latest release from [Releases](https://github.com/Promethyxx/Oxycash/releases)
 
    On Windows, Oxycash is also on the [Microsoft Store](https://apps.microsoft.com/detail/9P2L4CJ1GX05): `winget install 9P2L4CJ1GX05 --source msstore`
+
+   On Windows, Oxycash can also be installed with [Scoop](https://scoop.sh):
+
+   ```powershell
+   scoop bucket add promethyxx https://github.com/Promethyxx/scoop-bucket
+   scoop install promethyxx/oxycash
+   ```
 2. Run the executable - no installation needed
 3. Set up your profile, it will be stored in a JSON
 4. You can import or export JSON profiles
