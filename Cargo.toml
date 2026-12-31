@@ -76,6 +76,7 @@ webpki-roots                 = "1.0.12"
 # --- Build deps ---
 [build-dependencies]
 slint-build = "1.19"
+toml = "1"
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 winresource = "0.1"

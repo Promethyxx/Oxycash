@@ -307,7 +307,7 @@ export component SettingsView inherits Rectangle {
                 || (root.cloud-provider == 1 && root.dropbox-connected)
                 || (root.cloud-provider == 3 && root.onedrive-connected)
                 || (root.cloud-provider == 4 && root.google-connected) : Text {
-                text: "✅ " + I18n.cfg-connected;
+                text: "✅ " + I18n.t-connected;
                 font-size: 14px + Palette.font-offset;
                 color: Palette.teal;
                 wrap: word-wrap;
@@ -321,7 +321,7 @@ export component SettingsView inherits Rectangle {
             if root.cloud-provider != 2 : HorizontalLayout {
                 spacing: 8px; height: 36px;
                 ActionBtn {
-                    label: root.cloud-waiting ? I18n.cfg-cancel : I18n.cfg-sign-in;
+                    label: root.cloud-waiting ? I18n.rec-cancel : I18n.cfg-sign-in;
                     bg-color: Palette.gold; text-color: #1a1a1a;
                     clicked => { root.cloud-connect(); }
                 }
@@ -764,7 +764,7 @@ export component SettingsView inherits Rectangle {
                     spacing: 8px;
                     height: 36px;
                     cancel-reset := ActionBtn {
-                        label: I18n.cfg-cancel;
+                        label: I18n.rec-cancel;
                         bg-color: Palette.card; text-color: Palette.text2;
                         clicked => { root.confirm-reset = false; }
                     }
