@@ -1,6 +1,6 @@
 use slint::Global;
 
-use crate::exercise::statement;
+use crate::accounting::exercise::statement;
 use crate::i18n::tr;
 use crate::model::{MONTHS, Mode, fmt, fmt_sign};
 use crate::state::AppState;

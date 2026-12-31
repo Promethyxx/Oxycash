@@ -64,7 +64,7 @@ fn move_lock(cfg: &mut Config, from: &str, to: &str) {
 /// Its cloud passphrase too.
 fn move_phrase(cfg: &mut Config, from: &str, to: &str) {
     if let Some(phrase) = cfg.sync_phrases.remove(from) {
-        crate::seal::set(to, Some(&phrase));
+        crate::security::seal::set(to, Some(&phrase));
         cfg.sync_phrases.insert(to.to_string(), phrase);
         forget_password(cfg, &secrets::sync_account(from));
     }

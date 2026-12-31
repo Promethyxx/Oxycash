@@ -6,66 +6,37 @@ mod ui {
 }
 pub use ui::*;
 
-mod annual_report;
-mod applock;
+mod accounting;
 mod callbacks;
-#[cfg(not(target_os = "android"))]
-mod camt;
+mod cloud;
 mod compute;
-mod conflicts;
-mod crypt;
-#[cfg(target_os = "android")]
-mod downloads;
-mod dropbox;
 mod error;
-mod exercise;
+mod files;
 mod fonts;
-mod google;
 mod i18n;
-#[cfg(not(target_os = "android"))]
-mod import;
 #[cfg(not(target_os = "android"))]
 mod import_ui;
 mod layout;
-mod members;
-mod merge;
 mod model;
 mod money;
-mod nextcloud;
-mod notify;
-mod oauth;
-mod onedrive;
-mod pdf;
+mod platform;
 mod profiles;
 mod push;
-mod qr_bill;
 mod rates;
 mod rebates;
 mod reminders;
-mod remote;
-mod report;
 #[cfg(not(target_os = "android"))]
 mod restore_ui;
-mod seal;
 mod search;
-mod secrets;
+mod security;
 mod settings;
 mod shared;
 #[cfg(feature = "screenshots")]
 mod shots;
 mod state;
 mod storage;
-mod sync;
 mod theme;
 mod ui_helpers;
-mod webdav;
-#[cfg(target_os = "android")]
-mod widget;
-#[cfg(not(target_os = "android"))]
-mod window_state;
-mod workbook;
-#[cfg(not(target_os = "android"))]
-mod workbook_read;
 mod years;
 
 use std::sync::{Arc, Mutex};
@@ -84,12 +55,12 @@ fn android_main(app: slint::android::AndroidApp) {
     if let Some(path) = app.internal_data_path() {
         settings::set_android_data_dir(path);
     }
-    notify::init(app.clone());
+    platform::notify::init(app.clone());
     let result = slint::android::init(app)
         .map_err(|e| e.to_string())
         .and_then(|()| run().map_err(|e| e.to_string()));
     if let Err(e) = result {
-        webdav::log_dav(&settings::load_config(), &format!("start failed: {e}"));
+        cloud::webdav::log_dav(&settings::load_config(), &format!("start failed: {e}"));
     }
 }
 
@@ -115,16 +86,16 @@ fn run() -> Result<(), slint::PlatformError> {
 
     setup(&window, &state);
 
-    sync::watch(&window, &state);
-    sync::refresh(&window, &state, None);
-    let _reminders = notify::watch();
+    cloud::sync::watch(&window, &state);
+    cloud::sync::refresh(&window, &state, None);
+    let _reminders = platform::notify::watch();
     #[cfg(target_os = "android")]
     slint::Timer::single_shot(std::time::Duration::from_millis(800), || {
-        notify::request_permission();
+        platform::notify::request_permission();
     });
 
     #[cfg(all(not(target_os = "android"), not(feature = "screenshots")))]
-    window_state::restore(&window);
+    platform::window_state::restore(&window);
 
     #[cfg(feature = "screenshots")]
     let _shots = shots::start(&window, &state);
@@ -174,7 +145,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     callbacks::rebates::register(window, state);
     callbacks::rates::register(window, state);
     callbacks::exercise::register(window, state);
-    conflicts::register(window, state);
+    cloud::conflicts::register(window, state);
     search::register(window, state);
     #[cfg(not(target_os = "android"))]
     import_ui::register(window, state);
@@ -182,10 +153,6 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     restore_ui::register(window, state);
 }
 
-#[cfg(test)]
-mod sync_tests;
-#[cfg(test)]
-mod test_dav;
 #[cfg(test)]
 mod ui_action_tests;
 #[cfg(all(test, not(target_os = "android")))]

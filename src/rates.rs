@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use jiff::{ToSpan, civil::Date};
 use serde::{Deserialize, Serialize};
 
-use crate::webdav::{limited_text, make_client};
+use crate::cloud::webdav::{limited_text, make_client};
 
 const API: &str = "https://api.frankfurter.dev/v2/rates";
 const CACHE_FILE: &str = "rates.json";

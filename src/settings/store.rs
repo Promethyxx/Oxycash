@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::backup::ts_filename;
 use super::{Config, Profile, ProfileLock, default_conf_file};
-use crate::crypt;
-use crate::secrets;
+use crate::security::crypt;
+use crate::security::secrets;
 
 /// Copy a file that can no longer be parsed, so that it is never silently overwritten.
 pub fn keep_unreadable(cfg: &Config, path: &std::path::Path) {
@@ -14,7 +14,7 @@ pub fn keep_unreadable(cfg: &Config, path: &std::path::Path) {
     let mut name = path.as_os_str().to_owned();
     name.push(format!(".corrupt-{}", ts_filename()));
     if let Err(e) = std::fs::copy(path, &name) {
-        crate::webdav::log_dav(cfg, &format!("keep {:?} failed: {}", path, e));
+        crate::cloud::webdav::log_dav(cfg, &format!("keep {:?} failed: {}", path, e));
     }
 }
 
@@ -54,7 +54,9 @@ fn unlock_passwords(cfg: &mut Config) {
         }
         match secrets::load(account) {
             Ok(found) => *password = found.unwrap_or_default(),
-            Err(e) => crate::webdav::log_dav(&log, &format!("vault: read {account} failed: {e}")),
+            Err(e) => {
+                crate::cloud::webdav::log_dav(&log, &format!("vault: read {account} failed: {e}"))
+            }
         }
     }
     for profile in &cfg.profiles {
@@ -65,14 +67,15 @@ fn unlock_passwords(cfg: &mut Config) {
                     cfg.sync_phrases.insert(profile.slug.clone(), phrase);
                 }
                 Ok(None) => {}
-                Err(e) => {
-                    crate::webdav::log_dav(&log, &format!("vault: read {account} failed: {e}"))
-                }
+                Err(e) => crate::cloud::webdav::log_dav(
+                    &log,
+                    &format!("vault: read {account} failed: {e}"),
+                ),
             }
         }
     }
     for (slug, phrase) in &cfg.sync_phrases {
-        crate::seal::set(slug, Some(phrase));
+        crate::security::seal::set(slug, Some(phrase));
     }
     if legacy {
         save_config(cfg);
@@ -90,7 +93,7 @@ pub fn vault_refused() -> bool {
 fn lock_passwords(cfg: &Config) -> Config {
     let mut stored = cfg.clone();
     // OneDrive replaces its token as it is used: the latest one is the one to keep
-    stored.onedrive_token = crate::oauth::latest(&stored.onedrive_token);
+    stored.onedrive_token = crate::cloud::oauth::latest(&stored.onedrive_token);
     let mut refused = false;
     for (account, password) in [
         (secrets::DAV, &mut stored.dav_pass),
@@ -105,7 +108,7 @@ fn lock_passwords(cfg: &Config) -> Config {
         match secrets::save(account, password) {
             Ok(()) => password.clear(),
             Err(e) => {
-                crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
+                crate::cloud::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
                 refused = true;
             }
         }
@@ -114,7 +117,7 @@ fn lock_passwords(cfg: &Config) -> Config {
         let account = secrets::sync_account(slug);
         secrets::save(&account, phrase)
             .inspect_err(|e| {
-                crate::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
+                crate::cloud::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
                 refused = true;
             })
             .is_err()
@@ -139,7 +142,7 @@ fn read_config(path: &std::path::Path) -> Config {
         }
         Err(e) => {
             let cfg = Config::default();
-            crate::webdav::log_dav(&cfg, &format!("config unreadable: {e}"));
+            crate::cloud::webdav::log_dav(&cfg, &format!("config unreadable: {e}"));
             keep_unreadable(&cfg, path);
             cfg
         }
@@ -201,7 +204,7 @@ fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
 
 pub fn save_config(cfg: &Config) {
     if let Err(e) = write_config(&default_conf_file(), cfg) {
-        crate::webdav::log_dav(cfg, &format!("config not saved: {e}"));
+        crate::cloud::webdav::log_dav(cfg, &format!("config not saved: {e}"));
     }
 }
 

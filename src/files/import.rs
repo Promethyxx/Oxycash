@@ -66,7 +66,7 @@ pub fn read(file: &str, bytes: &[u8]) -> Option<Statement> {
     let extension = file.rsplit('.').next().unwrap_or_default().to_lowercase();
     let statement = match extension.as_str() {
         "xlsx" | "xlsm" => Statement::Table(table(sheet(bytes)?)?),
-        "xml" => Statement::Operations(crate::camt::read(&decode(bytes))),
+        "xml" => Statement::Operations(crate::accounting::camt::read(&decode(bytes))),
         "ofx" | "qfx" => Statement::Operations(ofx(&decode(bytes))),
         _ => Statement::Table(table(csv(&decode(bytes)))?),
     };

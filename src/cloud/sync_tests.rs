@@ -1,13 +1,13 @@
+use crate::cloud::test_dav::Server;
+use crate::cloud::webdav::{
+    dav_adopt_folder, dav_backup_upload, dav_read, dav_read_index, dav_rename, dav_test_http,
+    dav_write, dav_write_index, make_client, now_ts,
+};
 use crate::error::Error;
 use crate::model::Line;
 use crate::settings::{Config, DavProfile};
 use crate::storage::{ProfileChange, Remote, Storage, sync_profiles};
-use crate::test_dav::Server;
-use crate::webdav::{
-    dav_adopt_folder, dav_backup_upload, dav_read, dav_read_index, dav_rename, dav_test_http,
-    dav_write, dav_write_index, make_client, now_ts,
-};
-use crate::{remote::Expect, remote::Written, shared::sync_data, sync};
+use crate::{cloud::remote::Expect, cloud::remote::Written, cloud::sync, shared::sync_data};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 

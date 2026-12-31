@@ -222,7 +222,7 @@ fn token_request(
     if !response.status().is_success() {
         return Err(Error::status(response.status().as_u16()));
     }
-    let text = crate::webdav::limited_text(response)?;
+    let text = crate::cloud::webdav::limited_text(response)?;
     serde_json::from_str(&text).map_err(|e| Error::Message(e.to_string()))
 }
 
@@ -243,7 +243,7 @@ fn renew(provider: &Provider, old: &str, new: &str) {
         renewed.insert(old.to_string(), new.to_string());
     }
     if let Some(account) = provider.vault {
-        let _ = crate::secrets::save(account, new);
+        let _ = crate::security::secrets::save(account, new);
     }
 }
 

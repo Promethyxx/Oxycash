@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 
 use super::{Config, backup_dir};
-use crate::crypt;
+use crate::security::crypt;
 
 pub(super) fn ts_filename() -> String {
     jiff::ZonedDateTime::now()
@@ -43,7 +43,7 @@ fn prune_backups(cfg: &Config, dir: &std::path::Path, doc: &str) {
         .collect();
     for name in excess_backups(names, doc) {
         if let Err(e) = std::fs::remove_file(dir.join(&name)) {
-            crate::webdav::log_dav(cfg, &format!("backup {name} not removed: {e}"));
+            crate::cloud::webdav::log_dav(cfg, &format!("backup {name} not removed: {e}"));
         }
     }
 }
@@ -80,7 +80,7 @@ pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     let fname = format!("oxycash_{}_{}.json", slug, ts_filename());
     let profile = crate::years::split_doc(slug).0;
     if let Err(e) = crypt::write(profile, &dir.join(&fname), json) {
-        crate::webdav::log_dav(cfg, &format!("backup {fname} failed: {e}"));
+        crate::cloud::webdav::log_dav(cfg, &format!("backup {fname} failed: {e}"));
     }
     prune_backups(cfg, &dir, slug);
 }

@@ -68,7 +68,7 @@ fn sample() -> AppData {
 }
 
 fn export(data: &AppData, lang: &str) -> Workbook {
-    let bytes = crate::report::build(data, lang, 2026).unwrap_or_default();
+    let bytes = crate::accounting::report::build(data, lang, 2026).unwrap_or_default();
     match read(&bytes) {
         Ok(book) => book,
         Err(e) => panic!("{lang}: {e:?}"),

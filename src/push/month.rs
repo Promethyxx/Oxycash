@@ -13,7 +13,7 @@ use crate::{AppLock, AppWindow, CategoryItem, DebtChoice, Details, RegisterEntry
 #[cfg(target_os = "android")]
 fn push_widget(state: &AppState) -> Result<(), crate::error::Error> {
     // The widget keeps its figures while the data is locked
-    if crate::crypt::locked(&state.storage.cfg.active) {
+    if crate::security::crypt::locked(&state.storage.cfg.active) {
         return Ok(());
     }
     let key = crate::model::detect_budget_month(state.storage.cfg.month_start);
@@ -32,7 +32,7 @@ fn push_widget(state: &AppState) -> Result<(), crate::error::Error> {
     } else {
         0xFFE8E4DE
     };
-    crate::widget::update(crate::widget::WidgetData {
+    crate::platform::widget::update(crate::platform::widget::WidgetData {
         title: format!("{} · {}", t("card_balance"), t(&key.to_lowercase())),
         bank_label: t("col_bank"),
         bank: fmt(s.balance_b),
@@ -183,7 +183,7 @@ pub fn push_details(window: &AppWindow, state: &AppState) {
     details.set_reminder_days(cfg.reminder_days as i32);
     details.set_reminder_hour(cfg.reminder_hour as i32);
     details.set_notify_enabled(cfg.notify_enabled);
-    crate::notify::refresh(&state.storage);
+    crate::platform::notify::refresh(&state.storage);
 
     let today = jiff::ZonedDateTime::now().date();
     let mut due = reminders::due_soon(&state.storage.data, today, cfg.reminder_days);

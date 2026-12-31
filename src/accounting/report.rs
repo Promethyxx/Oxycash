@@ -128,14 +128,16 @@ pub fn build(data: &AppData, lang: &str, year: i16) -> Result<Vec<u8>, XlsxError
     let months: Vec<String> = MONTH_KEYS.iter().map(|k| tr(lang, k)).collect();
     let total = tr(lang, "col_total");
 
-    crate::workbook::write(&mut book, data, lang, year)?;
+    crate::files::workbook::write(&mut book, data, lang, year)?;
 
     // What follows is computed from the sheets above and never read back
-    let mut taken: Vec<String> = crate::workbook::tables(data, &crate::workbook::words(lang), lang)
-        .into_iter()
-        .map(|t| t.sheet.title.to_lowercase())
-        .collect();
-    let mut summary = |name: String| crate::workbook::sheet_name(&format!("Σ {name}"), &mut taken);
+    let mut taken: Vec<String> =
+        crate::files::workbook::tables(data, &crate::files::workbook::words(lang), lang)
+            .into_iter()
+            .map(|t| t.sheet.title.to_lowercase())
+            .collect();
+    let mut summary =
+        |name: String| crate::files::workbook::sheet_name(&format!("Σ {name}"), &mut taken);
 
     let sheet = book.add_worksheet().set_name(summary(year.to_string()))?;
     sheet.write_with_format(0, 0, tr(lang, "tab_charts"), &head)?;

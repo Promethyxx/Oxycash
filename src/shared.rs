@@ -11,15 +11,15 @@ use sha2::{Digest, Sha256};
 use reqwest::blocking::Client;
 use serde_json::Value;
 
-use crate::crypt;
+use crate::cloud::merge::{Conflict, merge, patch, split};
+use crate::cloud::remote::SEEN_FILE;
+use crate::cloud::remote::{Tags, Target, Written};
+use crate::cloud::webdav::log_dav;
 use crate::layout;
-use crate::merge::{Conflict, merge, patch, split};
 use crate::model::AppData;
 use crate::profiles::is_empty_data;
-use crate::remote::SEEN_FILE;
-use crate::remote::{Tags, Target, Written};
+use crate::security::crypt;
 use crate::settings::{Config, base_dir};
-use crate::webdav::log_dav;
 use crate::years;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -690,7 +690,7 @@ mod tests {
             .into_iter()
             .map(|(name, text)| {
                 let text = if seal {
-                    crate::seal::seal("sealer", &text).unwrap_or_default()
+                    crate::security::seal::seal("sealer", &text).unwrap_or_default()
                 } else {
                     text
                 };
@@ -705,7 +705,7 @@ mod tests {
             .filter(|(name, _)| name.starts_with("profiles/"));
         let sealed = data
             .clone()
-            .filter(|(_, c)| c.starts_with(crate::seal::HEADER));
+            .filter(|(_, c)| c.starts_with(crate::security::seal::HEADER));
         (sealed.count(), data.count())
     }
 
@@ -731,14 +731,14 @@ mod tests {
                 .unwrap_or_default()
         };
         let run = || sync_data(&Client::new(), &cfg, "resealed", THEIRS, false, 1);
-        crate::seal::set("resealed", Some("our shared passphrase"));
+        crate::security::seal::set("resealed", Some("our shared passphrase"));
         assert_eq!(last_success(&cfg, "resealed"), None);
         assert!(run().is_ok());
         assert!(last_success(&cfg, "resealed").is_some());
         let (sealed, all) = state();
         assert!(all > 0 && sealed == all);
         assert!(run().is_ok());
-        crate::seal::set("resealed", None);
+        crate::security::seal::set("resealed", None);
         assert!(run().is_ok());
         assert_eq!(state(), (0, all));
         std::fs::remove_dir_all(dir)?;
@@ -748,7 +748,7 @@ mod tests {
     #[test]
     fn a_sealed_server_copy_is_left_to_those_with_the_passphrase()
     -> Result<(), Box<dyn std::error::Error>> {
-        crate::seal::set("sealer", Some("a passphrase nobody else has"));
+        crate::security::seal::set("sealer", Some("a passphrase nobody else has"));
         let files = on_server("default", THEIRS, true);
         let done = exchange("stranger", files.clone(), Puts::Accepted)?;
         assert_eq!(done.synced.err(), Some(SyncError::Sealed));

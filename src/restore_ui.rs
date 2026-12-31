@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex};
 
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
+use crate::files::workbook_read::{self, Error};
 use crate::i18n::tr;
 use crate::model::AppData;
 use crate::state::{AppState, lock};
 use crate::ui_helpers::show_toast;
-use crate::workbook_read::{self, Error};
 use crate::{AppWindow, Restore, RestoreRow};
 
 /// The data read, and the profile and year it was compared to
@@ -25,7 +25,7 @@ fn open(window: &AppWindow, state: &AppState) -> Option<Pending> {
     let path = rfd::FileDialog::new()
         .add_filter("XLSX", &["xlsx"])
         .pick_file()?;
-    let book = crate::crypt::read_bounded(&path)
+    let book = crate::security::crypt::read_bounded(&path)
         .map_err(|_| Error::Unreadable)
         .and_then(|bytes| workbook_read::read(&bytes));
     let read = book.and_then(|book| Ok((workbook_read::apply(&book)?, book)));
@@ -108,7 +108,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 run(&w, &mut st, &pending);
             }
             drop(st);
-            crate::sync::refresh(&w, &state, None);
+            crate::cloud::sync::refresh(&w, &state, None);
             Restore::get(&w).set_open(false);
         });
     }

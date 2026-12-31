@@ -1,6 +1,6 @@
 // oxycash-rs - settings/cloud.rs
 use super::Config;
-use crate::remote::Target;
+use crate::cloud::remote::Target;
 
 pub const DAV_FOLDER: &str = "oxycash";
 

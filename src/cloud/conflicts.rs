@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 
+use crate::cloud::merge::{Conflict, Step};
 use crate::i18n::tr;
-use crate::merge::{Conflict, Step};
 use crate::money::Money;
 use crate::state::{AppState, lock};
 use crate::years;
@@ -192,7 +192,7 @@ fn settle(
         .map(|(_, e)| (e.doc, e.conflict))
         .collect();
     st.storage.settle(&picked, from_server);
-    crate::sync::push_data(window, &mut st);
+    crate::cloud::sync::push_data(window, &mut st);
     push(window, &st);
 }
 

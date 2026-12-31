@@ -2,18 +2,18 @@
 // Callbacks: line details, categories, reminder delay, profile password.
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
-use crate::applock;
+use crate::cloud::sync;
+use crate::cloud::webdav::log_dav;
 use crate::compute::{link_line_to_debt, sync_expenses_from_months};
-use crate::crypt;
 use crate::i18n::tr;
 use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, Section, parse_due, shift_due};
-use crate::notify;
+use crate::platform::notify;
 use crate::push::{push_categories, push_debts, push_details, push_month};
+use crate::security::applock;
+use crate::security::crypt;
 use crate::settings::{ProfileLock, save_config, save_lock};
 use crate::state::{AppState, Shared, lock};
-use crate::sync;
 use crate::ui_helpers::show_toast;
-use crate::webdav::log_dav;
 use crate::{AppLock, AppWindow, Details};
 
 const MAX_REMINDER_DAYS: i32 = 60;

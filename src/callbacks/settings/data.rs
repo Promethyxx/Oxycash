@@ -102,7 +102,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 slug.to_string()
             };
             let lang = st.storage.cfg.lang.clone();
-            let locked = crate::crypt::locked(&slug);
+            let locked = crate::security::crypt::locked(&slug);
             let export = json_export(&st.storage, &slug, &year);
             drop(st);
             match export {
@@ -123,7 +123,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let st = lock(&state_ref);
             let lang = st.storage.cfg.lang.clone();
             let year = st.storage.cfg.year;
-            let bytes = crate::report::build(&st.storage.data, &lang, year);
+            let bytes = crate::accounting::report::build(&st.storage.data, &lang, year);
             let file = format!("Oxycash_{}_{year}.xlsx", st.storage.active_profile().slug);
             drop(st);
             let bytes = match bytes {
@@ -147,7 +147,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let st = lock(&state_ref);
             let lang = st.storage.cfg.lang.clone();
             let year = st.storage.cfg.year;
-            let text = crate::report::csv(&st.storage.data, &lang);
+            let text = crate::accounting::report::csv(&st.storage.data, &lang);
             let file = format!("Oxycash_{}_{year}.csv", st.storage.active_profile().slug);
             drop(st);
             save_file(&w, &lang, &file, "csv", text.as_bytes());
@@ -167,7 +167,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     .add_filter("JSON", &["json"])
                     .pick_file();
                 if let Some(p) = path {
-                    match crate::crypt::read(&p) {
+                    match crate::security::crypt::read(&p) {
                         Ok(raw) if layout::is_folder_entry(&p, &raw) => {
                             if let Some(dir) = p.parent() {
                                 import_folder(&w, &state_ref, dir);

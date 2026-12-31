@@ -231,8 +231,8 @@ fn read_at_most(path: &Path, max: u64) -> io::Result<Vec<u8>> {
 pub fn read(path: &Path) -> io::Result<String> {
     let content = String::from_utf8(read_bounded(path)?)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    if content.starts_with(crate::seal::HEADER) {
-        return crate::seal::open_any(&content)
+    if content.starts_with(crate::security::seal::HEADER) {
+        return crate::security::seal::open_any(&content)
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cannot decrypt"));
     }
     if !content.starts_with(HEADER) {

@@ -1,10 +1,10 @@
 use slint::Global;
 
+use crate::cloud::sync_tests::{config, device, open};
+use crate::cloud::test_dav::Server;
 use crate::model::{Line, Mode};
 use crate::money::{self, Money};
 use crate::state::lock;
-use crate::sync_tests::{config, device, open};
-use crate::test_dav::Server;
 use crate::ui_tests::App;
 use crate::{AppLock, Conflicts, Details, Rates, Rebates, Tab};
 
@@ -421,7 +421,7 @@ fn a_server_is_saved_then_forgotten() -> Outcome {
     w.set_settings_dav2_enabled(true);
     w.invoke_save_dav2();
     w.invoke_save_requested();
-    crate::sync::flush();
+    crate::cloud::sync::flush();
     assert!(!main.paths().is_empty());
     assert!(!extra.paths().is_empty());
 
@@ -462,7 +462,7 @@ fn a_wrong_password_keeps_the_screen_locked() -> Outcome {
     let app = App::start()?;
     let slug = profile_named(&app, "Wrong Pass");
     let lock_screen = AppLock::get(&app.window);
-    let hash = crate::applock::hash("secret").ok_or("hash")?;
+    let hash = crate::security::applock::hash("secret").ok_or("hash")?;
     lock(&app.state).storage.cfg.locks.insert(
         slug.clone(),
         crate::settings::ProfileLock {
@@ -470,7 +470,7 @@ fn a_wrong_password_keeps_the_screen_locked() -> Outcome {
             key: String::new(),
         },
     );
-    crate::crypt::protect(&slug);
+    crate::security::crypt::protect(&slug);
     lock_screen.set_locked(true);
     lock_screen.invoke_unlock("wrong".into());
     assert!(lock_screen.get_locked());
@@ -560,8 +560,8 @@ fn the_files_of_a_locked_profile_are_left_alone() -> Outcome {
     lock_screen.invoke_set_password("".into(), "secret".into());
     app.window.invoke_switch_profile(0);
     // As at the next start: nothing has been typed yet
-    crate::crypt::forget(&slug);
-    crate::crypt::protect(&slug);
+    crate::security::crypt::forget(&slug);
+    crate::security::crypt::protect(&slug);
 
     let cfg = lock(&app.state).storage.cfg.clone();
     let before = files_of(&app, &slug)?;
@@ -604,7 +604,7 @@ fn two_different_values_are_settled_from_the_screen() -> Outcome {
     w.set_settings_dav_pass("p".into());
     w.invoke_save_dav();
     w.invoke_update_bank(FIXED, 0, "100".into());
-    crate::sync::flush();
+    crate::cloud::sync::flush();
     open(&mut lock(&app.state).storage)?;
 
     let mut other = device(config(&server, "conflict-other"));
@@ -612,16 +612,16 @@ fn two_different_values_are_settled_from_the_screen() -> Outcome {
     let month = other.data.months.get_mut("MAR").ok_or("MAR")?;
     month.fixed.first_mut().ok_or("line")?.bank = amount("200");
     other.save();
-    crate::sync::flush();
+    crate::cloud::sync::flush();
     server.store().refuse = Some(500);
     w.invoke_update_bank(FIXED, 0, "300".into());
-    crate::sync::flush();
+    crate::cloud::sync::flush();
     server.store().refuse = None;
     {
         let mut st = lock(&app.state);
         open(&mut st.storage)?;
         assert!(!st.storage.pending_conflicts().is_empty());
-        crate::conflicts::push(w, &st);
+        crate::cloud::conflicts::push(w, &st);
     }
     let screen = Conflicts::get(w);
     screen.invoke_settle(0, true);

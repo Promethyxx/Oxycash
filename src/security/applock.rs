@@ -3,7 +3,7 @@
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 
-use crate::crypt;
+use crate::security::crypt;
 
 /// PHC string to keep in the configuration. The parameters travel inside the string,
 /// so hashes made with the earlier defaults keep verifying.

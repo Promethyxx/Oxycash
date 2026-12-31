@@ -1,7 +1,7 @@
 use slint::{Global, ModelRc, VecModel};
 
+use crate::accounting::members::{fee_of, open_invoices};
 use crate::compute::debt_stats;
-use crate::members::{fee_of, open_invoices};
 use crate::model::fmt;
 use crate::money::Money;
 use crate::state::AppState;

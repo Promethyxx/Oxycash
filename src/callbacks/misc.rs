@@ -4,11 +4,11 @@ use slint::{ComponentHandle, Global, Weak};
 use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 
+use crate::cloud::sync::push_data;
 use crate::i18n::tr;
 use crate::push::push_settings;
 use crate::state::{AppState, lock};
 use crate::storage::{SyncStatus, on_write_failure};
-use crate::sync::push_data;
 use crate::ui_helpers::{show_toast, status_str};
 use crate::{AppWindow, Tab, Tools};
 
@@ -90,7 +90,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return slint::CloseRequestResponse::HideWindow;
             }
             #[cfg(not(target_os = "android"))]
-            crate::window_state::save(w.window());
+            crate::platform::window_state::save(w.window());
             show_closing(&w);
             close_when_done(w.as_weak(), state_ref.clone());
             slint::CloseRequestResponse::KeepWindowShown
@@ -105,7 +105,7 @@ fn show_closing(w: &AppWindow) {
 
 fn close_when_done(weak: Weak<AppWindow>, state: Arc<Mutex<AppState>>) {
     std::thread::spawn(move || {
-        crate::sync::flush();
+        crate::cloud::sync::flush();
         // Queued after what the flush brought back, which is then part of the backup
         let _ = slint::invoke_from_event_loop(move || {
             let Some(w) = weak.upgrade() else { return };

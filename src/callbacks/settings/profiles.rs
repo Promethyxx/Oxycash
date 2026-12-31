@@ -1,5 +1,5 @@
 use super::*;
-use crate::crypt;
+use crate::security::crypt;
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     // ── Profiles ──────────────────────────────────────────────────────────────

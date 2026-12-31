@@ -5,6 +5,8 @@ use crate::error::Error;
 use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
+use crate::cloud::sync;
+use crate::cloud::webdav::{dav_test_http, make_client};
 use crate::fonts;
 use crate::i18n::{self, tr};
 #[cfg(not(target_os = "android"))]
@@ -21,9 +23,7 @@ use crate::push::{
 use crate::settings::save_config;
 use crate::state::{AppState, lock};
 use crate::storage::Storage;
-use crate::sync;
 use crate::ui_helpers::{apply_theme, show_toast, status_str};
-use crate::webdav::{dav_test_http, make_client};
 #[cfg(not(target_os = "android"))]
 use crate::years::ProfileBundle;
 use crate::{AppWindow, Palette};
@@ -65,10 +65,14 @@ pub(crate) fn save_file(w: &AppWindow, lang: &str, file: &str, extension: &str, 
         "pdf" => "application/pdf",
         _ => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     };
-    match crate::downloads::save(file, mime, bytes) {
+    match crate::platform::downloads::save(file, mime, bytes) {
         Ok(()) => show_toast(
             w,
-            &format!("{}: {}", tr(lang, "t_exported"), crate::downloads::FOLDER),
+            &format!(
+                "{}: {}",
+                tr(lang, "t_exported"),
+                crate::platform::downloads::FOLDER
+            ),
         ),
         Err(e) => show_toast(w, &format!("{}: {}", tr(lang, "t_error"), e)),
     }

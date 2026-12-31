@@ -1,10 +1,10 @@
 //! Invoices with the Swiss payment slip, following the implementation guidelines of the QR-bill.
 use qrcode::{Color, EcLevel, QrCode};
 
+use crate::accounting::pdf::{self, MM, Page};
 use crate::error::Error;
 use crate::model::Member;
 use crate::money::Money;
-use crate::pdf::{self, MM, Page};
 
 pub struct Bill<'a> {
     pub iban: &'a str,

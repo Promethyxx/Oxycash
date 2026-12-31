@@ -1,9 +1,12 @@
 #![no_main]
 #![allow(dead_code)]
 
-#[path = "../../src/merge.rs"]
-mod merge;
+#[path = "../../src/cloud"]
+mod cloud {
+    pub mod merge;
+}
 
+use cloud::merge;
 use libfuzzer_sys::fuzz_target;
 use serde_json::Value;
 

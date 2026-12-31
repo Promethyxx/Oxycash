@@ -5,13 +5,13 @@ use std::io::Cursor;
 
 use calamine::{Data, Reader, Xlsx};
 
+use crate::files::workbook::{Cell, Kind, META, Meta, Sheet, Table, VERSION, tables};
 use crate::model::{
     AppData, Category, Debt, DebtNote, Line, MONTHS, Payment, ProjectionBracket, ProjectionColumn,
     Rebate, SavingsPoll, SavingsProject, SavingsRow, Section, VatRate, Wishlist, WishlistItem,
     parse_due, parse_percent,
 };
 use crate::money::{Money, parse_number};
-use crate::workbook::{Cell, Kind, META, Meta, Sheet, Table, VERSION, tables};
 
 pub struct Workbook {
     pub meta: Meta,
@@ -411,7 +411,7 @@ fn months(
     base: &AppData,
     data: &mut AppData,
     sheet: Sheets,
-    words: &crate::workbook::Words,
+    words: &crate::files::workbook::Words,
     used: &mut HashSet<String>,
 ) -> Result<(), Error> {
     let lines: HashMap<&str, &Line> = base

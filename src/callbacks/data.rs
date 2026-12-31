@@ -131,7 +131,7 @@ fn pick_json(w: &AppWindow, lang: &str) -> Option<String> {
     let p = rfd::FileDialog::new()
         .add_filter("JSON", &["json"])
         .pick_file()?;
-    match crate::crypt::read(&p) {
+    match crate::security::crypt::read(&p) {
         Ok(raw) => Some(raw),
         Err(e) => {
             show_toast(w, &format!("{}: {}", tr(lang, "t_error"), e));

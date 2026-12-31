@@ -100,7 +100,7 @@ impl Storage {
             return;
         };
         for conflict in conflicts {
-            crate::merge::patch(&mut value, &conflict.path, conflict.remote.as_ref());
+            crate::cloud::merge::patch(&mut value, &conflict.path, conflict.remote.as_ref());
         }
         match AppData::from_json(&value.to_string()) {
             Ok(app) => {

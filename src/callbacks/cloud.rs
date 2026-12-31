@@ -1,20 +1,21 @@
 // oxycash-rs - callbacks/cloud.rs
 // Browser sign-in to Nextcloud, Dropbox, OneDrive and Google Drive.
+use crate::cloud::webdav::same_origin;
 use crate::error::Error;
-use crate::webdav::same_origin;
 use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::cloud::webdav::{log_dav, make_client};
 use crate::i18n::tr;
 use crate::push::push_settings;
 use crate::settings::{backup_local, cloud_path};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::{show_toast, status_str};
-use crate::webdav::{log_dav, make_client};
 use crate::{
-    AppWindow, Details, SyncSeal, dropbox, google, nextcloud, oauth, onedrive, seal, sync,
+    AppWindow, Details, SyncSeal, cloud::dropbox, cloud::google, cloud::nextcloud, cloud::oauth,
+    cloud::onedrive, cloud::sync, security::seal,
 };
 
 pub const NEXTCLOUD: i32 = 0;
@@ -214,7 +215,7 @@ fn reload(w: &AppWindow, state: &Arc<Mutex<AppState>>, mut st: MutexGuard<'_, Ap
 
 fn set_phrase(w: &AppWindow, state: &Arc<Mutex<AppState>>, phrase: Option<&str>) {
     let mut st = lock(state);
-    if crate::crypt::locked(&st.storage.cfg.active) {
+    if crate::security::crypt::locked(&st.storage.cfg.active) {
         return;
     }
     st.storage.set_sync_phrase(phrase);
@@ -296,7 +297,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let server = if provider == NEXTCLOUD {
                 let Some(server) = nextcloud::normalize_server(&w.get_cloud_server()) else {
                     let lang = lock(&state).storage.cfg.lang.clone();
-                    let key = if crate::webdav::plain_http(&w.get_cloud_server()) {
+                    let key = if crate::cloud::webdav::plain_http(&w.get_cloud_server()) {
                         "t_dav_http"
                     } else {
                         "t_dav_missing"

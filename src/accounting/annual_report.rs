@@ -1,12 +1,12 @@
 //! The accounts of a financial year, as presented to a general assembly.
 use std::collections::BTreeMap;
 
+use crate::accounting::exercise::{carried, month_at, statement};
+use crate::accounting::pdf::{self, Page};
 use crate::error::Error;
-use crate::exercise::{carried, month_at, statement};
 use crate::i18n::tr;
 use crate::model::{AppData, Line, fmt, fmt_sign};
 use crate::money::Money;
-use crate::pdf::{self, Page};
 
 const LEFT: f32 = 56.0;
 const RIGHT: f32 = pdf::WIDTH - 56.0;

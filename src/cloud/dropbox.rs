@@ -3,8 +3,8 @@
 use crate::error::Error;
 use reqwest::blocking::{Client, Response};
 
-use crate::oauth::{self, PORT, Provider};
-use crate::webdav::limited_text;
+use crate::cloud::oauth::{self, PORT, Provider};
+use crate::cloud::webdav::limited_text;
 
 const APP_KEY: &str = "99lsep38ihwb6g7";
 

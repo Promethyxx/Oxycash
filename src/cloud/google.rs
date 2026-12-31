@@ -4,9 +4,9 @@
 use crate::error::Error;
 use reqwest::blocking::{Client, Response};
 
-pub use crate::dropbox::{Found, Mode};
-use crate::oauth::{self, Provider};
-use crate::webdav::limited_text;
+pub use crate::cloud::dropbox::{Found, Mode};
+use crate::cloud::oauth::{self, Provider};
+use crate::cloud::webdav::limited_text;
 
 const CLIENT_ID: &str = "904449105622-ut4bfbpjjk2f03f05r4qs4aunge4uj1q.apps.googleusercontent.com";
 const SCOPE: &str = "https://www.googleapis.com/auth/drive.appdata";

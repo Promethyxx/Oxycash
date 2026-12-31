@@ -1,10 +1,14 @@
 #![no_main]
 #![allow(dead_code)]
 
-#[path = "../../src/camt.rs"]
-mod camt;
-#[path = "../../src/import.rs"]
-mod import;
+#[path = "../../src/accounting"]
+mod accounting {
+    pub mod camt;
+}
+#[path = "../../src/files"]
+mod files {
+    pub mod import;
+}
 #[path = "../../src/model/mod.rs"]
 mod model;
 #[path = "../../src/money.rs"]
@@ -12,6 +16,8 @@ mod money;
 #[path = "../../src/rebates.rs"]
 mod rebates;
 
+use accounting::camt;
+use files::import;
 use libfuzzer_sys::fuzz_target;
 
 // The first byte picks the format, the rest is the file

@@ -9,7 +9,7 @@ use base64::engine::general_purpose::STANDARD;
 use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 
-use crate::crypt::{Key, argon2_strong};
+use crate::security::crypt::{Key, argon2_strong};
 
 pub const HEADER: &str = "OXYSYNC1\n";
 pub const MIN_LENGTH: usize = 8;

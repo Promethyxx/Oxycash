@@ -8,21 +8,21 @@ use std::sync::Mutex;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::crypt;
-use crate::dropbox::{self, Found, Mode};
-use crate::google;
+use crate::cloud::dropbox::{self, Found, Mode};
+use crate::cloud::google;
+use crate::cloud::onedrive;
+use crate::cloud::webdav::{
+    dav_adopt_folder, dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename,
+    dav_versions, dav_write, dav_write_index, dav_write_marker, log_dav,
+};
 use crate::layout;
-use crate::onedrive;
 use crate::profiles::{ProfileEntry, parse_index};
-use crate::seal;
+use crate::security::crypt;
+use crate::security::seal;
 use crate::settings::{
     Config, DavProfile, dav_filename, dav_marker_filename, excess_backups, old_folder,
 };
 use crate::shared;
-use crate::webdav::{
-    dav_adopt_folder, dav_backup_upload, dav_move_folder, dav_read, dav_read_index, dav_rename,
-    dav_versions, dav_write, dav_write_index, dav_write_marker, log_dav,
-};
 use crate::years;
 
 const INDEX: &str = "oxycash_profiles.json";

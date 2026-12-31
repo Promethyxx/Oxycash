@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use roxmltree::Node;
 
-use crate::import::{Operation, identifier, label_of, parse_date};
+use crate::files::import::{Operation, identifier, label_of, parse_date};
 use crate::money::Money;
 
 fn child<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {

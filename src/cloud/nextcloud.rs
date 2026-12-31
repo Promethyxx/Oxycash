@@ -6,7 +6,7 @@ use reqwest::blocking::Client;
 use serde::Deserialize;
 use url::Url;
 
-use crate::webdav::{limited_text, plain_http, same_origin};
+use crate::cloud::webdav::{limited_text, plain_http, same_origin};
 
 const USER_AGENT: &str = "Oxycash";
 

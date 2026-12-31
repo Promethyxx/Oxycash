@@ -3,9 +3,9 @@ use slint::{Global, ModelRc, SharedString, VecModel};
 
 use super::month::push_details;
 use crate::callbacks::cloud;
+use crate::cloud::nextcloud;
 use crate::i18n;
 use crate::model::Mode;
-use crate::nextcloud;
 use crate::state::AppState;
 use crate::years;
 use crate::{AppWindow, Choice, Details, ProfileItem, SyncSeal};
@@ -47,7 +47,7 @@ pub fn push_currencies(window: &AppWindow, state: &AppState) {
 /// Open the tutorial of the active profile unless it asked not to see it again.
 pub fn show_tutorial_if_due(window: &AppWindow, state: &AppState) {
     // Its choice is only known once the profile is open
-    if crate::crypt::locked(&state.storage.cfg.active) {
+    if crate::security::crypt::locked(&state.storage.cfg.active) {
         return;
     }
     let hidden = state.storage.data.tutorial == Some(false);

@@ -136,5 +136,5 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
         .map(|(_, left, _)| *left)
         .sum();
     window.set_invoices_overdue(fmt(overdue).into());
-    crate::notify::refresh(&state.storage);
+    crate::platform::notify::refresh(&state.storage);
 }

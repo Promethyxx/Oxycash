@@ -3,10 +3,10 @@
 use crate::error::Error;
 use reqwest::blocking::{Client, Response};
 
-pub use crate::dropbox::{Found, Mode};
-use crate::oauth::{self, PORT, Provider};
-use crate::secrets;
-use crate::webdav::{limited_text, same_origin};
+pub use crate::cloud::dropbox::{Found, Mode};
+use crate::cloud::oauth::{self, PORT, Provider};
+use crate::cloud::webdav::{limited_text, same_origin};
+use crate::security::secrets;
 
 const CLIENT_ID: &str = "460715fa-06e5-44d7-965f-eb1b9d3eae99";
 

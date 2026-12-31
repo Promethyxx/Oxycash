@@ -2,9 +2,9 @@
 // AppState: shared application state wrapped in Arc<Mutex<AppState>>.
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::cloud::webdav::log_dav;
 use crate::model::{Line, Month, Section};
 use crate::storage::Storage;
-use crate::webdav::log_dav;
 
 pub type Shared = Arc<Mutex<AppState>>;
 

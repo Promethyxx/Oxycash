@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 
+use crate::files::import::{self, Columns, Operation, Outcome, Statement, Table};
 use crate::i18n::tr;
-use crate::import::{self, Columns, Operation, Outcome, Statement, Table};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::show_toast;
 use crate::{AppWindow, Import, ImportRow};
@@ -117,7 +117,7 @@ fn open(window: &AppWindow, state: &AppState, pending: &mut Pending) {
         return;
     };
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let statement = crate::crypt::read_bounded(&path)
+    let statement = crate::security::crypt::read_bounded(&path)
         .ok()
         .and_then(|bytes| import::read(&name, &bytes));
     *pending = Pending::default();
@@ -168,7 +168,7 @@ fn run(window: &AppWindow, state: &mut AppState, pending: &Pending) {
     }
     state.ensure_expanded();
     state.storage.save();
-    crate::sync::push_data(window, state);
+    crate::cloud::sync::push_data(window, state);
     let lang = state.storage.cfg.lang.clone();
     show_toast(window, &format!("{}: {done}", tr(&lang, "imp_done")));
 }

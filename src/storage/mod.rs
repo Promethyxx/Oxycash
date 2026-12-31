@@ -3,20 +3,20 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use crate::crypt;
+use crate::cloud::merge::Conflict;
+use crate::cloud::sync;
+use crate::cloud::webdav::{log_dav, make_client, now_ts};
 use crate::layout;
-use crate::merge::Conflict;
 use crate::model::{AppData, apply_recurring};
 use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
-use crate::secrets;
+use crate::security::crypt;
+use crate::security::secrets;
 use crate::settings::copy_data_files;
 use crate::settings::{
     Config, Profile, backup_dir, backup_local, base_dir, load_config, save_config, slugify,
 };
 use crate::settings::{clean_folder, folder_within};
 use crate::shared::{self, SyncError, Synced};
-use crate::sync;
-use crate::webdav::{log_dav, make_client, now_ts};
 use crate::years::{self, BASE_YEAR, ProfileBundle};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -422,7 +422,7 @@ impl Storage {
     /// Set or remove the cloud passphrase of the shown profile, then rewrite what was sent.
     pub fn set_sync_phrase(&mut self, phrase: Option<&str>) {
         let slug = self.cfg.active.clone();
-        crate::seal::set(&slug, phrase);
+        crate::security::seal::set(&slug, phrase);
         match phrase {
             Some(phrase) => {
                 let phrase = phrase.to_string();

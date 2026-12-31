@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use slint::ComponentHandle;
 
 use crate::AppWindow;
+use crate::cloud::webdav::{log_dav, make_client, now_ts};
 use crate::compute::sync_expenses_from_months;
 use crate::i18n::tr;
 use crate::profiles::ProfileSync;
@@ -20,7 +21,6 @@ use crate::shared::{SyncError, Synced, sync_data};
 use crate::state::{AppState, lock};
 use crate::storage::{ProfileChange, Remote, sync_profiles};
 use crate::ui_helpers::{show_toast, status_str};
-use crate::webdav::{log_dav, make_client, now_ts};
 
 /// Entries typed one after the other are sent together.
 const QUIET: Duration = Duration::from_secs(3);
@@ -180,7 +180,7 @@ pub fn watch(w: &AppWindow, state: &Arc<Mutex<AppState>>) {
             if synced.is_ok_and(|s| st.storage.apply_synced(&s)) {
                 push_data(&w, &mut st);
             }
-            crate::conflicts::push(&w, &st);
+            crate::cloud::conflicts::push(&w, &st);
             push_status(&w, &st);
         });
     }));
@@ -213,7 +213,7 @@ pub(crate) fn push_data(w: &AppWindow, st: &mut AppState) {
     push_projection(w, st);
     push_rebates(w, st);
     crate::push::push_rates(w, st);
-    crate::conflicts::push(w, st);
+    crate::cloud::conflicts::push(w, st);
 }
 
 fn push_status(w: &AppWindow, st: &AppState) {

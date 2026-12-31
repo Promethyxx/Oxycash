@@ -112,7 +112,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 other
             };
             if other {
-                crate::sync::refresh(&w, &state, None);
+                crate::cloud::sync::refresh(&w, &state, None);
             }
             w.invoke_tab_changed(month_key_to_tab(&month));
             Search::get(&w).set_open(false);
