@@ -80,10 +80,13 @@ Usage: [USAGE.md](USAGE.md) · Build: [BUILD.md](BUILD.md) · Privacy: [PRIVACY.
 ## Screenshots
 
 <p align="center">
-  <img src="assets/screenshots/oxycash_1.png" alt="Monthly budget, dark theme" width="49%">
+  <img src="assets/screenshots/Oxycash_en_1.png" alt="Monthly budget, dark theme" width="49%">
 </p>
 <p align="center">
-  <img src="assets/screenshots/oxycash_2.png" alt="Expenses, light theme" width="49%">
+  <img src="assets/screenshots/Oxycash_en_2.png" alt="Expenses, light theme" width="49%">
+</p>
+<p align="center">
+  <img src="assets/screenshots/Oxycash_en_3.png" alt="Charts, dark theme" width="49%">
 </p>
 
 ## Features
