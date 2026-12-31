@@ -7,7 +7,8 @@ use crate::model::Mode;
 use crate::state::AppState;
 use crate::years;
 use crate::{AppWindow, Choice, Details, ProfileItem, SyncSeal};
-use crate::{callbacks_cloud, nextcloud};
+use crate::callbacks::cloud;
+use crate::nextcloud;
 
 const CURRENCIES: [(&str, &str); 10] = [
     ("$", "cur_usd"),
@@ -135,17 +136,17 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
 
     let nextcloud_server = nextcloud::server_of(&cfg.dav_url);
     let (provider, name) = if cfg.has_dropbox() {
-        (callbacks_cloud::DROPBOX, "Dropbox")
+        (cloud::DROPBOX, "Dropbox")
     } else if cfg.has_onedrive() {
-        (callbacks_cloud::ONEDRIVE, "OneDrive")
+        (cloud::ONEDRIVE, "OneDrive")
     } else if cfg.has_google() {
-        (callbacks_cloud::GOOGLE, "Google Drive")
+        (cloud::GOOGLE, "Google Drive")
     } else if nextcloud_server.is_some() {
-        (callbacks_cloud::NEXTCLOUD, "Nextcloud")
+        (cloud::NEXTCLOUD, "Nextcloud")
     } else if cfg.has_dav() {
-        (callbacks_cloud::WEBDAV, "WebDAV")
+        (cloud::WEBDAV, "WebDAV")
     } else {
-        (callbacks_cloud::NEXTCLOUD, "WebDAV")
+        (cloud::NEXTCLOUD, "WebDAV")
     };
     window.set_cloud_provider(provider);
     window.set_cloud_folder(cfg.folder.as_str().into());

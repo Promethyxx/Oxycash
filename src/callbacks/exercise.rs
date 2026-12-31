@@ -1,7 +1,7 @@
 use slint::{ComponentHandle, Global};
 
 use crate::annual_report;
-use crate::callbacks_settings::save_file;
+use crate::callbacks::settings::save_file;
 use crate::i18n::tr;
 use crate::members;
 use crate::model::{MONTHS, Member};

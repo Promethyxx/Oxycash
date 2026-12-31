@@ -1,4 +1,4 @@
-// oxycash-rs - callbacks_settings.rs
+// oxycash-rs - callbacks/settings/mod.rs
 // Callbacks: WebDAV1/2 (save/test/clear), currency, language, theme, font scale,
 // profile management, backup toggles, data dir, export/import/reset.
 use crate::error::Error;

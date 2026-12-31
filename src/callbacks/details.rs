@@ -1,4 +1,4 @@
-// oxycash-rs - callbacks_details.rs
+// oxycash-rs - callbacks/details.rs
 // Callbacks: line details, categories, reminder delay, profile password.
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 

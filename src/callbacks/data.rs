@@ -1,10 +1,10 @@
-// oxycash-rs - callbacks_data.rs
+// oxycash-rs - callbacks/data.rs
 // Callbacks: debt management, savings projects/rows, projection columns/paliers.
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 
 use crate::AppWindow;
-use crate::callbacks_settings::save_file;
+use crate::callbacks::settings::save_file;
 use crate::compute::{
     debts_for_export, move_debt_lines, recurrence_amounts, rename_debt, set_debt_months,
     sync_expenses_from_months,

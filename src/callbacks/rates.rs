@@ -1,4 +1,4 @@
-// oxycash-rs - callbacks_rates.rs
+// oxycash-rs - callbacks/rates.rs
 // Callbacks: add, change and delete holdings, and download their rates.
 use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -8,15 +8,7 @@ pub use ui::*;
 
 mod annual_report;
 mod applock;
-mod callbacks_budget;
-mod callbacks_cloud;
-mod callbacks_data;
-mod callbacks_details;
-mod callbacks_exercise;
-mod callbacks_misc;
-mod callbacks_rates;
-mod callbacks_rebates;
-mod callbacks_settings;
+mod callbacks;
 #[cfg(not(target_os = "android"))]
 mod camt;
 mod compute;
@@ -164,7 +156,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
         push_settings(window, &st);
         push::show_tutorial_if_due(window, &st);
         Details::get(window).set_inline_category(cfg!(not(target_os = "android")));
-        callbacks_details::start(window, &st);
+        callbacks::details::start(window, &st);
         apply_theme(window, true);
         #[cfg(target_os = "android")]
         window.set_status_bar_height(48.0);
@@ -173,15 +165,15 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     }
 
     // Register all callbacks
-    callbacks_budget::register(window, state);
-    callbacks_data::register(window, state);
-    callbacks_settings::register(window, state);
-    callbacks_misc::register(window, state);
-    callbacks_cloud::register(window, state);
-    callbacks_details::register(window, state);
-    callbacks_rebates::register(window, state);
-    callbacks_rates::register(window, state);
-    callbacks_exercise::register(window, state);
+    callbacks::budget::register(window, state);
+    callbacks::data::register(window, state);
+    callbacks::settings::register(window, state);
+    callbacks::misc::register(window, state);
+    callbacks::cloud::register(window, state);
+    callbacks::details::register(window, state);
+    callbacks::rebates::register(window, state);
+    callbacks::rates::register(window, state);
+    callbacks::exercise::register(window, state);
     conflicts::register(window, state);
     search::register(window, state);
     #[cfg(not(target_os = "android"))]

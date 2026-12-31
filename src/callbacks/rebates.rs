@@ -1,4 +1,4 @@
-// oxycash-rs - callbacks_rebates.rs
+// oxycash-rs - callbacks/rebates.rs
 // Callbacks: add, change and delete discounts and refunds.
 use slint::{ComponentHandle, Global};
 

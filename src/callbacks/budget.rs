@@ -1,4 +1,4 @@
-// oxycash-rs - callbacks_budget.rs
+// oxycash-rs - callbacks/budget.rs
 // Callbacks: tab navigation, section/line toggles, budget line mutations,
 // payment mutations, recurring setup, register sort.
 use slint::ComponentHandle;
@@ -53,7 +53,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 }
             }
             if tab == Tab::Rates {
-                crate::callbacks_rates::refresh(&w, &state_ref, false);
+                crate::callbacks::rates::refresh(&w, &state_ref, false);
             }
         });
     }

@@ -1,4 +1,4 @@
-// oxycash-rs - callbacks_misc.rs
+// oxycash-rs - callbacks/misc.rs
 // Callbacks: manual save, go-to-config shortcut, on_close backup.
 use slint::{ComponentHandle, Global, Weak};
 use std::cell::Cell;

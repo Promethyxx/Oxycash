@@ -1,4 +1,4 @@
-// oxycash-rs - callbacks_cloud.rs
+// oxycash-rs - callbacks/cloud.rs
 // Browser sign-in to Nextcloud, Dropbox, OneDrive and Google Drive.
 use crate::error::Error;
 use crate::webdav::same_origin;
