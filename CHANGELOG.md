@@ -1,3 +1,23 @@
+## [4.0.2] - 2026-12-31
+
+### 🚀 Features
+
+- *(i18n)* Add Slovenian
+- *(ui)* Rename the Config tab to Settings
+
+### 📚 Documentation
+
+- Add Scoop installation instructions
+
+### 🚜 Refactor
+
+- Group the callbacks in their own module
+- Split the config module into settings
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deny)* Ignore RUSTSEC-2026-0724 until zbus 6.9 is usable
+- Update the Scoop manifest on release
 ## [4.0.1] - 2026-12-26
 
 ### 🚀 Features
