@@ -1,3 +1,18 @@
+## [4.0.3] - 2026-12-31
+
+### 📚 Documentation
+
+- *(readme)* Update screenshots
+
+### 🚜 Refactor
+
+- Group the source files by domain
+- *(i18n)* Generate the Slint strings from the English file
+- Split the largest modules into smaller files
+
+### ⚙️ Miscellaneous Tasks
+
+- *(screenshots)* Capture three tabs per language
 ## [4.0.2] - 2026-12-31
 
 ### 🚀 Features
