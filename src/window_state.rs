@@ -14,7 +14,7 @@ struct Geometry {
 }
 
 fn path() -> Option<PathBuf> {
-    Some(crate::config::app_dir().join("window.json"))
+    Some(crate::settings::app_dir().join("window.json"))
 }
 
 fn load() -> Option<Geometry> {

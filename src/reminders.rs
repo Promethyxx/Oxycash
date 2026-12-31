@@ -1,10 +1,10 @@
 //! Payment due dates that are overdue or coming up.
 
 use crate::compute::debt_stats;
-use crate::config::Config;
 use crate::i18n::tr;
 use crate::model::{AppData, Line, MONTHS, parse_due};
 use crate::money::Money;
+use crate::settings::Config;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 

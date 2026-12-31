@@ -396,7 +396,7 @@ fn profiles_years_and_the_data_folder_change() -> Outcome {
     assert_eq!(lock(&app.state).storage.cfg.year, 2027);
     w.invoke_set_year("2026".into());
 
-    let folder = crate::config::app_dir().join("elsewhere");
+    let folder = crate::settings::app_dir().join("elsewhere");
     w.invoke_set_data_dir(folder.to_string_lossy().as_ref().into());
     assert!(line(&app, "MAR", 0).is_some());
     assert!(folder.join(crate::layout::FOLDER).exists());
@@ -465,7 +465,7 @@ fn a_wrong_password_keeps_the_screen_locked() -> Outcome {
     let hash = crate::applock::hash("secret").ok_or("hash")?;
     lock(&app.state).storage.cfg.locks.insert(
         slug.clone(),
-        crate::config::ProfileLock {
+        crate::settings::ProfileLock {
             hash,
             key: String::new(),
         },
@@ -579,7 +579,7 @@ fn backups_are_told_apart_between_names_alike() -> Outcome {
     let lock_screen = AppLock::get(&app.window);
     let short = profile_named(&app, "Twin");
     let long = profile_named(&app, "Twin 2");
-    let backups = crate::config::backup_dir(&lock(&app.state).storage.cfg);
+    let backups = crate::settings::backup_dir(&lock(&app.state).storage.cfg);
     std::fs::create_dir_all(&backups)?;
     let ours = backups.join(format!("oxycash_{short}_2026-01-01_120000.json"));
     let theirs = backups.join(format!("oxycash_{long}_2026-01-01_120000.json"));

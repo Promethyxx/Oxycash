@@ -480,7 +480,7 @@ mod rename_tests {
         let mut storage = fresh("restore");
         storage.data.categories.push("kept".into());
         storage.save();
-        let backups = crate::config::backup_dir(&storage.cfg);
+        let backups = crate::settings::backup_dir(&storage.cfg);
         let _ = std::fs::remove_dir_all(&backups);
         storage.load();
         let file = crate::layout::profile_dir(&storage.cfg, "default").join("shared.json");

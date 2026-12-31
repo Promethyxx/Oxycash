@@ -1,5 +1,5 @@
 use super::*;
-use crate::config::local_backups;
+use crate::settings::local_backups;
 
 const UNDO_STEPS: usize = 20;
 

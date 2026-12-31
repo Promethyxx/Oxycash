@@ -1,6 +1,6 @@
-use crate::config::{Config, DavProfile};
 use crate::error::Error;
 use crate::model::Line;
+use crate::settings::{Config, DavProfile};
 use crate::storage::{ProfileChange, Remote, Storage, sync_profiles};
 use crate::test_dav::Server;
 use crate::webdav::{

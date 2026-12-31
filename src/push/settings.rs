@@ -2,13 +2,13 @@
 use slint::{Global, ModelRc, SharedString, VecModel};
 
 use super::month::push_details;
+use crate::callbacks::cloud;
 use crate::i18n;
 use crate::model::Mode;
+use crate::nextcloud;
 use crate::state::AppState;
 use crate::years;
 use crate::{AppWindow, Choice, Details, ProfileItem, SyncSeal};
-use crate::callbacks::cloud;
-use crate::nextcloud;
 
 const CURRENCIES: [(&str, &str); 10] = [
     ("$", "cur_usd"),
@@ -196,7 +196,7 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_settings_mode_choices(ModelRc::new(VecModel::from(modes)));
     window.set_settings_active_mode(state.storage.data.mode().code().into());
     window.set_tutorial_hide(state.storage.data.tutorial == Some(false));
-    if crate::config::vault_refused() {
+    if crate::settings::vault_refused() {
         window.set_settings_dav_status(i18n::tr(&cfg.lang, "t_vault_failed").into());
     }
     push_details(window, state);

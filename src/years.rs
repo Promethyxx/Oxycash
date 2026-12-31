@@ -6,10 +6,10 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::Config;
 use crate::layout;
 use crate::model::{AppData, MONTHS, Section, detect_budget_year, shift_due};
 use crate::money::Money;
+use crate::settings::Config;
 
 /// The year of the data written before years existed, kept in the profile file.
 pub const BASE_YEAR: i16 = 2026;

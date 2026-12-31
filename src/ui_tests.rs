@@ -19,8 +19,8 @@ pub(crate) struct App {
 impl App {
     pub(crate) fn start() -> Result<Self, slint::PlatformError> {
         let guard = DATA_DIR.lock().unwrap_or_else(PoisonError::into_inner);
-        let _ = std::fs::remove_dir_all(crate::config::app_dir());
-        let _ = std::fs::create_dir_all(crate::config::app_dir());
+        let _ = std::fs::remove_dir_all(crate::settings::app_dir());
+        let _ = std::fs::create_dir_all(crate::settings::app_dir());
         init_no_event_loop();
         let state = Arc::new(Mutex::new(AppState::new()));
         lock(&state).storage.data.tutorial = Some(false);

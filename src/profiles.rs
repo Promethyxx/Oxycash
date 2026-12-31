@@ -2,8 +2,8 @@
 // Profile list shared between devices through `oxycash_profiles.json`.
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, Profile, slugify};
 use crate::model::{AppData, apply_recurring};
+use crate::settings::{Config, Profile, slugify};
 
 /// Slugs from a server end up in file names and URLs: rewrite them, drop the empty ones.
 fn sane_entry(entry: &ProfileEntry) -> Option<ProfileEntry> {

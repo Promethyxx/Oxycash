@@ -1,8 +1,8 @@
 //! Daily payment reminder, at the hour chosen in the settings.
 
-use crate::config::base_dir;
 use crate::crypt;
 use crate::reminders::{self, Snapshot};
+use crate::settings::base_dir;
 use crate::storage::Storage;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};

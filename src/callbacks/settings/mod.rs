@@ -5,7 +5,6 @@ use crate::error::Error;
 use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
-use crate::config::save_config;
 use crate::fonts;
 use crate::i18n::{self, tr};
 #[cfg(not(target_os = "android"))]
@@ -19,6 +18,7 @@ use crate::push::{
     push_charts, push_currencies, push_debts, push_expenses, push_month, push_projection,
     push_savings, push_settings,
 };
+use crate::settings::save_config;
 use crate::state::{AppState, lock};
 use crate::storage::Storage;
 use crate::sync;
@@ -294,7 +294,7 @@ mod tests {
         let app = filled()?;
         let json = lock(&app.state).storage.export_profile("default");
         let bundle: ProfileBundle = serde_json::from_str(&json.ok_or("no export")?)?;
-        let dir = crate::config::app_dir().join("exported");
+        let dir = crate::settings::app_dir().join("exported");
         layout::export(&dir, &bundle)?;
         import_folder(&app.window, &app.state, &dir);
         assert_eq!(profiles(&app), 2);
@@ -309,7 +309,7 @@ mod tests {
         import_year_folder(&app.window, &app.state, &folder, "", "2026");
         assert_eq!(lines(&app), ["Rent"]);
 
-        let nothing = crate::config::app_dir().join("nothing");
+        let nothing = crate::settings::app_dir().join("nothing");
         import_folder(&app.window, &app.state, &nothing);
         import_year_folder(&app.window, &app.state, &nothing, "", "2026");
         assert_eq!(profiles(&app), 2);

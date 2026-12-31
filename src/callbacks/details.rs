@@ -4,12 +4,12 @@ use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
 use crate::applock;
 use crate::compute::{link_line_to_debt, sync_expenses_from_months};
-use crate::config::{ProfileLock, save_config, save_lock};
 use crate::crypt;
 use crate::i18n::tr;
 use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, Section, parse_due, shift_due};
 use crate::notify;
 use crate::push::{push_categories, push_debts, push_details, push_month};
+use crate::settings::{ProfileLock, save_config, save_lock};
 use crate::state::{AppState, Shared, lock};
 use crate::sync;
 use crate::ui_helpers::show_toast;

@@ -4,12 +4,12 @@
 use crate::error::Error;
 use base64::{Engine, engine::general_purpose::STANDARD};
 
-use crate::config::{
-    Config, DavProfile, base_dir, dav_filename, dav_marker_filename, excess_backups,
-};
 use crate::i18n::tr;
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::remote::{Expect, Written};
+use crate::settings::{
+    Config, DavProfile, base_dir, dav_filename, dav_marker_filename, excess_backups,
+};
 
 const UA: &str = concat!("Oxycash/", env!("CARGO_PKG_VERSION"));
 

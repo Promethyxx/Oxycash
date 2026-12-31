@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::config::{backup_local, cloud_path};
 use crate::i18n::tr;
 use crate::push::push_settings;
+use crate::settings::{backup_local, cloud_path};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::webdav::{log_dav, make_client};

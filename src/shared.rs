@@ -11,7 +11,6 @@ use sha2::{Digest, Sha256};
 use reqwest::blocking::Client;
 use serde_json::Value;
 
-use crate::config::{Config, base_dir};
 use crate::crypt;
 use crate::layout;
 use crate::merge::{Conflict, merge, patch, split};
@@ -19,6 +18,7 @@ use crate::model::AppData;
 use crate::profiles::is_empty_data;
 use crate::remote::SEEN_FILE;
 use crate::remote::{Tags, Target, Written};
+use crate::settings::{Config, base_dir};
 use crate::webdav::log_dav;
 use crate::years;
 

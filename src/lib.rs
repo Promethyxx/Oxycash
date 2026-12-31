@@ -12,7 +12,6 @@ mod callbacks;
 #[cfg(not(target_os = "android"))]
 mod camt;
 mod compute;
-mod config;
 mod conflicts;
 mod crypt;
 #[cfg(target_os = "android")]
@@ -50,6 +49,7 @@ mod restore_ui;
 mod seal;
 mod search;
 mod secrets;
+mod settings;
 mod shared;
 #[cfg(feature = "screenshots")]
 mod shots;
@@ -82,14 +82,14 @@ use ui_helpers::{apply_theme, month_key_to_tab, status_str};
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
     if let Some(path) = app.internal_data_path() {
-        config::set_android_data_dir(path);
+        settings::set_android_data_dir(path);
     }
     notify::init(app.clone());
     let result = slint::android::init(app)
         .map_err(|e| e.to_string())
         .and_then(|()| run().map_err(|e| e.to_string()));
     if let Err(e) = result {
-        webdav::log_dav(&config::load_config(), &format!("start failed: {e}"));
+        webdav::log_dav(&settings::load_config(), &format!("start failed: {e}"));
     }
 }
 

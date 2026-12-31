@@ -9,13 +9,13 @@ use slint::ComponentHandle;
 
 use crate::AppWindow;
 use crate::compute::sync_expenses_from_months;
-use crate::config::Config;
 use crate::i18n::tr;
 use crate::profiles::ProfileSync;
 use crate::push::{
     push_charts, push_debts, push_expenses, push_last_success, push_month, push_projection,
     push_rebates, push_savings, push_settings,
 };
+use crate::settings::Config;
 use crate::shared::{SyncError, Synced, sync_data};
 use crate::state::{AppState, lock};
 use crate::storage::{ProfileChange, Remote, sync_profiles};

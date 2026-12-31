@@ -56,7 +56,7 @@ pub fn iso_code(currency: &str) -> Option<String> {
 impl Cache {
     /// The cache for `base`, empty when the file holds another one.
     pub fn load(base: &str) -> Self {
-        std::fs::read_to_string(crate::config::app_dir().join(CACHE_FILE))
+        std::fs::read_to_string(crate::settings::app_dir().join(CACHE_FILE))
             .ok()
             .and_then(|text| serde_json::from_str::<Self>(&text).ok())
             .filter(|cache| cache.base == base)
@@ -68,7 +68,7 @@ impl Cache {
 
     pub fn save(&self) -> Result<(), Error> {
         let text = serde_json::to_string(self)?;
-        std::fs::write(crate::config::app_dir().join(CACHE_FILE), text)
+        std::fs::write(crate::settings::app_dir().join(CACHE_FILE), text)
             .map_err(|e| Error::Message(e.to_string()))
     }
 

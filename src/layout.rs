@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::config::{Config, backup_dir, base_dir, keep_unreadable};
 use crate::crypt;
 use crate::model::{AppData, MONTHS};
+use crate::settings::{Config, backup_dir, base_dir, keep_unreadable};
 use crate::shared::BASE_FILE;
 use crate::webdav::log_dav;
 #[cfg(not(target_os = "android"))]
