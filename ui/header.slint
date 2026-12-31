@@ -1,0 +1,169 @@
+// oxycash-rs - ui/header.slint
+import { Palette }      from "palette.slint";
+import { I18n }         from "i18n.slint";
+import { Details, Graphs, Tools, Search, SearchRow, SyncSeal, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Rates, RateRow, RateChange, RateChoice, Conflicts, ConflictRow, Import, ImportRow, Restore, RestoreRow } from "globals.slint";
+import { ExerciseView, Exercise } from "exercise_view.slint";
+
+export enum Tab {
+    JAN, FEB, MAR, APR, MAI, JUN,
+    JUL, AUG, SEP, OCT, NOV, DEC,
+    Debts, Invoices, Journal, Savings, Rates, Expenses, Projection, Rebates, Categories, Charts, Exercise, Config
+}
+
+export component TabButton inherits Rectangle {
+    in property <string> label;
+    in property <bool>   active;
+    in property <bool>   special;
+    in property <color>  active-color;
+    callback clicked;
+
+    height: 32px;
+    min-width: 42px;
+    border-radius: 8px;
+    background: active ? active-color : transparent;
+    animate background { duration: 150ms; }
+
+    TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+
+        Text {
+            text: label;
+            font-size: 13px + Palette.font-offset;
+            font-weight: 600;
+            color: active ? #1a1a1a : (special ? Palette.teal : Palette.text3);
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component TabDropdown inherits HorizontalLayout {
+    in property <[string]> labels;
+    in property <int> index;
+    in property <length> popup-max: 400px;
+    callback selected;
+    callback picked(int);
+
+    spacing: 2px;
+    height: 32px;
+
+    Rectangle {
+        width: max(42px, month-text.preferred-width + 24px);
+        border-radius: 8px;
+        background: Palette.gold;
+        TouchArea { clicked => { root.selected(); } }
+        month-text := Text {
+            x: 12px;
+            text: labels[index];
+            font-size: 13px + Palette.font-offset;
+            font-weight: 600;
+            color: #1a1a1a;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        width: 32px;
+        border-radius: 8px;
+        background: Palette.gold;
+        open-list := TouchArea { clicked => { popup.show(); } }
+        Text {
+            text: "+";
+            font-size: 15px + Palette.font-offset;
+            font-weight: 700;
+            color: #1a1a1a;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        popup := PopupWindow {
+            x: 0px;
+            y: parent.height + 4px;
+            width: 160px;
+            height: min(labels.length * 32px + 8px, root.popup-max);
+            close-policy: close-on-click-outside;
+            Rectangle {
+                background: Palette.bg;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Palette.card-border;
+                list := Flickable {
+                    y: 4px;
+                    height: parent.height - 8px;
+                    content-height: labels.length * 32px;
+                    init => {
+                        self.content-y = -clamp(root.index * 32px - self.height / 2, 0px, max(0px, labels.length * 32px - self.height));
+                    }
+                    for label[i] in labels : Rectangle {
+                        x: 4px;
+                        y: i * 32px;
+                        width: list.width - 8px;
+                        height: 32px;
+                        border-radius: 6px;
+                        background: i == index ? Palette.gold : (ta.has-hover ? Palette.card-border : transparent);
+                        ta := TouchArea { clicked => { root.picked(i); popup.close(); } }
+                        Text {
+                            x: 12px;
+                            text: label;
+                            font-size: 13px + Palette.font-offset;
+                            font-weight: 600;
+                            color: i == index ? #1a1a1a : Palette.text2;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SyncBadge inherits Rectangle {
+    in property <string> name;
+    in property <string> status;
+
+    height: 22px;
+    border-radius: 8px;
+    background: status == "syncing" ? #85CDCA22
+              : status == "dav"     ? #7BC47F22
+              : status == "dav_err" || status == "save_err" ? #E0555522
+              : #F2D38822;
+
+    Text {
+        text: status == "syncing" ? I18n.status-sync
+            : status == "dav"     ? root.name
+            : status == "dav_err" ? I18n.status-offline
+            : status == "save_err" ? I18n.status-save-failed
+            : I18n.status-local;
+        font-size: 12px + Palette.font-offset;
+        font-weight: 600;
+        color: status == "syncing" ? Palette.teal
+             : status == "dav"     ? Palette.green
+             : status == "dav_err" || status == "save_err" ? Palette.danger
+             : Palette.amber;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+export component Toast inherits Rectangle {
+    in property <string> message;
+    in property <bool>   show;
+
+    opacity: show ? 1.0 : 0.0;
+    animate opacity { duration: 300ms; }
+    background: Palette.green;
+    border-radius: 10px;
+    height: 36px;
+
+    Text {
+        text: message;
+        font-size: 15px + Palette.font-offset;
+        font-weight: 500;
+        color: #1a1a1a;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
