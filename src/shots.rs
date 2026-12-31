@@ -111,18 +111,7 @@ fn load_demo(st: &mut crate::state::AppState) {
     sync_expenses_from_months(st);
 }
 
-const TABS: [Option<Tab>; 10] = [
-    None,
-    Some(Tab::Debts),
-    Some(Tab::Savings),
-    Some(Tab::Expenses),
-    Some(Tab::Projection),
-    Some(Tab::Rebates),
-    Some(Tab::Categories),
-    Some(Tab::Charts),
-    Some(Tab::Config),
-    Some(Tab::Rates),
-];
+const TABS: [Option<Tab>; 3] = [None, Some(Tab::Expenses), Some(Tab::Charts)];
 
 fn save(dir: &std::path::Path, name: &str, width: u32, height: u32, bytes: &[u8]) {
     let result = std::fs::File::create(dir.join(name))
