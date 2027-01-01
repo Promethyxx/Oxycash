@@ -2,7 +2,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::backup::ts_filename;
-use super::{Config, Profile, ProfileLock, default_conf_file};
+use super::{Account, Config, Profile, ProfileLock, Service, default_conf_file};
 use crate::security::crypt;
 use crate::security::secrets;
 
@@ -38,6 +38,7 @@ fn already_kept(path: &std::path::Path) -> bool {
 fn unlock_passwords(cfg: &mut Config) {
     let legacy = !cfg.dav_pass.is_empty()
         || !cfg.dav2_pass.is_empty()
+        || cfg.cloud.as_ref().is_some_and(|a| !a.token.is_empty())
         || !cfg.dropbox_token.is_empty()
         || !cfg.onedrive_token.is_empty()
         || !cfg.google_token.is_empty();
@@ -45,9 +46,6 @@ fn unlock_passwords(cfg: &mut Config) {
     for (account, password) in [
         (secrets::DAV, &mut cfg.dav_pass),
         (secrets::DAV2, &mut cfg.dav2_pass),
-        (secrets::DROPBOX, &mut cfg.dropbox_token),
-        (secrets::ONEDRIVE, &mut cfg.onedrive_token),
-        (secrets::GOOGLE, &mut cfg.google_token),
     ] {
         if !password.is_empty() {
             continue;
@@ -59,6 +57,7 @@ fn unlock_passwords(cfg: &mut Config) {
             }
         }
     }
+    unlock_account(cfg, &log);
     for profile in &cfg.profiles {
         let account = secrets::sync_account(&profile.slug);
         if !cfg.sync_phrases.contains_key(&profile.slug) {
@@ -82,6 +81,39 @@ fn unlock_passwords(cfg: &mut Config) {
     }
 }
 
+fn vault_token(log: &Config, service: Service) -> String {
+    secrets::load(service.name())
+        .inspect_err(|e| {
+            let line = format!("vault: read {} failed: {e}", service.name());
+            crate::cloud::webdav::log_dav(log, &line);
+        })
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// Read the token of the main service. Settings of 4.0.3 and earlier name no service: the
+/// first that has a token is the main one.
+fn unlock_account(cfg: &mut Config, log: &Config) {
+    let written = [
+        (Service::Dropbox, std::mem::take(&mut cfg.dropbox_token)),
+        (Service::OneDrive, std::mem::take(&mut cfg.onedrive_token)),
+        (Service::Google, std::mem::take(&mut cfg.google_token)),
+    ];
+    if let Some(account) = &mut cfg.cloud {
+        if account.token.is_empty() {
+            account.token = vault_token(log, account.service);
+        }
+        return;
+    }
+    cfg.cloud = written.into_iter().find_map(|(service, mut token)| {
+        if token.is_empty() {
+            token = vault_token(log, service);
+        }
+        (!token.is_empty()).then_some(Account { service, token })
+    });
+}
+
 static VAULT_REFUSED: AtomicBool = AtomicBool::new(false);
 
 /// True when the last save had to leave a password unencrypted in the config file.
@@ -93,15 +125,23 @@ pub fn vault_refused() -> bool {
 fn lock_passwords(cfg: &Config) -> Config {
     let mut stored = cfg.clone();
     // OneDrive replaces its token as it is used: the latest one is the one to keep
-    stored.onedrive_token = crate::cloud::oauth::latest(&stored.onedrive_token);
+    if let Some(account) = &mut stored.cloud
+        && account.service == Service::OneDrive
+    {
+        account.token = crate::cloud::oauth::latest(&account.token);
+    }
+    let account = stored
+        .cloud
+        .as_mut()
+        .map(|a| (a.service.name(), &mut a.token));
     let mut refused = false;
     for (account, password) in [
         (secrets::DAV, &mut stored.dav_pass),
         (secrets::DAV2, &mut stored.dav2_pass),
-        (secrets::DROPBOX, &mut stored.dropbox_token),
-        (secrets::ONEDRIVE, &mut stored.onedrive_token),
-        (secrets::GOOGLE, &mut stored.google_token),
-    ] {
+    ]
+    .into_iter()
+    .chain(account)
+    {
         if password.is_empty() {
             continue;
         }
@@ -254,6 +294,39 @@ mod tests {
         assert!(stored.dav_pass.is_empty());
         unlock_passwords(&mut stored);
         assert_eq!(stored.dav_pass, "s3cret");
+    }
+
+    fn read(json: &str) -> serde_json::Result<Config> {
+        let mut cfg: Config = serde_json::from_str(json)?;
+        unlock_passwords(&mut cfg);
+        Ok(cfg)
+    }
+
+    #[test]
+    fn an_account_of_an_earlier_version_is_still_signed_in() -> serde_json::Result<()> {
+        // 4.0.3 named no service: the token was in the vault, or in the file if it refused it
+        let from_file = read(r#"{"profiles":[],"onedrive_token":"written"}"#)?;
+        assert_eq!(from_file.service(), Some(Service::OneDrive));
+        // The mock vault is shared by the tests: leave only the token wanted
+        secrets::delete(secrets::DROPBOX).ok();
+        secrets::delete(secrets::ONEDRIVE).ok();
+        secrets::save(secrets::GOOGLE, "vaulted").ok();
+        let from_vault = read(r#"{"profiles":[]}"#)?;
+        assert_eq!(from_vault.service(), Some(Service::Google));
+
+        let written = serde_json::to_string(&lock_passwords(&from_vault))?;
+        assert!(written.contains(r#""cloud":{"service":"google"}"#));
+        assert!(!written.contains("google_token") && !written.contains("vaulted"));
+        assert_eq!(read(&written)?.cloud, from_vault.cloud);
+        Ok(())
+    }
+
+    #[test]
+    fn an_unknown_service_does_not_spoil_the_settings() -> serde_json::Result<()> {
+        let cfg: Config =
+            serde_json::from_str(r#"{"profiles":[],"currency":"EUR","cloud":{"service":"box"}}"#)?;
+        assert_eq!((cfg.cloud, cfg.currency.as_str()), (None, "EUR"));
+        Ok(())
     }
 
     #[cfg(unix)]

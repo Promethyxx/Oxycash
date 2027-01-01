@@ -1,8 +1,8 @@
 // oxycash-rs - callbacks/cloud.rs
 // Browser sign-in to Nextcloud, Dropbox, OneDrive and Google Drive.
-use crate::cloud::drive::Service;
 use crate::cloud::webdav::same_origin;
 use crate::error::Error;
+use crate::settings::{Account, Service};
 use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -145,20 +145,11 @@ fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
             } else {
                 url
             };
-            st.storage.save_dropbox_token("");
-            st.storage.save_onedrive_token("");
-            st.storage.save_google_token("");
+            st.storage.save_account(None);
             st.storage.save_dav_config(&url, &user, &pass);
         }
         Connected::Drive(service, token) => {
-            for other in [Service::Dropbox, Service::OneDrive, Service::Google] {
-                let token = if other == service { &token } else { "" };
-                match other {
-                    Service::Dropbox => st.storage.save_dropbox_token(token),
-                    Service::OneDrive => st.storage.save_onedrive_token(token),
-                    Service::Google => st.storage.save_google_token(token),
-                }
-            }
+            st.storage.save_account(Some(Account { service, token }));
         }
     }
     reload(w, state, st);
@@ -321,9 +312,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         window.on_cloud_disconnect(move || {
             let Some(w) = weak.upgrade() else { return };
             let mut st = lock(&state);
-            st.storage.save_dropbox_token("");
-            st.storage.save_onedrive_token("");
-            st.storage.save_google_token("");
+            st.storage.save_account(None);
             st.storage.load();
             let lang = st.storage.cfg.lang.clone();
             w.set_sync_status(status_str(st.storage.status()).into());

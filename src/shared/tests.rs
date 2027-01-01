@@ -1,8 +1,16 @@
 use super::*;
 use crate::layout;
+use crate::settings::{Account, Service};
 use crate::shared::base::base_file;
 
 use std::collections::BTreeMap;
+
+fn account(service: Service, token: &str) -> Option<Account> {
+    Some(Account {
+        service,
+        token: token.into(),
+    })
+}
 
 fn signed_in(name: &str) -> Config {
     let dir = std::env::temp_dir().join(format!("oxycash-base-{name}-{}", std::process::id()));
@@ -16,9 +24,9 @@ fn signed_in(name: &str) -> Config {
 #[test]
 fn the_reference_copy_survives_a_renewed_token() {
     let mut cfg = signed_in("renewed");
-    cfg.onedrive_token = "first".into();
+    cfg.cloud = account(Service::OneDrive, "first");
     write_base(&cfg, "default", "{}");
-    cfg.onedrive_token = "second".into();
+    cfg.cloud = account(Service::OneDrive, "second");
     assert_eq!(read_base(&cfg, "default").as_deref(), Some("{}"));
     cfg.folder = "elsewhere".into();
     assert_eq!(read_base(&cfg, "default"), None);
@@ -30,10 +38,9 @@ fn a_reference_copy_of_an_earlier_version_is_still_read() -> std::io::Result<()>
     let path = base_file(&cfg, "default");
     std::fs::create_dir_all(path.parent().unwrap_or(&path))?;
     std::fs::write(&path, "42\n{}")?;
-    cfg.dropbox_token = "token".into();
+    cfg.cloud = account(Service::Dropbox, "token");
     assert_eq!(read_base(&cfg, "default"), None);
-    cfg.dropbox_token.clear();
-    cfg.onedrive_token = "token".into();
+    cfg.cloud = account(Service::OneDrive, "token");
     assert_eq!(read_base(&cfg, "default").as_deref(), Some("{}"));
     Ok(())
 }

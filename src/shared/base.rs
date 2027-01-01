@@ -1,7 +1,7 @@
-use crate::cloud::drive::Service;
 use crate::cloud::remote::{SEEN_FILE, Target};
 use crate::cloud::webdav::log_dav;
 use crate::security::crypt;
+use crate::settings::Service;
 use crate::settings::{Config, base_dir};
 use crate::{layout, years};
 use sha2::{Digest, Sha256};

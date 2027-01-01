@@ -11,7 +11,7 @@ pub use cloud::{
     DavProfile, clean_folder, cloud_path, dav_filename, dav_marker_filename, folder_within,
     old_folder,
 };
-pub use model::{Config, Profile, ProfileLock, slugify};
+pub use model::{Account, Config, Profile, ProfileLock, Service, slugify};
 #[cfg(target_os = "android")]
 pub use paths::set_android_data_dir;
 pub use paths::{app_dir, backup_dir, base_dir, default_conf_file};

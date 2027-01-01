@@ -1,4 +1,5 @@
 // oxycash-rs - push/settings.rs
+use crate::settings::Service;
 use slint::{Global, ModelRc, SharedString, VecModel};
 
 use super::month::push_details;
@@ -135,12 +136,13 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     window.set_settings_dav2_enabled(cfg.dav2_enabled);
 
     let nextcloud_server = nextcloud::server_of(&cfg.dav_url);
-    let (provider, name) = if cfg.has_dropbox() {
-        (cloud::DROPBOX, "Dropbox")
-    } else if cfg.has_onedrive() {
-        (cloud::ONEDRIVE, "OneDrive")
-    } else if cfg.has_google() {
-        (cloud::GOOGLE, "Google Drive")
+    let service = cfg.service();
+    let (provider, name) = if let Some(service) = service {
+        match service {
+            Service::Dropbox => (cloud::DROPBOX, "Dropbox"),
+            Service::OneDrive => (cloud::ONEDRIVE, "OneDrive"),
+            Service::Google => (cloud::GOOGLE, "Google Drive"),
+        }
     } else if nextcloud_server.is_some() {
         (cloud::NEXTCLOUD, "Nextcloud")
     } else if cfg.has_dav() {
@@ -153,16 +155,11 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     Details::get(window).set_saved_folder(cfg.folder.as_str().into());
     window.set_cloud_name(name.into());
     window.set_cloud_server(nextcloud_server.unwrap_or_default().into());
-    window.set_dropbox_connected(cfg.has_dropbox());
-    window.set_onedrive_connected(!cfg.has_dropbox() && cfg.has_onedrive());
-    window.set_google_connected(!cfg.has_dropbox() && !cfg.has_onedrive() && cfg.has_google());
-    window.set_nextcloud_connected(
-        !cfg.has_dropbox()
-            && !cfg.has_onedrive()
-            && !cfg.has_google()
-            && cfg.has_dav()
-            && nextcloud_server.is_some(),
-    );
+    window.set_dropbox_connected(service == Some(Service::Dropbox));
+    window.set_onedrive_connected(service == Some(Service::OneDrive));
+    window.set_google_connected(service == Some(Service::Google));
+    window
+        .set_nextcloud_connected(service.is_none() && cfg.has_dav() && nextcloud_server.is_some());
 
     let prof = state.storage.active_profile();
     window.set_settings_currency_edit(cfg.currency.clone().into());

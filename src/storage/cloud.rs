@@ -1,5 +1,6 @@
 use super::profiles::forget_password;
 use super::*;
+use crate::settings::{Account, Service};
 
 impl Storage {
     pub fn save_dav_config(&mut self, url: &str, user: &str, pw: &str) {
@@ -15,7 +16,7 @@ impl Storage {
 
     /// Dropbox, OneDrive and Google Drive do not use the address, so their folder is left alone.
     pub fn drop_repeated_folder(&mut self) {
-        if !self.cfg.has_dropbox() && !self.cfg.has_onedrive() && !self.cfg.has_google() {
+        if self.cfg.service().is_none() {
             self.cfg.folder = folder_within(&self.cfg.dav_url, &self.cfg.folder);
             save_config(&self.cfg);
         }
@@ -37,38 +38,17 @@ impl Storage {
         save_config(&self.cfg);
     }
 
-    /// An empty token signs out of Dropbox.
-    pub fn save_dropbox_token(&mut self, token: &str) {
-        if self.cfg.dropbox_token != token {
+    /// `None` signs out of Dropbox, OneDrive and Google Drive.
+    pub fn save_account(&mut self, account: Option<Account>) {
+        if self.cfg.cloud != account {
             self.forget_references();
         }
-        self.cfg.dropbox_token = token.to_string();
-        if token.is_empty() {
-            forget_password(&self.cfg, secrets::DROPBOX);
-        }
-        save_config(&self.cfg);
-    }
-
-    /// An empty token signs out of OneDrive.
-    pub fn save_onedrive_token(&mut self, token: &str) {
-        if self.cfg.onedrive_token != token {
-            self.forget_references();
-        }
-        self.cfg.onedrive_token = token.to_string();
-        if token.is_empty() {
-            forget_password(&self.cfg, secrets::ONEDRIVE);
-        }
-        save_config(&self.cfg);
-    }
-
-    /// An empty token signs out of Google Drive.
-    pub fn save_google_token(&mut self, token: &str) {
-        if self.cfg.google_token != token {
-            self.forget_references();
-        }
-        self.cfg.google_token = token.to_string();
-        if token.is_empty() {
-            forget_password(&self.cfg, secrets::GOOGLE);
+        let kept = account.as_ref().map(|a| a.service);
+        self.cfg.cloud = account;
+        for service in Service::ALL {
+            if kept != Some(service) {
+                forget_password(&self.cfg, service.name());
+            }
         }
         save_config(&self.cfg);
     }

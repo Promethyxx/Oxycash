@@ -1,6 +1,6 @@
 // oxycash-rs - settings/cloud.rs
 use super::Config;
-use crate::cloud::drive::Service;
+use super::{Account, Service};
 use crate::cloud::remote::Target;
 
 pub const DAV_FOLDER: &str = "oxycash";
@@ -108,39 +108,22 @@ impl Config {
             && !self.dav2_pass.trim().is_empty()
     }
 
-    pub fn has_dropbox(&self) -> bool {
-        !self.dropbox_token.is_empty()
+    /// The account of the main service, unless it is WebDAV or its token could not be read.
+    pub fn account(&self) -> Option<&Account> {
+        self.cloud.as_ref().filter(|a| !a.token.is_empty())
     }
 
-    pub fn has_onedrive(&self) -> bool {
-        !self.onedrive_token.is_empty()
-    }
-
-    pub fn has_google(&self) -> bool {
-        !self.google_token.is_empty()
+    pub fn service(&self) -> Option<Service> {
+        self.account().map(|a| a.service)
     }
 
     /// Where a profile is synchronised: the main service first, then WebDAV 2.
     pub fn targets(&self, slug: &str) -> Vec<Target> {
         let mut targets = Vec::new();
-        if self.has_dropbox() {
+        if let Some(account) = self.account() {
             targets.push(Target::Cloud {
-                service: Service::Dropbox,
-                token: self.dropbox_token.clone(),
-                slug: slug.to_string(),
-                folder: data_folder(&self.folder),
-            });
-        } else if self.has_onedrive() {
-            targets.push(Target::Cloud {
-                service: Service::OneDrive,
-                token: self.onedrive_token.clone(),
-                slug: slug.to_string(),
-                folder: data_folder(&self.folder),
-            });
-        } else if self.has_google() {
-            targets.push(Target::Cloud {
-                service: Service::Google,
-                token: self.google_token.clone(),
+                service: account.service,
+                token: account.token.clone(),
                 slug: slug.to_string(),
                 folder: data_folder(&self.folder),
             });

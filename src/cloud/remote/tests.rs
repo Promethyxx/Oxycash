@@ -1,5 +1,12 @@
 use super::*;
-use crate::cloud::drive::Service;
+use crate::settings::{Account, Service};
+
+fn account(service: Service) -> Option<Account> {
+    Some(Account {
+        service,
+        token: "t".into(),
+    })
+}
 
 #[test]
 fn dropbox_replaces_the_main_webdav_but_not_the_second() {
@@ -17,7 +24,7 @@ fn dropbox_replaces_the_main_webdav_but_not_the_second() {
         cfg.targets("x")[..],
         [Target::Dav(_), Target::Dav(_)]
     ));
-    cfg.dropbox_token = "t".into();
+    cfg.cloud = account(Service::Dropbox);
     assert!(matches!(
         cfg.targets("x")[..],
         [
@@ -32,53 +39,24 @@ fn dropbox_replaces_the_main_webdav_but_not_the_second() {
 }
 
 #[test]
-fn onedrive_replaces_the_main_webdav_unless_dropbox_is_set() {
+fn each_service_replaces_the_main_webdav() {
     let mut cfg = Config {
         dav_url: "https://a".into(),
         dav_user: "u".into(),
         dav_pass: "p".into(),
-        onedrive_token: "t".into(),
         ..Config::default()
     };
-    assert!(matches!(
-        cfg.targets("x")[..],
-        [Target::Cloud {
-            service: Service::OneDrive,
-            ..
-        }]
-    ));
-    cfg.dropbox_token = "t".into();
-    assert!(matches!(
-        cfg.targets("x")[..],
-        [Target::Cloud {
-            service: Service::Dropbox,
-            ..
-        }]
-    ));
-}
-
-#[test]
-fn google_comes_after_onedrive_and_replaces_the_main_webdav() {
-    let mut cfg = Config {
-        dav_url: "https://a".into(),
-        dav_user: "u".into(),
-        dav_pass: "p".into(),
-        google_token: "t".into(),
-        ..Config::default()
-    };
-    assert!(matches!(
-        cfg.targets("x")[..],
-        [Target::Cloud {
-            service: Service::Google,
-            ..
-        }]
-    ));
-    cfg.onedrive_token = "t".into();
-    assert!(matches!(
-        cfg.targets("x")[..],
-        [Target::Cloud {
-            service: Service::OneDrive,
-            ..
-        }]
-    ));
+    for wanted in Service::ALL {
+        cfg.cloud = account(wanted);
+        assert!(matches!(
+            cfg.targets("x")[..],
+            [Target::Cloud { service, .. }] if service == wanted
+        ));
+    }
+    // A token the vault could not give back leaves the WebDAV address in use
+    cfg.cloud = cfg.cloud.map(|a| Account {
+        token: String::new(),
+        ..a
+    });
+    assert!(matches!(cfg.targets("x")[..], [Target::Dav(_)]));
 }

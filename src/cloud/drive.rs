@@ -1,11 +1,12 @@
 // What Dropbox, OneDrive and Google Drive have in common. Another service implements `Drive` and
-// is added to `Service`.
+// is added to `settings::Service`.
 use reqwest::blocking::Client;
 
 use crate::cloud::dropbox::{self, Found, Mode};
 use crate::cloud::oauth::Provider;
 use crate::cloud::{google, onedrive};
 use crate::error::Error;
+use crate::settings::Service;
 
 pub trait Drive {
     /// How this service is signed in to.
@@ -116,23 +117,7 @@ impl Drive for google::Api {
     common!(google);
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Service {
-    Dropbox,
-    OneDrive,
-    Google,
-}
-
 impl Service {
-    /// As written in the log and in the names of the reference copies.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Dropbox => "dropbox",
-            Self::OneDrive => "onedrive",
-            Self::Google => "google",
-        }
-    }
-
     pub fn drive(self) -> Box<dyn Drive> {
         match self {
             Self::Dropbox => Box::new(dropbox::Api::default()),

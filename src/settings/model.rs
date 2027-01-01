@@ -4,6 +4,43 @@ use serde::{Deserialize, Serialize};
 use crate::model::Tabs;
 use crate::profiles::ProfileEntry;
 
+/// A service that can replace WebDAV as the main one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Service {
+    Dropbox,
+    OneDrive,
+    Google,
+}
+
+impl Service {
+    pub const ALL: [Self; 3] = [Self::Dropbox, Self::OneDrive, Self::Google];
+
+    /// Its name in the vault, and in the mark of a reference copy.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Dropbox => crate::security::secrets::DROPBOX,
+            Self::OneDrive => crate::security::secrets::ONEDRIVE,
+            Self::Google => crate::security::secrets::GOOGLE,
+        }
+    }
+}
+
+/// The account signed in to the main service.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Account {
+    pub service: Service,
+    /// In the vault, unless it refused it
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub token: String,
+}
+
+/// A service this version does not know is left out rather than making the settings unreadable.
+fn known_account<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<Account>, D::Error> {
+    let value = serde_json::Value::deserialize(input)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 // A profile is just a named data slot. DAV credentials are global (in Config).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Profile {
@@ -67,14 +104,19 @@ pub struct Config {
     pub dav2_pass: String,
     #[serde(default)]
     pub dav2_enabled: bool,
-    // Replaces WebDAV1 as the main service when set
-    #[serde(default)]
+    /// Dropbox, OneDrive or Google Drive, replacing WebDAV1 as the main service
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "known_account"
+    )]
+    pub cloud: Option<Account>,
+    // Where 4.0.3 and earlier left a token the vault refused: read, never written
+    #[serde(default, skip_serializing)]
     pub dropbox_token: String,
-    // Replaces WebDAV1 as the main service when set, unless Dropbox is
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub onedrive_token: String,
-    // Replaces WebDAV1 as the main service when set, unless Dropbox or OneDrive is
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     pub google_token: String,
     // Where the main service keeps `oxycash`, empty for its root
     #[serde(default)]
@@ -179,6 +221,7 @@ impl Default for Config {
             dav2_user: String::new(),
             dav2_pass: String::new(),
             dav2_enabled: false,
+            cloud: None,
             dropbox_token: String::new(),
             onedrive_token: String::new(),
             google_token: String::new(),

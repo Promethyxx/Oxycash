@@ -7,9 +7,9 @@ use std::sync::Mutex;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::cloud::drive::Service;
 use crate::cloud::dropbox::Found;
 use crate::cloud::webdav::dav_adopt_folder;
+use crate::settings::Service;
 use crate::settings::{Config, DavProfile, old_folder};
 
 mod files;
