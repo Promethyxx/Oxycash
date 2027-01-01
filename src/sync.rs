@@ -91,8 +91,15 @@ fn queue() -> &'static Sender<Job> {
 }
 
 fn enqueue(pending: &mut VecDeque<Job>, job: Job) {
-    if let Job::Save { slug: new, .. } = &job {
-        pending.retain(|j| !matches!(j, Job::Save { slug, .. } if slug == new));
+    if let Job::Save {
+        cfg: newer,
+        slug: new,
+        ..
+    } = &job
+    {
+        pending.retain(|j| {
+            !matches!(j, Job::Save { cfg, slug, .. } if slug == new && cfg.data_dir == newer.data_dir)
+        });
     }
     pending.push_back(job);
 }
@@ -246,6 +253,17 @@ mod tests {
             json: json.into(),
             ts: 0,
         }
+    }
+
+    #[test]
+    fn a_save_of_another_data_folder_is_not_replaced() {
+        let mut pending = VecDeque::from([save("1")]);
+        let mut other = save("2");
+        if let Job::Save { cfg, .. } = &mut other {
+            cfg.data_dir = "elsewhere".into();
+        }
+        enqueue(&mut pending, other);
+        assert_eq!(pending.len(), 2);
     }
 
     #[test]
