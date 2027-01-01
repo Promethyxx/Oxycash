@@ -4,7 +4,8 @@ import { Palette }      from "palette.slint";
 import { I18n }         from "i18n.slint";
 export { Palette }
 export { I18n }
-import { Details, Graphs, Tools, Search, SearchRow, SyncSeal, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Rates, RateRow, RateChange, RateChoice, Conflicts, ConflictRow, Import, ImportRow, Restore, RestoreRow } from "globals.slint";
+import { DebtField, DebtExtra, SavingField, ColumnField, Details, Graphs, Tools, Search, SearchRow, SyncSeal, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Rates, RateRow, RateChange, RateChoice, Conflicts, ConflictRow, Import, ImportRow, Restore, RestoreRow } from "globals.slint";
+export { DebtField, DebtExtra, SavingField, ColumnField }
 export { Details, Graphs, Tools, Search, SearchRow, SyncSeal, AppLock, Rebates, ReminderItem, MonthBar, CategoryBar, CategoryItem, DebtChoice, PieSlice, CategoryRow, RebateRow, Rates, RateRow, RateChange, RateChoice, Conflicts, ConflictRow, Import, ImportRow, Restore, RestoreRow }
 import { RebatesView } from "rebates_view.slint";
 import { RatesView } from "rates_view.slint";
@@ -224,19 +225,20 @@ export component AppWindow inherits Window {
     callback add-debt();
     callback add-invoice();
     callback delete-debt(string);
-    callback update-debt-field(string, string, string);
-    callback commit-debt-field(string, string, string);
+    callback toggle-debt-extra(string, DebtExtra, bool);
+    callback update-debt-field(string, DebtField, int, string);
+    callback commit-debt-field(string, DebtField, int, string);
     callback add-saving();
     callback delete-saving(string);
-    callback update-saving-field(string, string, string);
+    callback update-saving-field(string, SavingField, string);
     callback toggle-saving(string);
     callback add-saving-row(string);
     callback delete-saving-row(string, string);
-    callback update-saving-row-field(string, string, string, string);
+    callback update-saving-row-field(string, string, SavingField, string);
     callback add-proj-bracket();
     callback delete-proj-bracket(int);
     callback edit-proj-cell(int, int, string);
-    callback edit-proj-column(int, string, string);
+    callback edit-proj-column(int, ColumnField, string);
     callback set-proj-column-type(int, string);
     callback commit-projection();
     callback generate-via();
@@ -267,7 +269,7 @@ export component AppWindow inherits Window {
     callback set-backup-local(bool);
     callback set-backup-webdav(bool);
     callback set-data-dir(string);
-    callback set-tab-visible(string, bool);
+    callback set-tab-visible(Tab, bool);
     in-out property <bool> tutorial-open: false;
     in-out property <int>  tutorial-step: 0;
     in-out property <bool> tutorial-hide: false;
@@ -459,8 +461,9 @@ export component AppWindow inherits Window {
                 debts:      debts-list;
                 add-debt           => { root.add-debt(); }
                 delete-debt(idx)   => { root.delete-debt(idx); }
-                update-debt-field(idx, field, val) => { root.update-debt-field(idx, field, val); }
-                commit-debt-field(idx, field, val) => { root.commit-debt-field(idx, field, val); }
+                toggle-debt-extra(idx, extra, on) => { root.toggle-debt-extra(idx, extra, on); }
+                update-debt-field(idx, field, n, val) => { root.update-debt-field(idx, field, n, val); }
+                commit-debt-field(idx, field, n, val) => { root.commit-debt-field(idx, field, n, val); }
                 add-debt-to-month(idx, c, a) => { root.add-debt-to-month(idx, c, a); }
                 apply-debt-recurrence(idx, c, a, f, s) => { root.apply-debt-recurrence(idx, c, a, f, s); }
                 export-debts => { root.export-debts(); }
@@ -474,8 +477,9 @@ export component AppWindow inherits Window {
                 invoice-mode: true;
                 add-invoice        => { root.add-invoice(); }
                 delete-debt(idx)   => { root.delete-debt(idx); }
-                update-debt-field(idx, field, val) => { root.update-debt-field(idx, field, val); }
-                commit-debt-field(idx, field, val) => { root.commit-debt-field(idx, field, val); }
+                toggle-debt-extra(idx, extra, on) => { root.toggle-debt-extra(idx, extra, on); }
+                update-debt-field(idx, field, n, val) => { root.update-debt-field(idx, field, n, val); }
+                commit-debt-field(idx, field, n, val) => { root.commit-debt-field(idx, field, n, val); }
                 add-debt-to-month(idx, c, a) => { root.add-debt-to-month(idx, c, a); }
                 apply-debt-recurrence(idx, c, a, f, s) => { root.apply-debt-recurrence(idx, c, a, f, s); }
             }

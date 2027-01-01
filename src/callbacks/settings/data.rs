@@ -1,4 +1,5 @@
 use super::*;
+use crate::Tab;
 use crate::callbacks::{Cx, handler};
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
@@ -35,21 +36,21 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
     {
         let state_ref = state.clone();
-        window.on_set_tab_visible(move |name, val| {
+        window.on_set_tab_visible(move |tab, val| {
             let mut st = lock(&state_ref);
             let tabs = st.storage.data.tabs.get_or_insert_with(Default::default);
-            match name.as_str() {
-                "debts" => tabs.debts = val,
-                "invoices" => tabs.invoices = val,
-                "journal" => tabs.journal = val,
-                "savings" => tabs.savings = val,
-                "expenses" => tabs.expenses = val,
-                "projection" => tabs.projection = val,
-                "rebates" => tabs.rebates = val,
-                "exercise" => tabs.exercise = val,
-                "rates" => tabs.rates = val,
-                "categories" => tabs.categories = val,
-                "charts" => tabs.charts = val,
+            match tab {
+                Tab::Debts => tabs.debts = val,
+                Tab::Invoices => tabs.invoices = val,
+                Tab::Journal => tabs.journal = val,
+                Tab::Savings => tabs.savings = val,
+                Tab::Expenses => tabs.expenses = val,
+                Tab::Projection => tabs.projection = val,
+                Tab::Rebates => tabs.rebates = val,
+                Tab::Exercise => tabs.exercise = val,
+                Tab::Rates => tabs.rates = val,
+                Tab::Categories => tabs.categories = val,
+                Tab::Charts => tabs.charts = val,
                 _ => return,
             }
             st.storage.save();

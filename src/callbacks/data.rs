@@ -3,7 +3,6 @@
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 
-use crate::AppWindow;
 use crate::callbacks::settings::save_file;
 use crate::callbacks::{Cx, handler};
 use crate::compute::{
@@ -19,12 +18,36 @@ use crate::money::{self, Money};
 use crate::push::{push_debts, push_month, push_projection, push_savings};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::show_toast;
+use crate::{AppWindow, ColumnField, DebtExtra, DebtField, SavingField};
 
 fn lang_of(state: &Arc<Mutex<AppState>>) -> String {
     lock(state).storage.cfg.lang.clone()
 }
 
-fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
+/// Show or hide an optional field of a debt. Hiding it also empties it.
+fn set_debt_extra(d: &mut Debt, extra: DebtExtra, shown: bool) {
+    let key = match extra {
+        DebtExtra::Pursuit => "pursuit",
+        DebtExtra::BalanceOk => "balance-ok",
+        DebtExtra::Status => "status",
+        DebtExtra::Rate => "rate",
+        DebtExtra::Fee => "fee",
+    };
+    d.extras.retain(|k| k != key);
+    if shown {
+        d.extras.push(key.to_string());
+        return;
+    }
+    match extra {
+        DebtExtra::Pursuit => d.pursuit.clear(),
+        DebtExtra::BalanceOk => d.balance_ok = Money::ZERO,
+        DebtExtra::Status => d.status.clear(),
+        DebtExtra::Rate => d.rate = 0.0,
+        DebtExtra::Fee => d.fee = Money::ZERO,
+    }
+}
+
+fn set_debt_field(st: &mut AppState, i: usize, f: DebtField, n: usize, v: String) -> bool {
     if i >= st.storage.data.debts.len() {
         return false;
     }
@@ -33,81 +56,64 @@ fn set_debt_field(st: &mut AppState, i: usize, f: &str, v: String) -> bool {
     {
         let d = &mut st.storage.data.debts[i];
         match f {
-            "creditor" => {
+            DebtField::Creditor => {
                 d.creditor = v.clone();
                 rename = Some((d.id.clone(), v));
             }
-            "rep" => d.rep = v,
-            "pursuit" => d.pursuit = v,
-            "balance" => {
+            DebtField::Rep => d.rep = v,
+            DebtField::Pursuit => d.pursuit = v,
+            DebtField::Balance => {
                 if let Some(n) = money::parse(&v) {
                     d.balance = n;
                 }
             }
-            "balance-ok" => {
+            DebtField::BalanceOk => {
                 if let Some(n) = money::parse(&v) {
                     d.balance_ok = n;
                 }
             }
-            "status" => d.status = v,
-            "rate" => {
+            DebtField::Status => d.status = v,
+            DebtField::Rate => {
                 if let Some(n) = money::parse_number(&v) {
                     d.rate = n.max(0.0);
                 }
             }
-            "fee" => {
+            DebtField::Fee => {
                 if let Some(n) = money::parse(&v) {
                     d.fee = n.max(Money::ZERO);
                 }
             }
-            "kind" => {
+            DebtField::Kind => {
                 d.kind = if v == "1" {
                     KIND_CREDIT_CARD.to_string()
                 } else {
                     String::new()
                 };
             }
-            "date" => d.date = v,
-            "note-add" => d.notes.push(DebtNote::default()),
-            f if f.starts_with("extra:") => {
-                let key = &f["extra:".len()..];
-                d.extras.retain(|k| k != key);
-                if v == "1" {
-                    d.extras.push(key.to_string());
-                } else {
-                    match key {
-                        "pursuit" => d.pursuit.clear(),
-                        "balance-ok" => d.balance_ok = Money::ZERO,
-                        "status" => d.status.clear(),
-                        "rate" => d.rate = 0.0,
-                        "fee" => d.fee = Money::ZERO,
-                        _ => {}
-                    }
+            DebtField::Date => d.date = v,
+            DebtField::AddNote => d.notes.push(DebtNote::default()),
+            DebtField::NoteLabel => {
+                if let Some(note) = d.notes.get_mut(n) {
+                    note.label = v;
                 }
             }
-            f if f.starts_with("note-") => {
-                if let Some((kind, n)) = f["note-".len()..].split_once(':')
-                    && let Ok(n) = n.parse::<usize>()
-                    && n < d.notes.len()
-                {
-                    match kind {
-                        "label" => d.notes[n].label = v,
-                        "value" => d.notes[n].value = v,
-                        "del" => {
-                            d.notes.remove(n);
-                        }
-                        _ => {}
-                    }
+            DebtField::NoteValue => {
+                if let Some(note) = d.notes.get_mut(n) {
+                    note.value = v;
                 }
             }
-            "receivable" => {
+            DebtField::DeleteNote => {
+                if n < d.notes.len() {
+                    d.notes.remove(n);
+                }
+            }
+            DebtField::Receivable => {
                 let receivable = v == "1";
                 if d.receivable != receivable {
                     d.receivable = receivable;
                     kind_changed = Some((d.id.clone(), receivable));
                 }
             }
-            _ => {}
         }
     }
     if let Some((id, receivable)) = kind_changed {
@@ -202,11 +208,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         }
     }));
 
-    window.on_update_debt_field(handler!(cx, |w, st, key, field, val| {
+    window.on_update_debt_field(handler!(cx, |w, st, key, field, n, val| {
         let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
             return;
         };
-        if set_debt_field(&mut st, idx as usize, field.as_str(), val.to_string()) {
+        if set_debt_field(
+            &mut st,
+            idx as usize,
+            field,
+            n.max(0) as usize,
+            val.to_string(),
+        ) {
             st.storage.save();
             push_debts(&w, &st);
             push_month(&w, &st);
@@ -215,17 +227,34 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
     {
         let state_ref = state.clone();
-        window.on_commit_debt_field(move |key, field, val| {
+        window.on_commit_debt_field(move |key, field, n, val| {
             let mut st = lock(&state_ref);
             let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
                 return;
             };
-            if set_debt_field(&mut st, idx as usize, field.as_str(), val.to_string()) {
+            if set_debt_field(
+                &mut st,
+                idx as usize,
+                field,
+                n.max(0) as usize,
+                val.to_string(),
+            ) {
                 st.storage.save();
             }
         });
     }
 
+    window.on_toggle_debt_extra(handler!(cx, |w, st, key, extra, shown| {
+        let Some(idx) = st.debt_pos(&key) else {
+            return;
+        };
+        if let Some(debt) = st.storage.data.debts.get_mut(idx) {
+            set_debt_extra(debt, extra, shown);
+            st.storage.save();
+            push_debts(&w, &st);
+            push_month(&w, &st);
+        }
+    }));
     window.on_add_debt_to_month(handler!(cx, |w, st, key, creditor, amounts| {
         let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
             return;
@@ -419,21 +448,20 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         let i = idx as usize;
         if i < st.storage.data.savings.savings.len() {
             let p = &mut st.storage.data.savings.savings[i];
-            let f: String = field.into();
+
             let v: String = val.into();
-            match f.as_str() {
-                "label" => p.label = v,
-                "montant" => {
+            match field {
+                SavingField::Label | SavingField::Name => p.label = v,
+                SavingField::Saved => {
                     if let Some(n) = money::parse(&v) {
                         p.saved = n;
                     }
                 }
-                "cible" => {
+                SavingField::Target => {
                     if let Some(n) = money::parse(&v) {
                         p.target = n;
                     }
                 }
-                _ => {}
             }
             st.storage.save();
             push_savings(&w, &st);
@@ -496,26 +524,25 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             && r < st.storage.data.savings.savings[p].rows.len()
         {
             let row = &mut st.storage.data.savings.savings[p].rows[r];
-            let f: String = field.into();
+
             let v: String = val.into();
-            match f.as_str() {
-                "name" => {
+            match field {
+                SavingField::Name | SavingField::Label => {
                     row.name = v;
                     st.storage.data.savings.savings[p]
                         .rows
                         .sort_by_key(|a| a.name.to_lowercase());
                 }
-                "montant" => {
+                SavingField::Saved => {
                     if let Some(n) = money::parse(&v) {
                         row.saved = n;
                     }
                 }
-                "cible" => {
+                SavingField::Target => {
                     if let Some(n) = money::parse(&v) {
                         row.target = n;
                     }
                 }
-                _ => {}
             }
             st.storage.save();
             push_savings(&w, &st);
@@ -559,19 +586,18 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mut st = lock(&state_ref);
             let projection = &mut st.storage.data.projection;
             let i = idx as usize;
-            match field.as_str() {
-                "value" => projection.set_start(i, typed_number(&val).into()),
-                "step" => {
+            match field {
+                ColumnField::Value => projection.set_start(i, typed_number(&val).into()),
+                ColumnField::Step => {
                     if let Some(column) = projection.columns.get_mut(i) {
                         column.delta_val = typed_number(&val);
                     }
                 }
-                "name" => {
+                ColumnField::Name => {
                     if let Some(column) = projection.columns.get_mut(i) {
                         column.name = val.to_string();
                     }
                 }
-                _ => {}
             }
         });
     }

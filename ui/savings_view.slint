@@ -1,6 +1,7 @@
 // oxycash-rs - ui/savings_view.slint
 // Port of build_epargne_view() — savings projects with sub-rows
 
+import { SavingField } from "globals.slint";
 import { Palette } from "palette.slint";
 import { I18n } from "i18n.slint";
 import { I18n } from "i18n.slint";
@@ -53,11 +54,11 @@ export component SavingsView inherits Flickable {
     callback export-savings();
     callback import-savings();
     callback delete-project(string);
-    callback update-project-field(string, string, string);  // proj-idx, field, value
+    callback update-project-field(string, SavingField, string);  // proj-idx, field, value
     callback toggle-project(string);
     callback add-row(string);            // proj-idx
     callback delete-row(string, string);    // proj-idx, row-idx
-    callback update-row-field(string, string, string, string);  // proj-idx, row-idx, field, value
+    callback update-row-field(string, string, SavingField, string);  // proj-idx, row-idx, field, value
 
     VerticalLayout {
         padding: 14px;
@@ -104,7 +105,7 @@ export component SavingsView inherits Flickable {
                             font-weight: 700;
                             color: Palette.text;
                             vertical-alignment: center;
-                            accepted => { root.update-project-field(proj.key, "label", self.text); }
+                            accepted => { root.update-project-field(proj.key, SavingField.label, self.text); }
                         }
                     }
 
@@ -130,7 +131,7 @@ export component SavingsView inherits Flickable {
                             font-size: 14px + Palette.font-offset; color: Palette.teal;
                             horizontal-alignment: right; input-type: decimal;
                             vertical-alignment: center;
-                            accepted => { root.update-project-field(proj.key, "montant", self.text); }
+                            accepted => { root.update-project-field(proj.key, SavingField.saved, self.text); }
                         }
                     }
 
@@ -145,7 +146,7 @@ export component SavingsView inherits Flickable {
                             font-size: 14px + Palette.font-offset; color: Palette.gold;
                             horizontal-alignment: right; input-type: decimal;
                             vertical-alignment: center;
-                            accepted => { root.update-project-field(proj.key, "cible", self.text); }
+                            accepted => { root.update-project-field(proj.key, SavingField.target, self.text); }
                         }
                     }
 
@@ -205,7 +206,7 @@ export component SavingsView inherits Flickable {
                                         text: row.name;
                                         font-size: 14px + Palette.font-offset; color: Palette.text;
                                         vertical-alignment: center;
-                                        accepted => { root.update-row-field(proj.key, row.key, "name", self.text); }
+                                        accepted => { root.update-row-field(proj.key, row.key, SavingField.name, self.text); }
                                     }
                                 }
 
@@ -219,7 +220,7 @@ export component SavingsView inherits Flickable {
                                         font-size: 14px + Palette.font-offset; color: Palette.teal;
                                         horizontal-alignment: right; input-type: decimal;
                                         vertical-alignment: center;
-                                        accepted => { root.update-row-field(proj.key, row.key, "montant", self.text); }
+                                        accepted => { root.update-row-field(proj.key, row.key, SavingField.saved, self.text); }
                                     }
                                 }
 
@@ -235,7 +236,7 @@ export component SavingsView inherits Flickable {
                                         font-size: 14px + Palette.font-offset; color: Palette.gold;
                                         horizontal-alignment: right; input-type: decimal;
                                         vertical-alignment: center;
-                                        accepted => { root.update-row-field(proj.key, row.key, "cible", self.text); }
+                                        accepted => { root.update-row-field(proj.key, row.key, SavingField.target, self.text); }
                                     }
                                 }
 

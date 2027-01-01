@@ -6,7 +6,10 @@ use crate::model::{Line, Mode};
 use crate::money::{self, Money};
 use crate::state::lock;
 use crate::ui_tests::App;
-use crate::{AppLock, Conflicts, Details, Rates, Rebates, Tab};
+use crate::{
+    AppLock, ColumnField, Conflicts, DebtExtra, DebtField, Details, Rates, Rebates, SavingField,
+    Tab,
+};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -182,23 +185,23 @@ fn a_debt_is_edited_and_spread_over_months() -> Outcome {
     w.invoke_add_debt();
     w.invoke_add_invoice();
     for (field, value) in [
-        ("creditor", "Bank"),
-        ("balance", "600"),
-        ("balance-ok", "500"),
-        ("rep", "R"),
-        ("pursuit", "P"),
-        ("status", "S"),
-        ("rate", "5"),
-        ("fee", "2"),
-        ("kind", "1"),
-        ("date", "2026-01-01"),
-        ("note-add", ""),
-        ("note-label:0", "Ref"),
-        ("note-value:0", "42"),
-        ("extra:rate", "1"),
+        (DebtField::Creditor, "Bank"),
+        (DebtField::Balance, "600"),
+        (DebtField::BalanceOk, "500"),
+        (DebtField::Rep, "R"),
+        (DebtField::Pursuit, "P"),
+        (DebtField::Status, "S"),
+        (DebtField::Rate, "5"),
+        (DebtField::Fee, "2"),
+        (DebtField::Kind, "1"),
+        (DebtField::Date, "2026-01-01"),
+        (DebtField::AddNote, ""),
+        (DebtField::NoteLabel, "Ref"),
+        (DebtField::NoteValue, "42"),
     ] {
-        w.invoke_update_debt_field("#0".into(), field.into(), value.into());
+        w.invoke_update_debt_field("#0".into(), field, 0, value.into());
     }
+    w.invoke_toggle_debt_extra("#0".into(), DebtExtra::Rate, true);
     {
         let st = lock(&app.state);
         let debt = st.storage.data.debts.first().ok_or("no debt")?;
@@ -206,10 +209,10 @@ fn a_debt_is_edited_and_spread_over_months() -> Outcome {
         assert_eq!(debt.extras, ["rate"]);
         assert_eq!(debt.notes.first().ok_or("note")?.value, "42");
     }
-    w.invoke_update_debt_field("#0".into(), "extra:rate".into(), "0".into());
-    w.invoke_update_debt_field("#0".into(), "note-del:0".into(), "".into());
-    w.invoke_update_debt_field("#9".into(), "rep".into(), "x".into());
-    w.invoke_commit_debt_field("#0".into(), "rep".into(), "Agent".into());
+    w.invoke_toggle_debt_extra("#0".into(), DebtExtra::Rate, false);
+    w.invoke_update_debt_field("#0".into(), DebtField::DeleteNote, 0, "".into());
+    w.invoke_update_debt_field("#9".into(), DebtField::Rep, 0, "x".into());
+    w.invoke_commit_debt_field("#0".into(), DebtField::Rep, 0, "Agent".into());
 
     w.invoke_add_debt_to_month("#0".into(), "Bank".into(), "100;100;100".into());
     {
@@ -233,7 +236,7 @@ fn a_debt_is_edited_and_spread_over_months() -> Outcome {
     }
     w.invoke_apply_debt_recurrence("#0".into(), "Bank".into(), "nothing".into(), 1, 0);
     w.invoke_apply_debt_recurrence("#0".into(), "Bank".into(), "50".into(), 1, 0);
-    w.invoke_update_debt_field("#0".into(), "receivable".into(), "1".into());
+    w.invoke_update_debt_field("#0".into(), DebtField::Receivable, 0, "1".into());
     {
         let st = lock(&app.state);
         let jan = st.storage.data.months.get("JAN").ok_or("JAN")?;
@@ -262,14 +265,14 @@ fn savings_projects_and_their_rows_are_edited() -> Outcome {
     let w = &app.window;
     w.invoke_tab_changed(Tab::Savings);
     w.invoke_add_saving();
-    w.invoke_update_saving_field("#0".into(), "label".into(), "Trip".into());
-    w.invoke_update_saving_field("#0".into(), "montant".into(), "100".into());
-    w.invoke_update_saving_field("#0".into(), "cible".into(), "900".into());
+    w.invoke_update_saving_field("#0".into(), SavingField::Label, "Trip".into());
+    w.invoke_update_saving_field("#0".into(), SavingField::Saved, "100".into());
+    w.invoke_update_saving_field("#0".into(), SavingField::Target, "900".into());
     w.invoke_toggle_saving("#0".into());
     w.invoke_add_saving_row("#0".into());
-    w.invoke_update_saving_row_field("#0".into(), "#0".into(), "name".into(), "Train".into());
-    w.invoke_update_saving_row_field("#0".into(), "#0".into(), "montant".into(), "10".into());
-    w.invoke_update_saving_row_field("#0".into(), "#0".into(), "cible".into(), "80".into());
+    w.invoke_update_saving_row_field("#0".into(), "#0".into(), SavingField::Name, "Train".into());
+    w.invoke_update_saving_row_field("#0".into(), "#0".into(), SavingField::Saved, "10".into());
+    w.invoke_update_saving_row_field("#0".into(), "#0".into(), SavingField::Target, "80".into());
     {
         let st = lock(&app.state);
         let project = st.storage.data.savings.savings.first().ok_or("project")?;
@@ -294,9 +297,9 @@ fn a_projection_is_built_and_cleared() -> Outcome {
     let before = lock(&app.state).storage.data.projection.columns.len();
     w.invoke_add_proj_column();
     let at = before as i32;
-    w.invoke_edit_proj_column(at, "name".into(), "Salary".into());
-    w.invoke_edit_proj_column(at, "value".into(), "1000".into());
-    w.invoke_edit_proj_column(at, "step".into(), "100".into());
+    w.invoke_edit_proj_column(at, ColumnField::Name, "Salary".into());
+    w.invoke_edit_proj_column(at, ColumnField::Value, "1000".into());
+    w.invoke_edit_proj_column(at, ColumnField::Step, "100".into());
     w.invoke_set_proj_column_type(at, "fixed".into());
     w.invoke_toggle_proj_column_income(at);
     w.invoke_clear_via();
@@ -357,8 +360,8 @@ fn display_settings_are_kept() -> Outcome {
     w.invoke_font_scale_down();
     w.invoke_set_backup_local(false);
     w.invoke_set_backup_webdav(false);
-    w.invoke_set_tab_visible("charts".into(), false);
-    w.invoke_set_tab_visible("unknown".into(), false);
+    w.invoke_set_tab_visible(Tab::Charts, false);
+    w.invoke_set_tab_visible(Tab::Config, false);
     w.invoke_set_mode(Mode::Accounting.code().into());
     w.invoke_tutorial_closed(true);
     w.invoke_save_requested();
@@ -684,7 +687,7 @@ fn the_fiscal_year_tab_knows_the_accounting_mode_and_closes() -> Result<(), slin
 #[test]
 fn the_fiscal_year_tab_can_be_hidden() -> Result<(), slint::PlatformError> {
     let app = App::start()?;
-    app.window.invoke_set_tab_visible("exercise".into(), false);
+    app.window.invoke_set_tab_visible(Tab::Exercise, false);
     assert!(
         !lock(&app.state)
             .storage

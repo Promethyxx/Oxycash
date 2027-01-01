@@ -1,5 +1,6 @@
 // oxycash-rs - ui/settings.slint
 
+import { Tab } from "header.slint";
 import { I18n } from "i18n.slint";
 import { Palette } from "palette.slint";
 import { Details, AppLock, SyncSeal, Import, Restore } from "globals.slint";
@@ -112,7 +113,7 @@ export component SettingsView inherits Rectangle {
     callback set-backup-local(bool);
     callback set-backup-webdav(bool);
     callback set-data-dir(string);
-    callback set-tab-visible(string, bool);
+    callback set-tab-visible(Tab, bool);
     callback show-tutorial();
 
     scroller := Flickable {
@@ -616,17 +617,17 @@ export component SettingsView inherits Rectangle {
         Card {
             title: "🗂️  " + I18n.cfg-tabs.to-uppercase();
             caps: true;
-            Toggle { on-color: Palette.gold; label: I18n.tab-debts; value <=> root.show-debts; changed(v) => { root.set-tab-visible("debts", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-journal; value <=> root.show-journal; changed(v) => { root.set-tab-visible("journal", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-invoices; value <=> root.show-invoices; changed(v) => { root.set-tab-visible("invoices", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-savings; value <=> root.show-savings; changed(v) => { root.set-tab-visible("savings", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-rates; value <=> root.show-rates; changed(v) => { root.set-tab-visible("rates", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible("expenses", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible("projection", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-rebates; value <=> root.show-rebates; changed(v) => { root.set-tab-visible("rebates", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-exercise; value <=> root.show-exercise; changed(v) => { root.set-tab-visible("exercise", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-categories; value <=> root.show-categories; changed(v) => { root.set-tab-visible("categories", v); } }
-            Toggle { on-color: Palette.gold; label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible("charts", v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-debts; value <=> root.show-debts; changed(v) => { root.set-tab-visible(Tab.Debts, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-journal; value <=> root.show-journal; changed(v) => { root.set-tab-visible(Tab.Journal, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-invoices; value <=> root.show-invoices; changed(v) => { root.set-tab-visible(Tab.Invoices, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-savings; value <=> root.show-savings; changed(v) => { root.set-tab-visible(Tab.Savings, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-rates; value <=> root.show-rates; changed(v) => { root.set-tab-visible(Tab.Rates, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-expenses; value <=> root.show-expenses; changed(v) => { root.set-tab-visible(Tab.Expenses, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-projection; value <=> root.show-projection; changed(v) => { root.set-tab-visible(Tab.Projection, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-rebates; value <=> root.show-rebates; changed(v) => { root.set-tab-visible(Tab.Rebates, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-exercise; value <=> root.show-exercise; changed(v) => { root.set-tab-visible(Tab.Exercise, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-categories; value <=> root.show-categories; changed(v) => { root.set-tab-visible(Tab.Categories, v); } }
+            Toggle { on-color: Palette.gold; label: I18n.tab-charts; value <=> root.show-charts; changed(v) => { root.set-tab-visible(Tab.Charts, v); } }
         }
 
         // ── Tutorial ─────────────────────────

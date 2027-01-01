@@ -1,6 +1,7 @@
 // oxycash-rs - ui/projection_view.slint
 // Basic projection table: columns + paliers + balance
 
+import { ColumnField } from "globals.slint";
 import { Palette } from "palette.slint";
 import { I18n } from "i18n.slint";
 import { I18n } from "i18n.slint";
@@ -55,7 +56,7 @@ export component ProjectionView inherits Flickable {
     callback add-bracket();
     callback delete-bracket(int);
     callback edit-cell(int, int, string);  // palier-idx, col-idx, value
-    callback edit-column(int, string, string);  // col-idx, field, value
+    callback edit-column(int, ColumnField, string);  // col-idx, field, value
     callback set-column-type(int, string);
     callback commit();
     callback generate-brackets();
@@ -132,17 +133,17 @@ export component ProjectionView inherits Flickable {
                         padding-left: 24px; padding-right: 28px; padding-bottom: 8px; spacing: 6px;
                         ColumnField {
                             label: I18n.exp-name; initial: col.name; kind: InputType.text;
-                            edited(v) => { root.edit-column(col.idx, "name", v); }
+                            edited(v) => { root.edit-column(col.idx, ColumnField.name, v); }
                             accepted => { root.commit(); }
                         }
                         ColumnField {
                             label: I18n.proj-amount; initial: col.value;
-                            edited(v) => { root.edit-column(col.idx, "value", v); }
+                            edited(v) => { root.edit-column(col.idx, ColumnField.value, v); }
                             accepted => { root.commit(); }
                         }
                         ColumnField {
                             label: I18n.proj-step; initial: col.step;
-                            edited(v) => { root.edit-column(col.idx, "step", v); }
+                            edited(v) => { root.edit-column(col.idx, ColumnField.step, v); }
                             accepted => { root.commit(); }
                         }
                         HorizontalLayout {

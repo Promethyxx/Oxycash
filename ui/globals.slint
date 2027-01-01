@@ -9,6 +9,12 @@ export struct DebtChoice { id: string, name: string, kind: string }
 export struct CategoryRow { id: string, name: string, label: string, amount: string, percent: string, count: int, color: color, locked: bool, removable: bool, budget: string, left: string, over: bool, vat: string }
 export struct VatRow { id: string, name: string, percent: string }
 
+// The fields an edit can be about
+export enum DebtField { creditor, rep, pursuit, balance, balance-ok, status, rate, fee, kind, date, receivable, add-note, note-label, note-value, delete-note }
+export enum DebtExtra { pursuit, balance-ok, status, rate, fee }
+export enum SavingField { label, name, saved, target }
+export enum ColumnField { name, value, step }
+
 export global Details {
     in property <[CategoryItem]> categories;
     in property <[DebtChoice]> debt-choices;
