@@ -3,6 +3,7 @@
 ### 🐛 Bug Fixes
 
 - *(ui)* Name lines, debts and savings by id instead of their place
+- *(deps)* Update zbus and zvariant for RUSTSEC-2026-0740, 0741 and 0752
 
 ### 🚜 Refactor
 
