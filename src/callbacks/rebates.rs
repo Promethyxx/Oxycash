@@ -1,21 +1,20 @@
 // oxycash-rs - callbacks/rebates.rs
 // Callbacks: add, change and delete discounts and refunds.
-use slint::{ComponentHandle, Global};
+use slint::Global;
 
+use crate::callbacks::{Cx, handler};
 use crate::compute::sync_expenses_from_months;
 use crate::model::{MONTHS, Rebate};
 use crate::money;
 use crate::push::{FREQUENCIES, bills, push_month, push_rebates};
-use crate::state::{Shared, lock};
+use crate::state::Shared;
 use crate::{AppWindow, Rebates};
 
 pub fn register(window: &AppWindow, state: &Shared) {
-    {
-        let state = state.clone();
-        let weak = window.as_weak();
-        Rebates::get(window).on_save(move |row, refund, bill, value, percent, freq, start| {
-            let Some(w) = weak.upgrade() else { return };
-            let mut st = lock(&state);
+    let cx = Cx::new(window, state);
+    Rebates::get(window).on_save(handler!(
+        cx,
+        |w, st, row, refund, bill, value, percent, freq, start| {
             let value = money::parse_number(&value).unwrap_or(0.0);
             let existing = usize::try_from(row)
                 .ok()
@@ -54,23 +53,17 @@ pub fn register(window: &AppWindow, state: &Shared) {
             sync_expenses_from_months(&mut st);
             push_rebates(&w, &st);
             push_month(&w, &st);
-        });
-    }
-    {
-        let state = state.clone();
-        let weak = window.as_weak();
-        Rebates::get(window).on_delete(move |row| {
-            let Some(w) = weak.upgrade() else { return };
-            let mut st = lock(&state);
-            let row = row as usize;
-            if row >= st.storage.data.rebates.len() {
-                return;
-            }
-            st.storage.data.rebates.remove(row);
-            st.storage.save();
-            sync_expenses_from_months(&mut st);
-            push_rebates(&w, &st);
-            push_month(&w, &st);
-        });
-    }
+        }
+    ));
+    Rebates::get(window).on_delete(handler!(cx, |w, st, row| {
+        let row = row as usize;
+        if row >= st.storage.data.rebates.len() {
+            return;
+        }
+        st.storage.data.rebates.remove(row);
+        st.storage.save();
+        sync_expenses_from_months(&mut st);
+        push_rebates(&w, &st);
+        push_month(&w, &st);
+    }));
 }

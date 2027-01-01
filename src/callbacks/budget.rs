@@ -4,7 +4,8 @@
 use slint::ComponentHandle;
 use std::sync::{Arc, Mutex};
 
-use crate::compute::{rename_debt, sync_expenses_from_months};
+use crate::callbacks::{Cx, handler};
+use crate::compute::rename_debt;
 use crate::model::today;
 use crate::model::{Line, MONTHS, Mode, Payment, Recurring, Section, shift_due};
 use crate::money::{self, Money};
@@ -18,6 +19,7 @@ use crate::ui_helpers::tab_to_month_key;
 use crate::{AppWindow, Tab};
 
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let cx = Cx::new(window, state);
     // Tab change
     {
         let state_ref = state.clone();
@@ -58,516 +60,403 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_journal_filter(move |query, income, expenses| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let st = lock(&state_ref);
-            push_journal(&w, &st, &query, income, expenses);
-        });
-    }
+    window.on_journal_filter(handler!(cx, |w, st, query, income, expenses| {
+        push_journal(&w, &st, &query, income, expenses);
+    }));
 
     // Toggle section
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_toggle_section(move |si| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let i = si as usize;
-            if let Some(open) = st.sections_open.get_mut(i) {
-                *open = !*open;
-            }
-            st.ensure_expanded();
-            push_month(&w, &st);
-        });
-    }
+    window.on_toggle_section(handler!(cx, |w, st, si| {
+        let i = si as usize;
+        if let Some(open) = st.sections_open.get_mut(i) {
+            *open = !*open;
+        }
+        st.ensure_expanded();
+        push_month(&w, &st);
+    }));
 
     // Toggle line
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_toggle_line(move |si, key| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.ensure_expanded();
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            if let Some(v) = st
-                .lines_expanded
-                .get_mut(si as usize)
-                .and_then(|e| e.get_mut(li as usize))
-            {
-                *v = !*v;
-            }
-            push_month(&w, &st);
-        });
-    }
+    window.on_toggle_line(handler!(cx, |w, st, si, key| {
+        st.ensure_expanded();
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        if let Some(v) = st
+            .lines_expanded
+            .get_mut(si as usize)
+            .and_then(|e| e.get_mut(li as usize))
+        {
+            *v = !*v;
+        }
+        push_month(&w, &st);
+    }));
 
     // Update banque
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_update_bank(move |si, key, val| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            if let Some(v) = money::parse(&val) {
-                // Confirming the discounted amount shown must not discount it again
-                if let Some(line) = st.line_mut(si, li)
-                    && v != line.bank
-                {
-                    line.bank = v;
-                    line.off_bank = Money::ZERO;
-                }
-                sync_expenses_from_months(&mut st);
-                st.storage.save();
-                push_month(&w, &st);
+    window.on_update_bank(handler!(cx, |w, st, si, key, val| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        if let Some(v) = money::parse(&val) {
+            // Confirming the discounted amount shown must not discount it again
+            if let Some(line) = st.line_mut(si, li)
+                && v != line.bank
+            {
+                line.bank = v;
+                line.off_bank = Money::ZERO;
             }
-        });
-    }
+            st.save_lines();
+            push_month(&w, &st);
+        }
+    }));
 
     // Update cash
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_update_cash(move |si, key, val| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            if let Some(v) = money::parse(&val) {
-                if let Some(line) = st.line_mut(si, li)
-                    && v != line.cash
-                {
-                    line.cash = v;
-                    line.off_cash = Money::ZERO;
-                }
-                sync_expenses_from_months(&mut st);
-                st.storage.save();
-                push_month(&w, &st);
+    window.on_update_cash(handler!(cx, |w, st, si, key, val| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        if let Some(v) = money::parse(&val) {
+            if let Some(line) = st.line_mut(si, li)
+                && v != line.cash
+            {
+                line.cash = v;
+                line.off_cash = Money::ZERO;
             }
-        });
-    }
+            st.save_lines();
+            push_month(&w, &st);
+        }
+    }));
 
     // Update name
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_update_name(move |si, key, val| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            let debt_id = st
-                .sec_lines(si as usize)
-                .get(li as usize)
-                .and_then(|l| l.debt_id.clone());
-            if let Some(line) = st.line_mut(si, li) {
-                line.name = val.to_string();
-            }
-            if let Some(id) = debt_id {
-                rename_debt(&mut st.storage.data, &id, val.as_str());
-            }
-            st.sec_lines_mut(si as usize)
-                .sort_by_key(|a| a.name.to_lowercase());
-            st.collapse_lines(si as usize);
-            st.ensure_expanded();
-            sync_expenses_from_months(&mut st);
-            st.storage.save();
-            push_month(&w, &st);
-        });
-    }
+    window.on_update_name(handler!(cx, |w, st, si, key, val| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        let debt_id = st
+            .sec_lines(si as usize)
+            .get(li as usize)
+            .and_then(|l| l.debt_id.clone());
+        if let Some(line) = st.line_mut(si, li) {
+            line.name = val.to_string();
+        }
+        if let Some(id) = debt_id {
+            rename_debt(&mut st.storage.data, &id, val.as_str());
+        }
+        st.sec_lines_mut(si as usize)
+            .sort_by_key(|a| a.name.to_lowercase());
+        st.collapse_lines(si as usize);
+        st.ensure_expanded();
+        st.save_lines();
+        push_month(&w, &st);
+    }));
 
     // Delete line
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_delete_line(move |si, key| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            let mk = st.current_month.clone();
-            let src_mi = MONTHS.iter().position(|&m| m == mk.as_str()).unwrap_or(0);
-            let section = Section::at(si);
+    window.on_delete_line(handler!(cx, |w, st, si, key| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        let mk = st.current_month.clone();
+        let src_mi = MONTHS.iter().position(|&m| m == mk.as_str()).unwrap_or(0);
+        let section = Section::at(si);
 
-            // Remove recurring copies from other months if line has recurring
-            let recurring_info = st.sec_lines(si as usize).get(li as usize).and_then(|l| {
-                l.recurring
-                    .as_ref()
-                    .map(|r| (l.name.clone(), r.freq as usize, r.start.clone()))
-            });
-            if let Some((name, old_freq, start)) = recurring_info {
-                let start_mi = MONTHS
-                    .iter()
-                    .position(|&m| m == start.as_str())
-                    .unwrap_or(src_mi);
-                if start_mi != src_mi {
-                    let origin_key = MONTHS[start_mi].to_string();
-                    if let Some(om) = st.storage.data.months.get_mut(&origin_key) {
-                        let sec = om.section_mut(section);
-                        if start_mi < src_mi {
-                            for l in sec.iter_mut() {
-                                if l.name == name {
-                                    l.recurring = None;
-                                }
-                            }
-                        } else {
-                            sec.retain(|l| !(l.name == name && l.recurring.is_some()));
-                        }
-                    }
-                }
-                for step in 1..13 {
-                    let target_mi = (start_mi + step * old_freq) % 12;
-                    if target_mi == start_mi {
-                        break;
-                    }
-                    if target_mi == src_mi {
-                        continue;
-                    }
-                    let target_key = MONTHS[target_mi].to_string();
-                    if let Some(tm) = st.storage.data.months.get_mut(&target_key) {
-                        let sec = tm.section_mut(section);
-                        if target_mi < src_mi {
-                            for l in sec.iter_mut() {
-                                if l.name == name {
-                                    l.recurring = None;
-                                }
-                            }
-                        } else {
-                            sec.retain(|l| !(l.name == name && l.recurring.is_some()));
-                        }
-                    }
-                }
-            }
-
-            let sec = st.sec_lines_mut(si as usize);
-            let removed = ((li as usize) < sec.len()).then(|| sec.remove(li as usize));
-            if let Some(line) = removed
-                && st.storage.data.mode() == Mode::Accounting
-                && let Some(month) = st.storage.data.months.get_mut(&mk)
-            {
-                let today = jiff::ZonedDateTime::now().date().to_string();
-                month.cancel(section, line, today);
-            }
-            st.collapse_lines(si as usize);
-            st.ensure_expanded();
-            sync_expenses_from_months(&mut st);
-            st.storage.save();
-            push_month(&w, &st);
+        // Remove recurring copies from other months if line has recurring
+        let recurring_info = st.sec_lines(si as usize).get(li as usize).and_then(|l| {
+            l.recurring
+                .as_ref()
+                .map(|r| (l.name.clone(), r.freq as usize, r.start.clone()))
         });
-    }
+        if let Some((name, old_freq, start)) = recurring_info {
+            let start_mi = MONTHS
+                .iter()
+                .position(|&m| m == start.as_str())
+                .unwrap_or(src_mi);
+            if start_mi != src_mi {
+                let origin_key = MONTHS[start_mi].to_string();
+                if let Some(om) = st.storage.data.months.get_mut(&origin_key) {
+                    let sec = om.section_mut(section);
+                    if start_mi < src_mi {
+                        for l in sec.iter_mut() {
+                            if l.name == name {
+                                l.recurring = None;
+                            }
+                        }
+                    } else {
+                        sec.retain(|l| !(l.name == name && l.recurring.is_some()));
+                    }
+                }
+            }
+            for step in 1..13 {
+                let target_mi = (start_mi + step * old_freq) % 12;
+                if target_mi == start_mi {
+                    break;
+                }
+                if target_mi == src_mi {
+                    continue;
+                }
+                let target_key = MONTHS[target_mi].to_string();
+                if let Some(tm) = st.storage.data.months.get_mut(&target_key) {
+                    let sec = tm.section_mut(section);
+                    if target_mi < src_mi {
+                        for l in sec.iter_mut() {
+                            if l.name == name {
+                                l.recurring = None;
+                            }
+                        }
+                    } else {
+                        sec.retain(|l| !(l.name == name && l.recurring.is_some()));
+                    }
+                }
+            }
+        }
+
+        let sec = st.sec_lines_mut(si as usize);
+        let removed = ((li as usize) < sec.len()).then(|| sec.remove(li as usize));
+        if let Some(line) = removed
+            && st.storage.data.mode() == Mode::Accounting
+            && let Some(month) = st.storage.data.months.get_mut(&mk)
+        {
+            let today = jiff::ZonedDateTime::now().date().to_string();
+            month.cancel(section, line, today);
+        }
+        st.collapse_lines(si as usize);
+        st.ensure_expanded();
+        st.save_lines();
+        push_month(&w, &st);
+    }));
 
     // Add line
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_line(move |si, name| {
-            let Some(w) = ww.upgrade() else {
-                return false;
-            };
-            let name = name.trim();
-            let mut st = lock(&state_ref);
-            if name.is_empty() || st.sec_lines(si as usize).iter().any(|l| l.name == name) {
-                return false;
-            }
-            st.sec_lines_mut(si as usize).push(Line::new(name));
-            st.sec_lines_mut(si as usize)
-                .sort_by_key(|a| a.name.to_lowercase());
-            st.sections_open[si as usize] = true;
-            st.collapse_lines(si as usize);
-            st.ensure_expanded();
-            sync_expenses_from_months(&mut st);
-            st.storage.save();
-            push_month(&w, &st);
-            true
-        });
-    }
+    window.on_add_line(handler!(cx, |w, st, si, name| {
+        let name = name.trim();
+        if name.is_empty() || st.sec_lines(si as usize).iter().any(|l| l.name == name) {
+            return false;
+        }
+        st.sec_lines_mut(si as usize).push(Line::new(name));
+        st.sec_lines_mut(si as usize)
+            .sort_by_key(|a| a.name.to_lowercase());
+        st.sections_open[si as usize] = true;
+        st.collapse_lines(si as usize);
+        st.ensure_expanded();
+        st.save_lines();
+        push_month(&w, &st);
+        true
+    }));
 
     // Delete payment
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_delete_pay(move |si, key, pi| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            let Some(line) = st.line_mut(si, li) else {
-                return;
-            };
-            if (pi as usize) < line.payments.len() {
-                line.payments.remove(pi as usize);
-            }
-            sync_expenses_from_months(&mut st);
-            st.storage.save();
-            push_month(&w, &st);
-        });
-    }
+    window.on_delete_pay(handler!(cx, |w, st, si, key, pi| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        let Some(line) = st.line_mut(si, li) else {
+            return;
+        };
+        if (pi as usize) < line.payments.len() {
+            line.payments.remove(pi as usize);
+        }
+        st.save_lines();
+        push_month(&w, &st);
+    }));
 
     // Add payment
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_pay(move |si, key, date, amt| {
-            let Some(w) = ww.upgrade() else {
-                return;
+    window.on_add_pay(handler!(cx, |w, st, si, key, date, amt| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        if let Some(amount) = money::parse(&amt) {
+            let d = if date.is_empty() {
+                today()
+            } else {
+                date.to_string()
             };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            if let Some(amount) = money::parse(&amt) {
-                let d = if date.is_empty() {
-                    today()
-                } else {
-                    date.to_string()
-                };
-                if let Some(line) = st.line_mut(si, li) {
-                    line.payments.push(Payment {
-                        date: d,
-                        amount,
-                        quick: false,
-                        bank_id: String::new(),
-                    });
-                }
-                sync_expenses_from_months(&mut st);
-                st.storage.save();
-                push_month(&w, &st);
+            if let Some(line) = st.line_mut(si, li) {
+                line.payments.push(Payment {
+                    date: d,
+                    amount,
+                    quick: false,
+                    bank_id: String::new(),
+                });
             }
-        });
-    }
+            st.save_lines();
+            push_month(&w, &st);
+        }
+    }));
 
     // Toggle quick-pay check
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_toggle_check(move |si, key| {
-            let Some(w) = ww.upgrade() else {
+    window.on_toggle_check(handler!(cx, |w, st, si, key| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        {
+            let Some(line) = st.sec_lines_mut(si as usize).get_mut(li as usize) else {
                 return;
             };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            {
-                let Some(line) = st.sec_lines_mut(si as usize).get_mut(li as usize) else {
+            if line.payments.iter().any(|p| p.quick) {
+                line.payments.retain(|p| !p.quick);
+            } else {
+                let rest = line.remaining();
+                if rest <= Money::ZERO {
                     return;
-                };
-                if line.payments.iter().any(|p| p.quick) {
-                    line.payments.retain(|p| !p.quick);
-                } else {
-                    let rest = line.remaining();
-                    if rest <= Money::ZERO {
-                        return;
-                    }
-                    line.payments.push(Payment {
-                        date: today(),
-                        amount: rest,
-                        quick: true,
-                        bank_id: String::new(),
-                    });
                 }
+                line.payments.push(Payment {
+                    date: today(),
+                    amount: rest,
+                    quick: true,
+                    bank_id: String::new(),
+                });
             }
-            sync_expenses_from_months(&mut st);
-            st.storage.save();
-            push_month(&w, &st);
-        });
-    }
+        }
+        st.save_lines();
+        push_month(&w, &st);
+    }));
 
     // Set recurring
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_set_recurring(move |si, key, freq, include_past| {
-            let Some(w) = ww.upgrade() else {
+    window.on_set_recurring(handler!(cx, |w, st, si, key, freq, include_past| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        let mk = st.current_month.clone();
+        let src_mi = MONTHS.iter().position(|&m| m == mk.as_str()).unwrap_or(0);
+
+        if freq <= 0 {
+            // Disable recurring
+            let Some(line) = st.sec_lines(si as usize).get(li as usize) else {
                 return;
             };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            let mk = st.current_month.clone();
-            let src_mi = MONTHS.iter().position(|&m| m == mk.as_str()).unwrap_or(0);
+            let name = line.name.clone();
+            let old_freq = line
+                .recurring
+                .as_ref()
+                .map(|r| r.freq as usize)
+                .unwrap_or(3);
+            let start = line
+                .recurring
+                .as_ref()
+                .map(|r| r.start.clone())
+                .unwrap_or(mk.clone());
+            let section = Section::at(si);
+            let start_mi = MONTHS
+                .iter()
+                .position(|&m| m == start.as_str())
+                .unwrap_or(src_mi);
 
-            if freq <= 0 {
-                // Disable recurring
-                let Some(line) = st.sec_lines(si as usize).get(li as usize) else {
-                    return;
-                };
-                let name = line.name.clone();
-                let old_freq = line
-                    .recurring
-                    .as_ref()
-                    .map(|r| r.freq as usize)
-                    .unwrap_or(3);
-                let start = line
-                    .recurring
-                    .as_ref()
-                    .map(|r| r.start.clone())
-                    .unwrap_or(mk.clone());
-                let section = Section::at(si);
-                let start_mi = MONTHS
-                    .iter()
-                    .position(|&m| m == start.as_str())
-                    .unwrap_or(src_mi);
+            if let Some(line) = st.line_mut(si, li) {
+                line.recurring = None;
+            }
 
-                if let Some(line) = st.line_mut(si, li) {
-                    line.recurring = None;
-                }
-
-                if start_mi != src_mi {
-                    let origin_key = MONTHS[start_mi].to_string();
-                    if let Some(om) = st.storage.data.months.get_mut(&origin_key) {
-                        let sec = om.section_mut(section);
-                        if !include_past && start_mi < src_mi {
-                            for l in sec.iter_mut() {
-                                if l.name == name {
-                                    l.recurring = None;
-                                }
+            if start_mi != src_mi {
+                let origin_key = MONTHS[start_mi].to_string();
+                if let Some(om) = st.storage.data.months.get_mut(&origin_key) {
+                    let sec = om.section_mut(section);
+                    if !include_past && start_mi < src_mi {
+                        for l in sec.iter_mut() {
+                            if l.name == name {
+                                l.recurring = None;
                             }
-                        } else {
-                            sec.retain(|l| !(l.name == name && l.recurring.is_some()));
                         }
-                    }
-                }
-                for step in 1..13 {
-                    let target_mi = (start_mi + step * old_freq) % 12;
-                    if target_mi == start_mi {
-                        break;
-                    }
-                    if target_mi == src_mi {
-                        continue;
-                    }
-                    let target_key = MONTHS[target_mi].to_string();
-                    if let Some(target_month) = st.storage.data.months.get_mut(&target_key) {
-                        let sec = target_month.section_mut(section);
-                        if !include_past && target_mi < src_mi {
-                            for l in sec.iter_mut() {
-                                if l.name == name {
-                                    l.recurring = None;
-                                }
-                            }
-                        } else {
-                            sec.retain(|l| !(l.name == name && l.recurring.is_some()));
-                        }
-                    }
-                }
-            } else {
-                // Enable recurring
-                let Some(line) = st.sec_lines(si as usize).get(li as usize) else {
-                    return;
-                };
-                let (bank, cash) = line.gross();
-                let name = line.name.clone();
-                let due = line.due.clone();
-                let category = line.category.clone();
-                let section = Section::at(si);
-
-                if let Some(line) = st.line_mut(si, li) {
-                    line.recurring = Some(Recurring {
-                        freq: freq as u32,
-                        start: mk.clone(),
-                    });
-                }
-
-                let f = freq as usize;
-                for step in 1..13 {
-                    let target_mi = (src_mi + step * f) % 12;
-                    if target_mi == src_mi {
-                        break;
-                    }
-                    if !include_past && target_mi < src_mi {
-                        continue;
-                    }
-                    let target_key = MONTHS[target_mi].to_string();
-                    let target_due = shift_due(&due, target_mi as i32 - src_mi as i32);
-                    if let Some(target_month) = st.storage.data.months.get_mut(&target_key) {
-                        let sec = target_month.section_mut(section);
-                        if let Some(existing) = sec.iter_mut().find(|l| l.name == name) {
-                            existing.bank = bank;
-                            existing.cash = cash;
-                            existing.off_bank = Money::ZERO;
-                            existing.off_cash = Money::ZERO;
-                            if existing.due.is_empty() {
-                                existing.due = target_due;
-                            }
-                            if existing.category.is_empty() {
-                                existing.category = category.clone();
-                            }
-                            existing.recurring = Some(Recurring {
-                                freq: freq as u32,
-                                start: mk.clone(),
-                            });
-                        } else {
-                            sec.push(Line {
-                                id: String::new(),
-                                name: name.clone(),
-                                bank,
-                                cash,
-                                payments: vec![],
-                                recurring: Some(Recurring {
-                                    freq: freq as u32,
-                                    start: mk.clone(),
-                                }),
-                                debt_id: None,
-                                due: target_due,
-                                doc_number: String::new(),
-                                category: category.clone(),
-                                vat: String::new(),
-                                off_bank: Money::ZERO,
-                                off_cash: Money::ZERO,
-                                rebate_id: String::new(),
-                                modified: 0,
-                            });
-                            sec.sort_by_key(|a| a.name.to_lowercase());
-                        }
+                    } else {
+                        sec.retain(|l| !(l.name == name && l.recurring.is_some()));
                     }
                 }
             }
-
-            sync_expenses_from_months(&mut st);
-            st.storage.save();
-            push_month(&w, &st);
-        });
-    }
-
-    // Toggle register sort
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_toggle_register_sort(move || {
-            let Some(w) = ww.upgrade() else {
+            for step in 1..13 {
+                let target_mi = (start_mi + step * old_freq) % 12;
+                if target_mi == start_mi {
+                    break;
+                }
+                if target_mi == src_mi {
+                    continue;
+                }
+                let target_key = MONTHS[target_mi].to_string();
+                if let Some(target_month) = st.storage.data.months.get_mut(&target_key) {
+                    let sec = target_month.section_mut(section);
+                    if !include_past && target_mi < src_mi {
+                        for l in sec.iter_mut() {
+                            if l.name == name {
+                                l.recurring = None;
+                            }
+                        }
+                    } else {
+                        sec.retain(|l| !(l.name == name && l.recurring.is_some()));
+                    }
+                }
+            }
+        } else {
+            // Enable recurring
+            let Some(line) = st.sec_lines(si as usize).get(li as usize) else {
                 return;
             };
-            let mut st = lock(&state_ref);
-            st.register_asc = !st.register_asc;
-            push_register(&w, &st);
-        });
-    }
+            let (bank, cash) = line.gross();
+            let name = line.name.clone();
+            let due = line.due.clone();
+            let category = line.category.clone();
+            let section = Section::at(si);
+
+            if let Some(line) = st.line_mut(si, li) {
+                line.recurring = Some(Recurring {
+                    freq: freq as u32,
+                    start: mk.clone(),
+                });
+            }
+
+            let f = freq as usize;
+            for step in 1..13 {
+                let target_mi = (src_mi + step * f) % 12;
+                if target_mi == src_mi {
+                    break;
+                }
+                if !include_past && target_mi < src_mi {
+                    continue;
+                }
+                let target_key = MONTHS[target_mi].to_string();
+                let target_due = shift_due(&due, target_mi as i32 - src_mi as i32);
+                if let Some(target_month) = st.storage.data.months.get_mut(&target_key) {
+                    let sec = target_month.section_mut(section);
+                    if let Some(existing) = sec.iter_mut().find(|l| l.name == name) {
+                        existing.bank = bank;
+                        existing.cash = cash;
+                        existing.off_bank = Money::ZERO;
+                        existing.off_cash = Money::ZERO;
+                        if existing.due.is_empty() {
+                            existing.due = target_due;
+                        }
+                        if existing.category.is_empty() {
+                            existing.category = category.clone();
+                        }
+                        existing.recurring = Some(Recurring {
+                            freq: freq as u32,
+                            start: mk.clone(),
+                        });
+                    } else {
+                        sec.push(Line {
+                            id: String::new(),
+                            name: name.clone(),
+                            bank,
+                            cash,
+                            payments: vec![],
+                            recurring: Some(Recurring {
+                                freq: freq as u32,
+                                start: mk.clone(),
+                            }),
+                            debt_id: None,
+                            due: target_due,
+                            doc_number: String::new(),
+                            category: category.clone(),
+                            vat: String::new(),
+                            off_bank: Money::ZERO,
+                            off_cash: Money::ZERO,
+                            rebate_id: String::new(),
+                            modified: 0,
+                        });
+                        sec.sort_by_key(|a| a.name.to_lowercase());
+                    }
+                }
+            }
+        }
+
+        st.save_lines();
+        push_month(&w, &st);
+    }));
+
+    // Toggle register sort
+    window.on_toggle_register_sort(handler!(cx, |w, st| {
+        st.register_asc = !st.register_asc;
+        push_register(&w, &st);
+    }));
 }

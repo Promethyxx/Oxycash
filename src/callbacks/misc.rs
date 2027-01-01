@@ -4,6 +4,7 @@ use slint::{ComponentHandle, Global, Weak};
 use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 
+use crate::callbacks::{Cx, handler};
 use crate::cloud::sync::push_data;
 use crate::i18n::tr;
 use crate::push::push_settings;
@@ -13,6 +14,7 @@ use crate::ui_helpers::{show_toast, status_str};
 use crate::{AppWindow, Tab, Tools};
 
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let cx = Cx::new(window, state);
     // A change that could not be written is announced once the current action is over
     {
         let state_ref = state.clone();
@@ -27,44 +29,28 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        Tools::get(window).on_undo(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            if st.storage.syncing {
-                return;
-            }
-            let key = if st.storage.undo() {
-                push_data(&w, &mut st);
-                push_settings(&w, &st);
-                "t_undone"
-            } else {
-                "t_nothing"
-            };
-            show_toast(&w, &tr(&st.storage.cfg.lang, key));
-        });
-    }
+    Tools::get(window).on_undo(handler!(cx, |w, st| {
+        if st.storage.syncing {
+            return;
+        }
+        let key = if st.storage.undo() {
+            push_data(&w, &mut st);
+            push_settings(&w, &st);
+            "t_undone"
+        } else {
+            "t_nothing"
+        };
+        show_toast(&w, &tr(&st.storage.cfg.lang, key));
+    }));
 
     // Manual save
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_save_requested(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let status = st.storage.save();
-            w.set_sync_status(status_str(status).into());
-            if status != SyncStatus::SaveFailed {
-                show_toast(&w, &tr(&st.storage.cfg.lang, "t_saved"));
-            }
-        });
-    }
+    window.on_save_requested(handler!(cx, |w, st| {
+        let status = st.storage.save();
+        w.set_sync_status(status_str(status).into());
+        if status != SyncStatus::SaveFailed {
+            show_toast(&w, &tr(&st.storage.cfg.lang, "t_saved"));
+        }
+    }));
 
     // Navigate to config tab
     {

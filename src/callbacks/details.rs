@@ -2,9 +2,10 @@
 // Callbacks: line details, categories, reminder delay, profile password.
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
+use crate::callbacks::{Cx, handler};
 use crate::cloud::sync;
 use crate::cloud::webdav::log_dav;
-use crate::compute::{link_line_to_debt, sync_expenses_from_months};
+use crate::compute::link_line_to_debt;
 use crate::i18n::tr;
 use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, Section, parse_due, shift_due};
 use crate::platform::notify;
@@ -229,181 +230,116 @@ fn set_category(st: &mut AppState, si: i32, li: i32, category: &str) {
 }
 
 pub fn register(window: &AppWindow, state: &Shared) {
+    let cx = Cx::new(window, state);
     let details = Details::get(window);
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_save(move |si, key, due, doc, category| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            let lang = st.storage.cfg.lang.clone();
-            let Some(due) = parse_due(&due) else {
-                show_toast(&w, &tr(&lang, "t_bad_date"));
-                return;
-            };
-            set_details(&mut st, si, li, due, &doc, &category);
+    details.on_save(handler!(cx, |w, st, si, key, due, doc, category| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        let lang = st.storage.cfg.lang.clone();
+        let Some(due) = parse_due(&due) else {
+            show_toast(&w, &tr(&lang, "t_bad_date"));
+            return;
+        };
+        set_details(&mut st, si, li, due, &doc, &category);
+        st.storage.save();
+        push_month(&w, &st);
+        show_toast(&w, &tr(&lang, "t_saved"));
+    }));
+    details.on_set_line_category(handler!(cx, |w, st, si, key, category| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        let debt_category = st.storage.data.categories.iter().any(|c| {
+            c.id == category.as_str() && (c.kind == KIND_DEBT || c.kind == KIND_CREDIT_CARD)
+        });
+        if !debt_category && let Some(line) = st.line_mut(si, li) {
+            line.debt_id = None;
+        }
+        set_category(&mut st, si, li, &category);
+        st.save_lines();
+        push_month(&w, &st);
+        push_debts(&w, &st);
+        push_categories(&w, &st);
+    }));
+    details.on_link_line_debt(handler!(cx, |w, st, si, key, debt_id, kind| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        let month = st.current_month.clone();
+        let linked = link_line_to_debt(
+            &mut st.storage.data,
+            &month,
+            Section::at(si),
+            li.max(0) as usize,
+            &debt_id,
+            &kind,
+        );
+        if !linked {
+            return;
+        }
+        st.collapse_lines(si.max(0) as usize);
+        st.ensure_expanded();
+        st.save_lines();
+        push_month(&w, &st);
+        push_debts(&w, &st);
+        push_categories(&w, &st);
+    }));
+    details.on_add_category(handler!(cx, |w, st, name| {
+        if !st.storage.data.add_category(&name) {
+            return;
+        }
+        st.storage.save();
+        push_details(&w, &st);
+        push_categories(&w, &st);
+    }));
+    details.on_rename_category(handler!(cx, |w, st, id, name| {
+        if st.storage.data.rename_category(&id, &name) {
             st.storage.save();
-            push_month(&w, &st);
-            show_toast(&w, &tr(&lang, "t_saved"));
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_set_line_category(move |si, key, category| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            let debt_category = st.storage.data.categories.iter().any(|c| {
-                c.id == category.as_str() && (c.kind == KIND_DEBT || c.kind == KIND_CREDIT_CARD)
-            });
-            if !debt_category && let Some(line) = st.line_mut(si, li) {
-                line.debt_id = None;
-            }
-            set_category(&mut st, si, li, &category);
-            sync_expenses_from_months(&mut st);
+        }
+        push_details(&w, &st);
+        push_month(&w, &st);
+        push_categories(&w, &st);
+    }));
+    details.on_set_category_budget(handler!(cx, |w, st, id, text| {
+        let text = text.trim();
+        let budget = if text.is_empty() {
+            Some(crate::money::Money::ZERO)
+        } else {
+            crate::money::parse(text)
+        };
+        let Some(budget) = budget else {
+            return;
+        };
+        if st.storage.data.set_category_budget(&id, budget) {
             st.storage.save();
-            push_month(&w, &st);
-            push_debts(&w, &st);
-            push_categories(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_link_line_debt(move |si, key, debt_id, kind| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            let month = st.current_month.clone();
-            let linked = link_line_to_debt(
-                &mut st.storage.data,
-                &month,
-                Section::at(si),
-                li.max(0) as usize,
-                &debt_id,
-                &kind,
-            );
-            if !linked {
-                return;
+        }
+        push_categories(&w, &st);
+    }));
+    details.on_cycle_line_vat(handler!(cx, |w, st, si, key| {
+        let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+            return;
+        };
+        let Some(current) = st.line_mut(si, li).map(|l| l.vat.clone()) else {
+            return;
+        };
+        let next = st.storage.data.cycle_line_vat(&current);
+        if let Some(line) = st.line_mut(si, li) {
+            line.vat = next.clone();
+            if line.recurring.is_some() {
+                let name = line.name.clone();
+                each_later(&mut st, si, &name, |other, _| other.vat = next.clone());
             }
-            st.collapse_lines(si.max(0) as usize);
-            st.ensure_expanded();
-            sync_expenses_from_months(&mut st);
+        }
+        st.storage.save();
+        push_month(&w, &st);
+    }));
+    details.on_cycle_category_vat(handler!(cx, |w, st, id| {
+        if st.storage.data.cycle_category_vat(&id) {
             st.storage.save();
-            push_month(&w, &st);
-            push_debts(&w, &st);
-            push_categories(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_add_category(move |name| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            if !st.storage.data.add_category(&name) {
-                return;
-            }
-            st.storage.save();
-            push_details(&w, &st);
-            push_categories(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_rename_category(move |id, name| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            if st.storage.data.rename_category(&id, &name) {
-                st.storage.save();
-            }
-            push_details(&w, &st);
-            push_month(&w, &st);
-            push_categories(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_set_category_budget(move |id, text| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let text = text.trim();
-            let budget = if text.is_empty() {
-                Some(crate::money::Money::ZERO)
-            } else {
-                crate::money::parse(text)
-            };
-            let Some(budget) = budget else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            if st.storage.data.set_category_budget(&id, budget) {
-                st.storage.save();
-            }
-            push_categories(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_cycle_line_vat(move |si, key| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
-                return;
-            };
-            let Some(current) = st.line_mut(si, li).map(|l| l.vat.clone()) else {
-                return;
-            };
-            let next = st.storage.data.cycle_line_vat(&current);
-            if let Some(line) = st.line_mut(si, li) {
-                line.vat = next.clone();
-                if line.recurring.is_some() {
-                    let name = line.name.clone();
-                    each_later(&mut st, si, &name, |other, _| other.vat = next.clone());
-                }
-            }
-            st.storage.save();
-            push_month(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_cycle_category_vat(move |id| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            if st.storage.data.cycle_category_vat(&id) {
-                st.storage.save();
-            }
-            push_categories(&w, &st);
-        });
-    }
+        }
+        push_categories(&w, &st);
+    }));
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
@@ -432,80 +368,40 @@ pub fn register(window: &AppWindow, state: &Shared) {
             push_categories(&w, &st);
         });
     }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_delete_vat_rate(move |id| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.data.delete_vat_rate(&id);
-            st.storage.save();
-            push_categories(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_delete_category(move |id| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.data.delete_category(&id);
-            st.storage.save();
-            push_details(&w, &st);
-            push_month(&w, &st);
-            push_categories(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_set_reminder_days(move |days| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.cfg.reminder_days = days.clamp(0, MAX_REMINDER_DAYS) as u32;
-            save_config(&st.storage.cfg);
-            notify::settings_changed(&st.storage);
-            push_details(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_set_reminder_hour(move |hour| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.cfg.reminder_hour = hour.rem_euclid(24) as u32;
-            save_config(&st.storage.cfg);
-            notify::settings_changed(&st.storage);
-            push_details(&w, &st);
-        });
-    }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        details.on_set_notify_enabled(move |enabled| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.cfg.notify_enabled = enabled;
-            save_config(&st.storage.cfg);
-            #[cfg(target_os = "android")]
-            if enabled {
-                notify::request_permission();
-            }
-            notify::settings_changed(&st.storage);
-            push_details(&w, &st);
-        });
-    }
+    details.on_delete_vat_rate(handler!(cx, |w, st, id| {
+        st.storage.data.delete_vat_rate(&id);
+        st.storage.save();
+        push_categories(&w, &st);
+    }));
+    details.on_delete_category(handler!(cx, |w, st, id| {
+        st.storage.data.delete_category(&id);
+        st.storage.save();
+        push_details(&w, &st);
+        push_month(&w, &st);
+        push_categories(&w, &st);
+    }));
+    details.on_set_reminder_days(handler!(cx, |w, st, days| {
+        st.storage.cfg.reminder_days = days.clamp(0, MAX_REMINDER_DAYS) as u32;
+        save_config(&st.storage.cfg);
+        notify::settings_changed(&st.storage);
+        push_details(&w, &st);
+    }));
+    details.on_set_reminder_hour(handler!(cx, |w, st, hour| {
+        st.storage.cfg.reminder_hour = hour.rem_euclid(24) as u32;
+        save_config(&st.storage.cfg);
+        notify::settings_changed(&st.storage);
+        push_details(&w, &st);
+    }));
+    details.on_set_notify_enabled(handler!(cx, |w, st, enabled| {
+        st.storage.cfg.notify_enabled = enabled;
+        save_config(&st.storage.cfg);
+        #[cfg(target_os = "android")]
+        if enabled {
+            notify::request_permission();
+        }
+        notify::settings_changed(&st.storage);
+        push_details(&w, &st);
+    }));
     {
         let state_ref = state.clone();
         details.on_test_reminder(move || notify::test(&lock(&state_ref).storage));
@@ -564,27 +460,19 @@ pub fn register(window: &AppWindow, state: &Shared) {
             sync::refresh(&w, &state_ref, None);
         });
     }
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        app_lock.on_set_password(move |current, new| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let lang = st.storage.cfg.lang.clone();
-            let stored = st.storage.cfg.locks.get(&st.storage.cfg.active);
-            if stored.is_some_and(|lock| !applock::verify(&current, &lock.hash)) {
-                show_toast(&w, &tr(&lang, "lock_wrong"));
-                return;
-            }
-            if change_password(&mut st, &current, &new).is_none() {
-                show_toast(&w, &tr(&lang, "t_error"));
-                return;
-            }
-            notify::refresh(&st.storage);
-            push_details(&w, &st);
-            show_toast(&w, &tr(&lang, "t_saved"));
-        });
-    }
+    app_lock.on_set_password(handler!(cx, |w, st, current, new| {
+        let lang = st.storage.cfg.lang.clone();
+        let stored = st.storage.cfg.locks.get(&st.storage.cfg.active);
+        if stored.is_some_and(|lock| !applock::verify(&current, &lock.hash)) {
+            show_toast(&w, &tr(&lang, "lock_wrong"));
+            return;
+        }
+        if change_password(&mut st, &current, &new).is_none() {
+            show_toast(&w, &tr(&lang, "t_error"));
+            return;
+        }
+        notify::refresh(&st.storage);
+        push_details(&w, &st);
+        show_toast(&w, &tr(&lang, "t_saved"));
+    }));
 }

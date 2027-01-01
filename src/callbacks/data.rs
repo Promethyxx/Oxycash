@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::AppWindow;
 use crate::callbacks::settings::save_file;
+use crate::callbacks::{Cx, handler};
 use crate::compute::{
     debts_for_export, move_debt_lines, recurrence_amounts, rename_debt, set_debt_months,
     sync_expenses_from_months,
@@ -147,101 +148,70 @@ fn pick_json(w: &AppWindow, lang: &str) -> Option<String> {
 }
 
 pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let cx = Cx::new(window, state);
     // ── Debts ─────────────────────────────────────────────────────────────────
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_debt(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let id = new_debt_id(st.storage.data.debts.len());
-            st.storage.data.debts.push(Debt {
-                id,
-                ..Debt::default()
-            });
-            st.storage.save();
-            push_debts(&w, &st);
+    window.on_add_debt(handler!(cx, |w, st| {
+        let id = new_debt_id(st.storage.data.debts.len());
+        st.storage.data.debts.push(Debt {
+            id,
+            ..Debt::default()
         });
-    }
+        st.storage.save();
+        push_debts(&w, &st);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_invoice(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let id = new_debt_id(st.storage.data.debts.len());
-            st.storage.data.debts.push(Debt {
-                id,
-                receivable: true,
-                ..Debt::default()
-            });
-            st.storage.save();
-            push_debts(&w, &st);
+    window.on_add_invoice(handler!(cx, |w, st| {
+        let id = new_debt_id(st.storage.data.debts.len());
+        st.storage.data.debts.push(Debt {
+            id,
+            receivable: true,
+            ..Debt::default()
         });
-    }
+        st.storage.save();
+        push_debts(&w, &st);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_delete_debt(move |key| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
-                return;
-            };
-            let i = idx as usize;
-            if i < st.storage.data.debts.len() {
-                let id = st.storage.data.debts[i].id.clone();
-                if !id.is_empty() {
-                    for m in st.storage.data.months.values_mut() {
-                        for lines in [
-                            &mut m.income,
-                            &mut m.withdrawals,
-                            &mut m.fixed,
-                            &mut m.variables,
-                        ] {
-                            for l in lines.iter_mut() {
-                                if l.debt_id.as_deref() == Some(id.as_str()) {
-                                    l.debt_id = None;
-                                }
+    window.on_delete_debt(handler!(cx, |w, st, key| {
+        let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+            return;
+        };
+        let i = idx as usize;
+        if i < st.storage.data.debts.len() {
+            let id = st.storage.data.debts[i].id.clone();
+            if !id.is_empty() {
+                for m in st.storage.data.months.values_mut() {
+                    for lines in [
+                        &mut m.income,
+                        &mut m.withdrawals,
+                        &mut m.fixed,
+                        &mut m.variables,
+                    ] {
+                        for l in lines.iter_mut() {
+                            if l.debt_id.as_deref() == Some(id.as_str()) {
+                                l.debt_id = None;
                             }
                         }
                     }
                 }
-                st.storage.data.debts.remove(i);
-                st.storage.save();
-                push_debts(&w, &st);
-                push_month(&w, &st);
             }
-        });
-    }
+            st.storage.data.debts.remove(i);
+            st.storage.save();
+            push_debts(&w, &st);
+            push_month(&w, &st);
+        }
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_update_debt_field(move |key, field, val| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
-                return;
-            };
-            if set_debt_field(&mut st, idx as usize, field.as_str(), val.to_string()) {
-                st.storage.save();
-                push_debts(&w, &st);
-                push_month(&w, &st);
-            }
-        });
-    }
+    window.on_update_debt_field(handler!(cx, |w, st, key, field, val| {
+        let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+            return;
+        };
+        if set_debt_field(&mut st, idx as usize, field.as_str(), val.to_string()) {
+            st.storage.save();
+            push_debts(&w, &st);
+            push_month(&w, &st);
+        }
+    }));
 
     {
         let state_ref = state.clone();
@@ -256,122 +226,96 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_debt_to_month(move |key, creditor, amounts| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
-                return;
-            };
-            let i = idx as usize;
-            if i >= st.storage.data.debts.len() {
-                return;
+    window.on_add_debt_to_month(handler!(cx, |w, st, key, creditor, amounts| {
+        let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+            return;
+        };
+        let i = idx as usize;
+        if i >= st.storage.data.debts.len() {
+            return;
+        }
+        let mut values = [Money::ZERO; 12];
+        for (m, part) in amounts.as_str().split(';').enumerate().take(12) {
+            if let Some(v) = money::parse(part) {
+                values[m] = v.max(Money::ZERO);
             }
-            let mut values = [Money::ZERO; 12];
-            for (m, part) in amounts.as_str().split(';').enumerate().take(12) {
-                if let Some(v) = money::parse(part) {
-                    values[m] = v.max(Money::ZERO);
-                }
-            }
-            let name = creditor.trim().to_string();
-            if !name.is_empty() {
-                st.storage.data.debts[i].creditor = name.clone();
-            }
-            let badge = tr(&st.storage.cfg.lang, "deb_badge");
-            set_debt_months(&mut st.storage.data, i, &values, &badge);
-            let id = st.storage.data.debts[i].id.clone();
-            if !name.is_empty() {
-                rename_debt(&mut st.storage.data, &id, &name);
-            }
-            st.collapse_lines(3);
-            st.ensure_expanded();
-            sync_expenses_from_months(&mut st);
-            st.storage.save();
-            push_month(&w, &st);
-            push_debts(&w, &st);
-            let msg = tr(&st.storage.cfg.lang, "t_updated");
-            show_toast(&w, &msg);
-        });
-    }
+        }
+        let name = creditor.trim().to_string();
+        if !name.is_empty() {
+            st.storage.data.debts[i].creditor = name.clone();
+        }
+        let badge = tr(&st.storage.cfg.lang, "deb_badge");
+        set_debt_months(&mut st.storage.data, i, &values, &badge);
+        let id = st.storage.data.debts[i].id.clone();
+        if !name.is_empty() {
+            rename_debt(&mut st.storage.data, &id, &name);
+        }
+        st.collapse_lines(3);
+        st.ensure_expanded();
+        st.save_lines();
+        push_month(&w, &st);
+        push_debts(&w, &st);
+        let msg = tr(&st.storage.cfg.lang, "t_updated");
+        show_toast(&w, &msg);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_apply_debt_recurrence(move |key, creditor, amount, freq, start| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
-                return;
-            };
-            let i = idx as usize;
-            let amt = match money::parse(&amount) {
-                Some(v) => v,
-                None => {
-                    let msg = tr(&st.storage.cfg.lang, "t_enter_amount");
-                    show_toast(&w, &msg);
-                    return;
-                }
-            };
-            let name = creditor.trim().to_string();
-            if i < st.storage.data.debts.len() && !name.is_empty() {
-                st.storage.data.debts[i].creditor = name.clone();
-            }
-            if i < st.storage.data.debts.len() && st.storage.data.debts[i].id.is_empty() {
-                st.storage.data.debts[i].id = new_debt_id(i);
-            }
-            let Some(values) = recurrence_amounts(
-                &st.storage.data,
-                i,
-                amt,
-                freq.max(1) as usize,
-                start.max(0) as usize,
-            ) else {
+    window.on_apply_debt_recurrence(handler!(cx, |w, st, key, creditor, amount, freq, start| {
+        let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+            return;
+        };
+        let i = idx as usize;
+        let amt = match money::parse(&amount) {
+            Some(v) => v,
+            None => {
                 let msg = tr(&st.storage.cfg.lang, "t_enter_amount");
                 show_toast(&w, &msg);
                 return;
-            };
-            let badge = tr(&st.storage.cfg.lang, "deb_badge");
-            set_debt_months(&mut st.storage.data, i, &values, &badge);
-            let id = st.storage.data.debts[i].id.clone();
-            if !name.is_empty() {
-                rename_debt(&mut st.storage.data, &id, &name);
             }
-            st.collapse_lines(3);
-            st.ensure_expanded();
-            sync_expenses_from_months(&mut st);
-            st.storage.save();
-            push_month(&w, &st);
-            push_debts(&w, &st);
-            let msg = tr(&st.storage.cfg.lang, "t_updated");
+        };
+        let name = creditor.trim().to_string();
+        if i < st.storage.data.debts.len() && !name.is_empty() {
+            st.storage.data.debts[i].creditor = name.clone();
+        }
+        if i < st.storage.data.debts.len() && st.storage.data.debts[i].id.is_empty() {
+            st.storage.data.debts[i].id = new_debt_id(i);
+        }
+        let Some(values) = recurrence_amounts(
+            &st.storage.data,
+            i,
+            amt,
+            freq.max(1) as usize,
+            start.max(0) as usize,
+        ) else {
+            let msg = tr(&st.storage.cfg.lang, "t_enter_amount");
             show_toast(&w, &msg);
-        });
-    }
+            return;
+        };
+        let badge = tr(&st.storage.cfg.lang, "deb_badge");
+        set_debt_months(&mut st.storage.data, i, &values, &badge);
+        let id = st.storage.data.debts[i].id.clone();
+        if !name.is_empty() {
+            rename_debt(&mut st.storage.data, &id, &name);
+        }
+        st.collapse_lines(3);
+        st.ensure_expanded();
+        st.save_lines();
+        push_month(&w, &st);
+        push_debts(&w, &st);
+        let msg = tr(&st.storage.cfg.lang, "t_updated");
+        show_toast(&w, &msg);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_export_debts(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let st = lock(&state_ref);
-            let list = debts_for_export(&st.storage.data);
-            let fname = format!("oxycash_debts_{}.json", st.storage.cfg.active);
-            let lang = st.storage.cfg.lang.clone();
-            drop(st);
-            if list.is_empty() {
-                show_toast(&w, &tr(&lang, "t_nothing"));
-                return;
-            }
-            save_file(&w, &lang, &fname, "json", debts_to_json(&list).as_bytes());
-        });
-    }
+    window.on_export_debts(handler!(cx, |w, st| {
+        let list = debts_for_export(&st.storage.data);
+        let fname = format!("oxycash_debts_{}.json", st.storage.cfg.active);
+        let lang = st.storage.cfg.lang.clone();
+        drop(st);
+        if list.is_empty() {
+            show_toast(&w, &tr(&lang, "t_nothing"));
+            return;
+        }
+        save_file(&w, &lang, &fname, "json", debts_to_json(&list).as_bytes());
+    }));
 
     {
         let state_ref = state.clone();
@@ -406,25 +350,17 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
     // ── Savings ───────────────────────────────────────────────────────────────
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_export_savings(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let st = lock(&state_ref);
-            let list = st.storage.data.savings.savings.clone();
-            let fname = format!("oxycash_savings_{}.json", st.storage.cfg.active);
-            let lang = st.storage.cfg.lang.clone();
-            drop(st);
-            if list.is_empty() {
-                show_toast(&w, &tr(&lang, "t_nothing"));
-                return;
-            }
-            save_file(&w, &lang, &fname, "json", savings_to_json(&list).as_bytes());
-        });
-    }
+    window.on_export_savings(handler!(cx, |w, st| {
+        let list = st.storage.data.savings.savings.clone();
+        let fname = format!("oxycash_savings_{}.json", st.storage.cfg.active);
+        let lang = st.storage.cfg.lang.clone();
+        drop(st);
+        if list.is_empty() {
+            show_toast(&w, &tr(&lang, "t_nothing"));
+            return;
+        }
+        save_file(&w, &lang, &fname, "json", savings_to_json(&list).as_bytes());
+    }));
 
     {
         let state_ref = state.clone();
@@ -454,227 +390,155 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_saving(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let label = tr(&st.storage.cfg.lang, "def_project");
-            st.storage.data.savings.savings.push(SavingsProject {
-                label,
-                ..SavingsProject::default()
-            });
+    window.on_add_saving(handler!(cx, |w, st| {
+        let label = tr(&st.storage.cfg.lang, "def_project");
+        st.storage.data.savings.savings.push(SavingsProject {
+            label,
+            ..SavingsProject::default()
+        });
+        st.storage.save();
+        push_savings(&w, &st);
+    }));
+
+    window.on_delete_saving(handler!(cx, |w, st, key| {
+        let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
+            return;
+        };
+        let i = idx as usize;
+        if i < st.storage.data.savings.savings.len() {
+            st.storage.data.savings.savings.remove(i);
             st.storage.save();
             push_savings(&w, &st);
-        });
-    }
+        }
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_delete_saving(move |key| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
-                return;
-            };
-            let i = idx as usize;
-            if i < st.storage.data.savings.savings.len() {
-                st.storage.data.savings.savings.remove(i);
-                st.storage.save();
-                push_savings(&w, &st);
-            }
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_update_saving_field(move |key, field, val| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
-                return;
-            };
-            let i = idx as usize;
-            if i < st.storage.data.savings.savings.len() {
-                let p = &mut st.storage.data.savings.savings[i];
-                let f: String = field.into();
-                let v: String = val.into();
-                match f.as_str() {
-                    "label" => p.label = v,
-                    "montant" => {
-                        if let Some(n) = money::parse(&v) {
-                            p.saved = n;
-                        }
+    window.on_update_saving_field(handler!(cx, |w, st, key, field, val| {
+        let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
+            return;
+        };
+        let i = idx as usize;
+        if i < st.storage.data.savings.savings.len() {
+            let p = &mut st.storage.data.savings.savings[i];
+            let f: String = field.into();
+            let v: String = val.into();
+            match f.as_str() {
+                "label" => p.label = v,
+                "montant" => {
+                    if let Some(n) = money::parse(&v) {
+                        p.saved = n;
                     }
-                    "cible" => {
-                        if let Some(n) = money::parse(&v) {
-                            p.target = n;
-                        }
-                    }
-                    _ => {}
                 }
-                st.storage.save();
-                push_savings(&w, &st);
-            }
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_toggle_saving(move |key| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
-                return;
-            };
-            let i = idx as usize;
-            if i < st.storage.data.savings.savings.len() {
-                st.storage.data.savings.savings[i].open = !st.storage.data.savings.savings[i].open;
-                st.storage.save();
-                push_savings(&w, &st);
-            }
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_saving_row(move |key| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some(pi) = st.saving_pos(&key).map(|i| i as i32) else {
-                return;
-            };
-            let i = pi as usize;
-            if i < st.storage.data.savings.savings.len() {
-                let name = tr(&st.storage.cfg.lang, "def_item");
-                st.storage.data.savings.savings[i].rows.push(SavingsRow {
-                    name,
-                    ..SavingsRow::default()
-                });
-                st.storage.data.savings.savings[i]
-                    .rows
-                    .sort_by_key(|a| a.name.to_lowercase());
-                st.storage.save();
-                push_savings(&w, &st);
-            }
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_delete_saving_row(move |project, row| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some((pi, ri)) = st.saving_row_pos(&project, &row) else {
-                return;
-            };
-            let p = pi;
-            let r = ri;
-            if p < st.storage.data.savings.savings.len()
-                && r < st.storage.data.savings.savings[p].rows.len()
-            {
-                st.storage.data.savings.savings[p].rows.remove(r);
-                st.storage.save();
-                push_savings(&w, &st);
-            }
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_update_saving_row_field(move |project, row, field, val| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let Some((pi, ri)) = st.saving_row_pos(&project, &row) else {
-                return;
-            };
-            let p = pi;
-            let r = ri;
-            if p < st.storage.data.savings.savings.len()
-                && r < st.storage.data.savings.savings[p].rows.len()
-            {
-                let row = &mut st.storage.data.savings.savings[p].rows[r];
-                let f: String = field.into();
-                let v: String = val.into();
-                match f.as_str() {
-                    "name" => {
-                        row.name = v;
-                        st.storage.data.savings.savings[p]
-                            .rows
-                            .sort_by_key(|a| a.name.to_lowercase());
+                "cible" => {
+                    if let Some(n) = money::parse(&v) {
+                        p.target = n;
                     }
-                    "montant" => {
-                        if let Some(n) = money::parse(&v) {
-                            row.saved = n;
-                        }
-                    }
-                    "cible" => {
-                        if let Some(n) = money::parse(&v) {
-                            row.target = n;
-                        }
-                    }
-                    _ => {}
                 }
-                st.storage.save();
-                push_savings(&w, &st);
+                _ => {}
             }
-        });
-    }
+            st.storage.save();
+            push_savings(&w, &st);
+        }
+    }));
+
+    window.on_toggle_saving(handler!(cx, |w, st, key| {
+        let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
+            return;
+        };
+        let i = idx as usize;
+        if i < st.storage.data.savings.savings.len() {
+            st.storage.data.savings.savings[i].open = !st.storage.data.savings.savings[i].open;
+            st.storage.save();
+            push_savings(&w, &st);
+        }
+    }));
+
+    window.on_add_saving_row(handler!(cx, |w, st, key| {
+        let Some(pi) = st.saving_pos(&key).map(|i| i as i32) else {
+            return;
+        };
+        let i = pi as usize;
+        if i < st.storage.data.savings.savings.len() {
+            let name = tr(&st.storage.cfg.lang, "def_item");
+            st.storage.data.savings.savings[i].rows.push(SavingsRow {
+                name,
+                ..SavingsRow::default()
+            });
+            st.storage.data.savings.savings[i]
+                .rows
+                .sort_by_key(|a| a.name.to_lowercase());
+            st.storage.save();
+            push_savings(&w, &st);
+        }
+    }));
+
+    window.on_delete_saving_row(handler!(cx, |w, st, project, row| {
+        let Some((pi, ri)) = st.saving_row_pos(&project, &row) else {
+            return;
+        };
+        let p = pi;
+        let r = ri;
+        if p < st.storage.data.savings.savings.len()
+            && r < st.storage.data.savings.savings[p].rows.len()
+        {
+            st.storage.data.savings.savings[p].rows.remove(r);
+            st.storage.save();
+            push_savings(&w, &st);
+        }
+    }));
+
+    window.on_update_saving_row_field(handler!(cx, |w, st, project, row, field, val| {
+        let Some((pi, ri)) = st.saving_row_pos(&project, &row) else {
+            return;
+        };
+        let p = pi;
+        let r = ri;
+        if p < st.storage.data.savings.savings.len()
+            && r < st.storage.data.savings.savings[p].rows.len()
+        {
+            let row = &mut st.storage.data.savings.savings[p].rows[r];
+            let f: String = field.into();
+            let v: String = val.into();
+            match f.as_str() {
+                "name" => {
+                    row.name = v;
+                    st.storage.data.savings.savings[p]
+                        .rows
+                        .sort_by_key(|a| a.name.to_lowercase());
+                }
+                "montant" => {
+                    if let Some(n) = money::parse(&v) {
+                        row.saved = n;
+                    }
+                }
+                "cible" => {
+                    if let Some(n) = money::parse(&v) {
+                        row.target = n;
+                    }
+                }
+                _ => {}
+            }
+            st.storage.save();
+            push_savings(&w, &st);
+        }
+    }));
 
     // ── Projection ─────────────────────────────────────────────────────────────
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_proj_bracket(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let line = st.storage.data.projection.next_line();
-            st.storage.data.projection.brackets.push(line);
+    window.on_add_proj_bracket(handler!(cx, |w, st| {
+        let line = st.storage.data.projection.next_line();
+        st.storage.data.projection.brackets.push(line);
+        st.storage.save();
+        push_projection(&w, &st);
+    }));
+
+    window.on_delete_proj_bracket(handler!(cx, |w, st, idx| {
+        let i = idx as usize;
+        if i < st.storage.data.projection.brackets.len() {
+            st.storage.data.projection.brackets.remove(i);
             st.storage.save();
             push_projection(&w, &st);
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_delete_proj_bracket(move |idx| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let i = idx as usize;
-            if i < st.storage.data.projection.brackets.len() {
-                st.storage.data.projection.brackets.remove(i);
-                st.storage.save();
-                push_projection(&w, &st);
-            }
-        });
-    }
+        }
+    }));
 
     // Typing is kept at once, without redrawing the field that has the focus.
     {
@@ -712,129 +576,73 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_set_proj_column_type(move |idx, kind| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            if let Some(column) = st.storage.data.projection.columns.get_mut(idx as usize) {
-                column.delta_type = kind.to_string();
-            }
-            st.storage.save();
-            push_projection(&w, &st);
-        });
-    }
+    window.on_set_proj_column_type(handler!(cx, |w, st, idx, kind| {
+        if let Some(column) = st.storage.data.projection.columns.get_mut(idx as usize) {
+            column.delta_type = kind.to_string();
+        }
+        st.storage.save();
+        push_projection(&w, &st);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_commit_projection(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.save();
-            push_projection(&w, &st);
-        });
-    }
+    window.on_commit_projection(handler!(cx, |w, st| {
+        st.storage.save();
+        push_projection(&w, &st);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_generate_via(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            if st.storage.data.projection.columns.is_empty() {
-                return;
-            }
-            st.storage.data.projection.generate();
-            st.storage.save();
-            push_projection(&w, &st);
-        });
-    }
+    window.on_generate_via(handler!(cx, |w, st| {
+        if st.storage.data.projection.columns.is_empty() {
+            return;
+        }
+        st.storage.data.projection.generate();
+        st.storage.save();
+        push_projection(&w, &st);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_clear_via(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.data.projection.brackets.clear();
-            st.storage.save();
-            push_projection(&w, &st);
-        });
-    }
+    window.on_clear_via(handler!(cx, |w, st| {
+        st.storage.data.projection.brackets.clear();
+        st.storage.save();
+        push_projection(&w, &st);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_add_proj_column(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let name = tr(&st.storage.cfg.lang, "def_item");
-            st.storage.data.projection.columns.push(ProjectionColumn {
-                name,
-                value: Money::ZERO,
-                is_income: false,
-                delta_type: "fixed".into(),
-                delta_val: 0.0,
-            });
+    window.on_add_proj_column(handler!(cx, |w, st| {
+        let name = tr(&st.storage.cfg.lang, "def_item");
+        st.storage.data.projection.columns.push(ProjectionColumn {
+            name,
+            value: Money::ZERO,
+            is_income: false,
+            delta_type: "fixed".into(),
+            delta_val: 0.0,
+        });
+        for p in &mut st.storage.data.projection.brackets {
+            p.values.push(Money::ZERO);
+        }
+        st.storage.save();
+        push_projection(&w, &st);
+    }));
+
+    window.on_delete_proj_column(handler!(cx, |w, st, idx| {
+        let i = idx as usize;
+        if i < st.storage.data.projection.columns.len() {
+            st.storage.data.projection.columns.remove(i);
             for p in &mut st.storage.data.projection.brackets {
-                p.values.push(Money::ZERO);
+                if i < p.values.len() {
+                    p.values.remove(i);
+                }
             }
             st.storage.save();
             push_projection(&w, &st);
-        });
-    }
+        }
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_delete_proj_column(move |idx| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let i = idx as usize;
-            if i < st.storage.data.projection.columns.len() {
-                st.storage.data.projection.columns.remove(i);
-                for p in &mut st.storage.data.projection.brackets {
-                    if i < p.values.len() {
-                        p.values.remove(i);
-                    }
-                }
-                st.storage.save();
-                push_projection(&w, &st);
-            }
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_toggle_proj_column_income(move |idx| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let i = idx as usize;
-            if i < st.storage.data.projection.columns.len() {
-                st.storage.data.projection.columns[i].is_income =
-                    !st.storage.data.projection.columns[i].is_income;
-                st.storage.save();
-                push_projection(&w, &st);
-            }
-        });
-    }
+    window.on_toggle_proj_column_income(handler!(cx, |w, st, idx| {
+        let i = idx as usize;
+        if i < st.storage.data.projection.columns.len() {
+            st.storage.data.projection.columns[i].is_income =
+                !st.storage.data.projection.columns[i].is_income;
+            st.storage.save();
+            push_projection(&w, &st);
+        }
+    }));
 }
 
 /// What a number field holds, accepting a decimal comma and thousands separators.

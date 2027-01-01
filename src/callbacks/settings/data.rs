@@ -1,33 +1,19 @@
 use super::*;
+use crate::callbacks::{Cx, handler};
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let cx = Cx::new(window, state);
     // ── Backup / Data dir ─────────────────────────────────────────────────────
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_set_backup_local(move |val| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.set_backup_local(val);
-            w.set_settings_backup_local(val);
-        });
-    }
+    window.on_set_backup_local(handler!(cx, |w, st, val| {
+        st.storage.set_backup_local(val);
+        w.set_settings_backup_local(val);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_set_backup_webdav(move |val| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.set_backup_webdav(val);
-            w.set_settings_backup_webdav(val);
-        });
-    }
+    window.on_set_backup_webdav(handler!(cx, |w, st, val| {
+        st.storage.set_backup_webdav(val);
+        w.set_settings_backup_webdav(val);
+    }));
 
     {
         let state_ref = state.clone();
@@ -87,72 +73,48 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
     // ── Export / Import / Reset ───────────────────────────────────────────────
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_do_export(move |slug, year| {
-            let Some(w) = ww.upgrade() else {
+    window.on_do_export(handler!(cx, |w, st, slug, year| {
+        // Empty until something else than what is shown is picked
+        let slug = if slug.is_empty() {
+            st.storage.cfg.active.clone()
+        } else {
+            slug.to_string()
+        };
+        let lang = st.storage.cfg.lang.clone();
+        let locked = crate::security::crypt::locked(&slug);
+        let export = json_export(&st.storage, &slug, &year);
+        drop(st);
+        match export {
+            None if locked => show_toast(&w, &tr(&lang, "t_profile_locked")),
+            Some((file, json)) => save_file(&w, &lang, &file, "json", json.as_bytes()),
+            None => show_toast(&w, &tr(&lang, "t_nothing")),
+        }
+    }));
+
+    window.on_do_export_report(handler!(cx, |w, st| {
+        let lang = st.storage.cfg.lang.clone();
+        let year = st.storage.cfg.year;
+        let bytes = crate::accounting::report::build(&st.storage.data, &lang, year);
+        let file = format!("Oxycash_{}_{year}.xlsx", st.storage.active_profile().slug);
+        drop(st);
+        let bytes = match bytes {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e));
                 return;
-            };
-            let st = lock(&state_ref);
-            // Empty until something else than what is shown is picked
-            let slug = if slug.is_empty() {
-                st.storage.cfg.active.clone()
-            } else {
-                slug.to_string()
-            };
-            let lang = st.storage.cfg.lang.clone();
-            let locked = crate::security::crypt::locked(&slug);
-            let export = json_export(&st.storage, &slug, &year);
-            drop(st);
-            match export {
-                None if locked => show_toast(&w, &tr(&lang, "t_profile_locked")),
-                Some((file, json)) => save_file(&w, &lang, &file, "json", json.as_bytes()),
-                None => show_toast(&w, &tr(&lang, "t_nothing")),
             }
-        });
-    }
+        };
+        save_file(&w, &lang, &file, "xlsx", &bytes);
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_do_export_report(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let st = lock(&state_ref);
-            let lang = st.storage.cfg.lang.clone();
-            let year = st.storage.cfg.year;
-            let bytes = crate::accounting::report::build(&st.storage.data, &lang, year);
-            let file = format!("Oxycash_{}_{year}.xlsx", st.storage.active_profile().slug);
-            drop(st);
-            let bytes = match bytes {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    show_toast(&w, &format!("{}: {}", tr(&lang, "t_error"), e));
-                    return;
-                }
-            };
-            save_file(&w, &lang, &file, "xlsx", &bytes);
-        });
-    }
-
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_do_export_csv(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let st = lock(&state_ref);
-            let lang = st.storage.cfg.lang.clone();
-            let year = st.storage.cfg.year;
-            let text = crate::accounting::report::csv(&st.storage.data, &lang);
-            let file = format!("Oxycash_{}_{year}.csv", st.storage.active_profile().slug);
-            drop(st);
-            save_file(&w, &lang, &file, "csv", text.as_bytes());
-        });
-    }
+    window.on_do_export_csv(handler!(cx, |w, st| {
+        let lang = st.storage.cfg.lang.clone();
+        let year = st.storage.cfg.year;
+        let text = crate::accounting::report::csv(&st.storage.data, &lang);
+        let file = format!("Oxycash_{}_{year}.csv", st.storage.active_profile().slug);
+        drop(st);
+        save_file(&w, &lang, &file, "csv", text.as_bytes());
+    }));
 
     {
         let state_ref = state.clone();
@@ -213,26 +175,18 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_do_reset(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            if !st.storage.reset() {
-                show_toast(&w, &tr(&st.storage.cfg.lang, "t_error"));
-                return;
-            }
-            push_month(&w, &st);
-            push_charts(&w, &st);
-            push_debts(&w, &st);
-            push_savings(&w, &st);
-            push_expenses(&w, &st);
-            push_projection(&w, &st);
-            crate::push::push_rebates(&w, &st);
-            show_toast(&w, &tr(&st.storage.cfg.lang, "t_reset_done"));
-        });
-    }
+    window.on_do_reset(handler!(cx, |w, st| {
+        if !st.storage.reset() {
+            show_toast(&w, &tr(&st.storage.cfg.lang, "t_error"));
+            return;
+        }
+        push_month(&w, &st);
+        push_charts(&w, &st);
+        push_debts(&w, &st);
+        push_savings(&w, &st);
+        push_expenses(&w, &st);
+        push_projection(&w, &st);
+        crate::push::push_rebates(&w, &st);
+        show_toast(&w, &tr(&st.storage.cfg.lang, "t_reset_done"));
+    }));
 }

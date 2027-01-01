@@ -1,6 +1,8 @@
 use super::*;
+use crate::callbacks::{Cx, handler};
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let cx = Cx::new(window, state);
     // ── Currency / Lang / Theme / Font ────────────────────────────────────────
 
     {
@@ -28,42 +30,26 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_save_currency(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            let cur: String = w.get_settings_currency_edit().into();
-            st.storage.set_currency(&cur);
-            w.set_currency(st.storage.cfg.currency.clone().into());
-            push_currencies(&w, &st);
-            show_toast(&w, &tr(&st.storage.cfg.lang, "t_currency_saved"));
-        });
-    }
+    window.on_save_currency(handler!(cx, |w, st| {
+        let cur: String = w.get_settings_currency_edit().into();
+        st.storage.set_currency(&cur);
+        w.set_currency(st.storage.cfg.currency.clone().into());
+        push_currencies(&w, &st);
+        show_toast(&w, &tr(&st.storage.cfg.lang, "t_currency_saved"));
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_set_lang(move |code| {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.set_lang(&code);
-            fonts::prefer(i18n::resolve(&code));
-            push_i18n(&w, &code);
-            push_month(&w, &st);
-            push_charts(&w, &st);
-            push_debts(&w, &st);
-            push_savings(&w, &st);
-            push_expenses(&w, &st);
-            push_projection(&w, &st);
-            push_settings(&w, &st);
-        });
-    }
+    window.on_set_lang(handler!(cx, |w, st, code| {
+        st.storage.set_lang(&code);
+        fonts::prefer(i18n::resolve(&code));
+        push_i18n(&w, &code);
+        push_month(&w, &st);
+        push_charts(&w, &st);
+        push_debts(&w, &st);
+        push_savings(&w, &st);
+        push_expenses(&w, &st);
+        push_projection(&w, &st);
+        push_settings(&w, &st);
+    }));
 
     {
         let ww = window.as_weak();
@@ -77,47 +63,31 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
         });
     }
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_font_scale_down(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.cfg.font_scale = (st.storage.cfg.font_scale - 2).max(-6);
-            save_config(&st.storage.cfg);
-            Palette::get(&w).set_font_offset(st.storage.cfg.font_scale as f32);
-            show_toast(
-                &w,
-                &format!(
-                    "{} {}",
-                    tr(&st.storage.cfg.lang, "t_font"),
-                    st.storage.cfg.font_scale
-                ),
-            );
-        });
-    }
+    window.on_font_scale_down(handler!(cx, |w, st| {
+        st.storage.cfg.font_scale = (st.storage.cfg.font_scale - 2).max(-6);
+        save_config(&st.storage.cfg);
+        Palette::get(&w).set_font_offset(st.storage.cfg.font_scale as f32);
+        show_toast(
+            &w,
+            &format!(
+                "{} {}",
+                tr(&st.storage.cfg.lang, "t_font"),
+                st.storage.cfg.font_scale
+            ),
+        );
+    }));
 
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_font_scale_up(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.cfg.font_scale = (st.storage.cfg.font_scale + 2).min(8);
-            save_config(&st.storage.cfg);
-            Palette::get(&w).set_font_offset(st.storage.cfg.font_scale as f32);
-            show_toast(
-                &w,
-                &format!(
-                    "{} +{}",
-                    tr(&st.storage.cfg.lang, "t_font"),
-                    st.storage.cfg.font_scale
-                ),
-            );
-        });
-    }
+    window.on_font_scale_up(handler!(cx, |w, st| {
+        st.storage.cfg.font_scale = (st.storage.cfg.font_scale + 2).min(8);
+        save_config(&st.storage.cfg);
+        Palette::get(&w).set_font_offset(st.storage.cfg.font_scale as f32);
+        show_toast(
+            &w,
+            &format!(
+                "{} +{}",
+                tr(&st.storage.cfg.lang, "t_font"),
+                st.storage.cfg.font_scale
+            ),
+        );
+    }));
 }

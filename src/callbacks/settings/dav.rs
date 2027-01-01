@@ -1,6 +1,8 @@
 use super::*;
+use crate::callbacks::{Cx, handler};
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
+    let cx = Cx::new(window, state);
     // ── WebDAV1 ───────────────────────────────────────────────────────────────
 
     // Save + reconnect DAV1
@@ -124,26 +126,18 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     }
 
     // Clear DAV1
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_clear_dav(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.save_dav_config("", "", "");
-            st.storage.dav_ok = false;
-            w.set_settings_dav_url("".into());
-            w.set_settings_dav_user("".into());
-            w.set_settings_dav_pass("".into());
-            w.set_settings_dav_status(tr(&st.storage.cfg.lang, "t_config_cleared").into());
-            w.set_sync_status(status_str(st.storage.status()).into());
-            push_settings(&w, &st);
-            crate::push::push_categories(&w, &st);
-            show_toast(&w, &tr(&st.storage.cfg.lang, "t_config_cleared"));
-        });
-    }
+    window.on_clear_dav(handler!(cx, |w, st| {
+        st.storage.save_dav_config("", "", "");
+        st.storage.dav_ok = false;
+        w.set_settings_dav_url("".into());
+        w.set_settings_dav_user("".into());
+        w.set_settings_dav_pass("".into());
+        w.set_settings_dav_status(tr(&st.storage.cfg.lang, "t_config_cleared").into());
+        w.set_sync_status(status_str(st.storage.status()).into());
+        push_settings(&w, &st);
+        crate::push::push_categories(&w, &st);
+        show_toast(&w, &tr(&st.storage.cfg.lang, "t_config_cleared"));
+    }));
 
     // ── WebDAV2 ───────────────────────────────────────────────────────────────
 
@@ -265,24 +259,16 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     }
 
     // Clear DAV2
-    {
-        let state_ref = state.clone();
-        let ww = window.as_weak();
-        window.on_clear_dav2(move || {
-            let Some(w) = ww.upgrade() else {
-                return;
-            };
-            let mut st = lock(&state_ref);
-            st.storage.save_dav2_config("", "", "", false);
-            w.set_settings_dav2_url("".into());
-            w.set_settings_dav2_user("".into());
-            w.set_settings_dav2_pass("".into());
-            w.set_settings_dav2_enabled(false);
-            w.set_settings_dav2_status(tr(&st.storage.cfg.lang, "t_config_cleared").into());
-            show_toast(
-                &w,
-                &format!("2 · {}", tr(&st.storage.cfg.lang, "t_config_cleared")),
-            );
-        });
-    }
+    window.on_clear_dav2(handler!(cx, |w, st| {
+        st.storage.save_dav2_config("", "", "", false);
+        w.set_settings_dav2_url("".into());
+        w.set_settings_dav2_user("".into());
+        w.set_settings_dav2_pass("".into());
+        w.set_settings_dav2_enabled(false);
+        w.set_settings_dav2_status(tr(&st.storage.cfg.lang, "t_config_cleared").into());
+        show_toast(
+            &w,
+            &format!("2 · {}", tr(&st.storage.cfg.lang, "t_config_cleared")),
+        );
+    }));
 }

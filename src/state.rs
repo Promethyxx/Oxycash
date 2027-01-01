@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::cloud::webdav::log_dav;
+use crate::compute::sync_expenses_from_months;
 use crate::model::{Line, Month, Section, position_of};
 use crate::storage::Storage;
 
@@ -118,5 +119,13 @@ impl AppState {
 
     pub fn line_mut(&mut self, si: i32, li: i32) -> Option<&mut Line> {
         self.sec_lines_mut(si as usize).get_mut(li as usize)
+    }
+}
+
+impl AppState {
+    /// Keep a change to the lines of the months, and what is computed from them.
+    pub fn save_lines(&mut self) {
+        sync_expenses_from_months(self);
+        self.storage.save();
     }
 }
