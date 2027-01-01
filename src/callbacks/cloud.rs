@@ -1,5 +1,6 @@
 // oxycash-rs - callbacks/cloud.rs
 // Browser sign-in to Nextcloud, Dropbox, OneDrive and Google Drive.
+use crate::cloud::drive::Service;
 use crate::cloud::webdav::same_origin;
 use crate::error::Error;
 use slint::{ComponentHandle, Global};
@@ -14,8 +15,7 @@ use crate::settings::{backup_local, cloud_path};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::{show_toast, status_str};
 use crate::{
-    AppWindow, Details, SyncSeal, cloud::dropbox, cloud::google, cloud::nextcloud, cloud::oauth,
-    cloud::onedrive, cloud::sync, security::seal,
+    AppWindow, Details, SyncSeal, cloud::nextcloud, cloud::oauth, cloud::sync, security::seal,
 };
 
 pub const NEXTCLOUD: i32 = 0;
@@ -36,9 +36,7 @@ enum Connected {
         user: String,
         pass: String,
     },
-    Dropbox(String),
-    OneDrive(String),
-    Google(String),
+    Drive(Service, String),
 }
 
 #[cfg(not(target_os = "android"))]
@@ -121,40 +119,16 @@ fn sign_in_nextcloud(server: &str, attempt: u64) -> Result<Option<Connected>, Er
     Err("timeout".into())
 }
 
-fn sign_in_dropbox(attempt: u64) -> Result<Option<Connected>, Error> {
+fn sign_in_drive(attempt: u64, service: Service) -> Result<Option<Connected>, Error> {
     let client = make_client()?;
-    let api = dropbox::Api::default();
-    let login = oauth::start(&api.provider)?;
+    let drive = service.drive();
+    let login = oauth::start(drive.provider())?;
     open_browser(&login.url)?;
     let Some(code) = login.wait(GIVE_UP_AFTER, || cancelled(attempt))? else {
         return Ok(None);
     };
-    let token = login.finish(&api.provider, &client, &code)?;
-    Ok(Some(Connected::Dropbox(token)))
-}
-
-fn sign_in_onedrive(attempt: u64) -> Result<Option<Connected>, Error> {
-    let client = make_client()?;
-    let api = onedrive::Api::default();
-    let login = oauth::start(&api.provider)?;
-    open_browser(&login.url)?;
-    let Some(code) = login.wait(GIVE_UP_AFTER, || cancelled(attempt))? else {
-        return Ok(None);
-    };
-    let token = login.finish(&api.provider, &client, &code)?;
-    Ok(Some(Connected::OneDrive(token)))
-}
-
-fn sign_in_google(attempt: u64) -> Result<Option<Connected>, Error> {
-    let client = make_client()?;
-    let api = google::Api::default();
-    let login = oauth::start(&api.provider)?;
-    open_browser(&login.url)?;
-    let Some(code) = login.wait(GIVE_UP_AFTER, || cancelled(attempt))? else {
-        return Ok(None);
-    };
-    let token = login.finish(&api.provider, &client, &code)?;
-    Ok(Some(Connected::Google(token)))
+    let token = login.finish(drive.provider(), &client, &code)?;
+    Ok(Some(Connected::Drive(service, token)))
 }
 
 fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
@@ -176,20 +150,15 @@ fn apply(w: &AppWindow, state: &Arc<Mutex<AppState>>, connected: Connected) {
             st.storage.save_google_token("");
             st.storage.save_dav_config(&url, &user, &pass);
         }
-        Connected::Dropbox(token) => {
-            st.storage.save_onedrive_token("");
-            st.storage.save_google_token("");
-            st.storage.save_dropbox_token(&token);
-        }
-        Connected::OneDrive(token) => {
-            st.storage.save_dropbox_token("");
-            st.storage.save_google_token("");
-            st.storage.save_onedrive_token(&token);
-        }
-        Connected::Google(token) => {
-            st.storage.save_dropbox_token("");
-            st.storage.save_onedrive_token("");
-            st.storage.save_google_token(&token);
+        Connected::Drive(service, token) => {
+            for other in [Service::Dropbox, Service::OneDrive, Service::Google] {
+                let token = if other == service { &token } else { "" };
+                match other {
+                    Service::Dropbox => st.storage.save_dropbox_token(token),
+                    Service::OneDrive => st.storage.save_onedrive_token(token),
+                    Service::Google => st.storage.save_google_token(token),
+                }
+            }
         }
     }
     reload(w, state, st);
@@ -315,9 +284,9 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let weak = w.as_weak();
             std::thread::spawn(move || {
                 let result = match provider {
-                    DROPBOX => sign_in_dropbox(attempt),
-                    ONEDRIVE => sign_in_onedrive(attempt),
-                    GOOGLE => sign_in_google(attempt),
+                    DROPBOX => sign_in_drive(attempt, Service::Dropbox),
+                    ONEDRIVE => sign_in_drive(attempt, Service::OneDrive),
+                    GOOGLE => sign_in_drive(attempt, Service::Google),
                     _ => sign_in_nextcloud(&server, attempt),
                 };
                 let _ = slint::invoke_from_event_loop(move || {

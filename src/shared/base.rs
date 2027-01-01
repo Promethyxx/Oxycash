@@ -1,3 +1,4 @@
+use crate::cloud::drive::Service;
 use crate::cloud::remote::{SEEN_FILE, Target};
 use crate::cloud::webdav::log_dav;
 use crate::security::crypt;
@@ -18,9 +19,9 @@ pub fn target_key(cfg: &Config, slug: &str) -> Option<u64> {
 pub fn target_id(target: &Target) -> String {
     let name = match target {
         Target::Dav(_) => target.key(),
-        Target::Dropbox { folder, .. } => format!("dropbox {folder}"),
-        Target::OneDrive { folder, .. } => format!("onedrive {folder}"),
-        Target::Google { folder, .. } => format!("google {folder}"),
+        Target::Cloud {
+            service, folder, ..
+        } => format!("{} {folder}", service.name()),
     };
     let digest = Sha256::digest(name.as_bytes());
     digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
@@ -31,8 +32,16 @@ pub fn target_id(target: &Target) -> String {
 pub(super) fn legacy_base(target: &Target, mark: &str) -> bool {
     let mut hasher = DefaultHasher::new();
     target.key().hash(&mut hasher);
-    mark.parse::<u64>()
-        .is_ok_and(|mark| mark == hasher.finish() || matches!(target, Target::OneDrive { .. }))
+    mark.parse::<u64>().is_ok_and(|mark| {
+        mark == hasher.finish()
+            || matches!(
+                target,
+                Target::Cloud {
+                    service: Service::OneDrive,
+                    ..
+                }
+            )
+    })
 }
 
 pub(super) const SUCCESS_FILE: &str = "last_success";

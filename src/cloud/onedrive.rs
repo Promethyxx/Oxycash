@@ -173,6 +173,7 @@ pub fn rename(
     check(response)
 }
 
+#[cfg(test)]
 pub fn list(
     api: &Api,
     client: &Client,

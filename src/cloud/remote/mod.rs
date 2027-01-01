@@ -7,17 +7,15 @@ use std::sync::Mutex;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::cloud::dropbox::{self, Found};
+use crate::cloud::drive::Service;
+use crate::cloud::dropbox::Found;
 use crate::cloud::webdav::dav_adopt_folder;
 use crate::settings::{Config, DavProfile, old_folder};
 
-mod drive;
 mod files;
+mod helpers;
 mod index;
-use drive::{
-    file_path, get, google_get, google_put, inside, marker_body, onedrive_get, onedrive_put,
-    prune_dropbox, prune_google, prune_onedrive, put, slug_of,
-};
+use helpers::{file_path, get, inside, marker_body, prune, put, slug_of};
 
 const INDEX: &str = "oxycash_profiles.json";
 
@@ -102,17 +100,8 @@ pub enum Written {
 
 pub enum Target {
     Dav(DavProfile),
-    Dropbox {
-        token: String,
-        slug: String,
-        folder: String,
-    },
-    OneDrive {
-        token: String,
-        slug: String,
-        folder: String,
-    },
-    Google {
+    Cloud {
+        service: Service,
         token: String,
         slug: String,
         folder: String,
@@ -124,11 +113,7 @@ impl Target {
     pub fn key(&self) -> String {
         match self {
             Target::Dav(dp) => format!("{} {} {}", dp.dav_url, dp.dav_user, old_folder(&dp.folder)),
-            Target::Dropbox { token, folder, .. }
-            | Target::OneDrive { token, folder, .. }
-            | Target::Google { token, folder, .. } => {
-                format!("{token} {}", old_folder(folder))
-            }
+            Target::Cloud { token, folder, .. } => format!("{token} {}", old_folder(folder)),
         }
     }
 
@@ -140,16 +125,15 @@ impl Target {
         }
         match self {
             Target::Dav(dp) => dav_adopt_folder(client, dp, &old_folder(&dp.folder), cfg)?,
-            Target::Dropbox { token, folder, .. } => dropbox::adopt(
-                &dropbox::Api::default(),
-                client,
+            Target::Cloud {
+                service,
                 token,
-                &old_folder(folder),
                 folder,
-            )
-            .map_err(|e| e.context("dropbox"))?,
-            // OneDrive and Google Drive were added after the folder was renamed
-            Target::OneDrive { .. } | Target::Google { .. } => {}
+                ..
+            } => service
+                .drive()
+                .adopt(client, token, &old_folder(folder), folder)
+                .map_err(|e| e.context(service.name()))?,
         }
         if let Ok(mut adopted) = ADOPTED.lock() {
             adopted.insert(key);
@@ -164,9 +148,7 @@ impl Target {
     fn doc(&self) -> &str {
         match self {
             Target::Dav(dp) => &dp.slug,
-            Target::Dropbox { slug, .. }
-            | Target::OneDrive { slug, .. }
-            | Target::Google { slug, .. } => slug,
+            Target::Cloud { slug, .. } => slug,
         }
     }
 }

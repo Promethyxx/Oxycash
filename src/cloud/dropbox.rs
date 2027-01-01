@@ -200,6 +200,7 @@ pub fn adopt(
     }
 }
 
+#[cfg(test)]
 pub fn list(
     api: &Api,
     client: &Client,

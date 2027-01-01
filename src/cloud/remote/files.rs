@@ -2,9 +2,8 @@ use super::{
     Cache, DOUBTED, Expect, Known, Listing, PARALLEL_READS, SEEN, SEEN_FILE, Snapshot, Tags,
     Target, Written, file_path, inside, slug_of,
 };
-use crate::cloud::dropbox::{self, Found, Mode};
+use crate::cloud::dropbox::{Found, Mode};
 use crate::cloud::webdav::{dav_read, dav_versions, dav_write, log_dav};
-use crate::cloud::{google, onedrive};
 use crate::error::Error;
 use crate::security::{crypt, seal};
 use crate::settings::{Config, dav_filename, dav_marker_filename};
@@ -17,27 +16,15 @@ impl Target {
     pub(super) fn get_file(&self, client: &Client, path: &str) -> Result<Option<Found>, Error> {
         match self {
             Target::Dav(dp) => dav_read(client, dp, path),
-            Target::Dropbox { token, folder, .. } => dropbox::download(
-                &dropbox::Api::default(),
-                client,
+            Target::Cloud {
+                service,
                 token,
-                &inside(folder, path),
-            )
-            .map_err(|e| e.context("dropbox")),
-            Target::OneDrive { token, folder, .. } => onedrive::download(
-                &onedrive::Api::default(),
-                client,
-                token,
-                &inside(folder, path),
-            )
-            .map_err(|e| e.context("onedrive")),
-            Target::Google { token, folder, .. } => google::download(
-                &google::Api::default(),
-                client,
-                token,
-                &inside(folder, path),
-            )
-            .map_err(|e| e.context("google")),
+                folder,
+                ..
+            } => service
+                .drive()
+                .download(client, token, &inside(folder, path))
+                .map_err(|e| e.context(service.name())),
         }
     }
 
@@ -51,53 +38,26 @@ impl Target {
     ) -> Written {
         match self {
             Target::Dav(dp) => dav_write(client, dp, path, body, expect, cfg),
-            Target::Dropbox { token, folder, .. } => {
+            Target::Cloud {
+                service,
+                token,
+                folder,
+                ..
+            } => {
                 let mode = match expect {
                     Expect::Any => Mode::Overwrite,
                     Expect::Absent => Mode::Add,
-                    Expect::Version(rev) => Mode::Update(rev),
+                    Expect::Version(version) => Mode::Update(version),
                 };
                 let name = inside(folder, path);
-                let api = dropbox::Api::default();
-                match dropbox::replace(&api, client, token, &name, body, mode) {
+                match service.drive().replace(client, token, &name, body, mode) {
                     Ok(true) => Written::Done,
                     Ok(false) => Written::Conflict,
                     Err(e) => {
-                        log_dav(cfg, &format!("dropbox: upload {name} failed: {e}"));
-                        Written::Failed
-                    }
-                }
-            }
-            Target::OneDrive { token, folder, .. } => {
-                let mode = match expect {
-                    Expect::Any => Mode::Overwrite,
-                    Expect::Absent => Mode::Add,
-                    Expect::Version(revision) => Mode::Update(revision),
-                };
-                let name = inside(folder, path);
-                let api = onedrive::Api::default();
-                match onedrive::replace(&api, client, token, &name, body, mode) {
-                    Ok(true) => Written::Done,
-                    Ok(false) => Written::Conflict,
-                    Err(e) => {
-                        log_dav(cfg, &format!("onedrive: upload {name} failed: {e}"));
-                        Written::Failed
-                    }
-                }
-            }
-            Target::Google { token, folder, .. } => {
-                let mode = match expect {
-                    Expect::Any => Mode::Overwrite,
-                    Expect::Absent => Mode::Add,
-                    Expect::Version(revision) => Mode::Update(revision),
-                };
-                let name = inside(folder, path);
-                let api = google::Api::default();
-                match google::replace(&api, client, token, &name, body, mode) {
-                    Ok(true) => Written::Done,
-                    Ok(false) => Written::Conflict,
-                    Err(e) => {
-                        log_dav(cfg, &format!("google: upload {name} failed: {e}"));
+                        log_dav(
+                            cfg,
+                            &format!("{}: upload {name} failed: {e}", service.name()),
+                        );
                         Written::Failed
                     }
                 }
@@ -112,36 +72,14 @@ impl Target {
     ) -> Result<Vec<(String, Option<String>)>, Error> {
         match self {
             Target::Dav(dp) => dav_versions(client, dp, folder),
-            Target::Dropbox {
+            Target::Cloud {
+                service,
                 token,
                 folder: root,
                 ..
-            } => dropbox::versions(
-                &dropbox::Api::default(),
-                client,
-                token,
-                &inside(root, folder),
-            ),
-            Target::OneDrive {
-                token,
-                folder: root,
-                ..
-            } => onedrive::versions(
-                &onedrive::Api::default(),
-                client,
-                token,
-                &inside(root, folder),
-            ),
-            Target::Google {
-                token,
-                folder: root,
-                ..
-            } => google::versions(
-                &google::Api::default(),
-                client,
-                token,
-                &inside(root, folder),
-            ),
+            } => service
+                .drive()
+                .versions(client, token, &inside(root, folder)),
         }
     }
 

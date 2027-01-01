@@ -1,5 +1,6 @@
 // oxycash-rs - settings/cloud.rs
 use super::Config;
+use crate::cloud::drive::Service;
 use crate::cloud::remote::Target;
 
 pub const DAV_FOLDER: &str = "oxycash";
@@ -123,19 +124,22 @@ impl Config {
     pub fn targets(&self, slug: &str) -> Vec<Target> {
         let mut targets = Vec::new();
         if self.has_dropbox() {
-            targets.push(Target::Dropbox {
+            targets.push(Target::Cloud {
+                service: Service::Dropbox,
                 token: self.dropbox_token.clone(),
                 slug: slug.to_string(),
                 folder: data_folder(&self.folder),
             });
         } else if self.has_onedrive() {
-            targets.push(Target::OneDrive {
+            targets.push(Target::Cloud {
+                service: Service::OneDrive,
                 token: self.onedrive_token.clone(),
                 slug: slug.to_string(),
                 folder: data_folder(&self.folder),
             });
         } else if self.has_google() {
-            targets.push(Target::Google {
+            targets.push(Target::Cloud {
+                service: Service::Google,
                 token: self.google_token.clone(),
                 slug: slug.to_string(),
                 folder: data_folder(&self.folder),

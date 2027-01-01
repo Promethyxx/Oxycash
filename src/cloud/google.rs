@@ -245,6 +245,7 @@ pub fn rename(
     Ok(())
 }
 
+#[cfg(test)]
 /// The names directly inside a folder.
 pub fn list(
     api: &Api,
