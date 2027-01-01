@@ -1,28 +1,23 @@
 // oxycash-rs - callbacks/cloud.rs
 // Browser sign-in to Nextcloud, Dropbox, OneDrive and Google Drive.
+use crate::callbacks::sync::refresh;
 use crate::cloud::webdav::same_origin;
 use crate::error::Error;
+use crate::push::{DROPBOX, GOOGLE, NEXTCLOUD, ONEDRIVE};
 use crate::settings::{Account, Service};
 use slint::{ComponentHandle, Global};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::cloud::webdav::{log_dav, make_client};
+use crate::cloud::webdav::make_client;
 use crate::i18n::tr;
 use crate::push::push_settings;
+use crate::settings::log_dav;
 use crate::settings::{backup_local, cloud_path};
 use crate::state::{AppState, lock};
 use crate::ui_helpers::{show_toast, status_str};
-use crate::{
-    AppWindow, Details, SyncSeal, cloud::nextcloud, cloud::oauth, cloud::sync, security::seal,
-};
-
-pub const NEXTCLOUD: i32 = 0;
-pub const DROPBOX: i32 = 1;
-pub const WEBDAV: i32 = 2;
-pub const ONEDRIVE: i32 = 3;
-pub const GOOGLE: i32 = 4;
+use crate::{AppWindow, Details, SyncSeal, cloud::nextcloud, cloud::oauth, security::seal, sync};
 
 const GIVE_UP_AFTER: Duration = Duration::from_secs(10 * 60);
 const POLL_EVERY: Duration = Duration::from_secs(2);
@@ -161,7 +156,7 @@ fn reload(w: &AppWindow, state: &Arc<Mutex<AppState>>, mut st: MutexGuard<'_, Ap
     push_settings(w, &st);
     let lang = st.storage.cfg.lang.clone();
     drop(st);
-    sync::refresh(
+    refresh(
         w,
         state,
         Some(Box::new(move |w, ok| {
@@ -184,7 +179,7 @@ fn set_phrase(w: &AppWindow, state: &Arc<Mutex<AppState>>, phrase: Option<&str>)
     // Reads again what a missing passphrase had refused
     st.storage.load();
     drop(st);
-    sync::refresh(w, state, None);
+    refresh(w, state, None);
 }
 
 fn register_phrase(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
@@ -318,7 +313,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             w.set_sync_status(status_str(st.storage.status()).into());
             push_settings(&w, &st);
             drop(st);
-            sync::refresh(&w, &state, None);
+            refresh(&w, &state, None);
             show_toast(&w, &tr(&lang, "t_config_cleared"));
         });
     }

@@ -1,13 +1,14 @@
 use super::{
     Cache, DOUBTED, Expect, Known, Listing, PARALLEL_READS, SEEN, SEEN_FILE, Snapshot, Tags,
-    Target, Written, file_path, inside, slug_of,
+    Target, Written, file_path, inside, slug_of, target_id,
 };
 use crate::cloud::dropbox::{Found, Mode};
-use crate::cloud::webdav::{dav_read, dav_versions, dav_write, log_dav};
+use crate::cloud::webdav::{dav_read, dav_versions, dav_write};
 use crate::error::Error;
 use crate::security::{crypt, seal};
+use crate::settings::log_dav;
 use crate::settings::{Config, dav_filename, dav_marker_filename};
-use crate::{layout, shared, years};
+use crate::{layout, years};
 use reqwest::blocking::Client;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -110,11 +111,7 @@ impl Target {
 
     /// Where the files last read from this server are kept.
     pub(super) fn cache_file(&self, cfg: &Config) -> PathBuf {
-        shared::sync_dir(cfg, self.doc()).join(format!(
-            "{}{}.json",
-            SEEN_FILE,
-            shared::target_id(self)
-        ))
+        layout::sync_dir(cfg, self.doc()).join(format!("{}{}.json", SEEN_FILE, target_id(self)))
     }
 
     pub(super) fn cached(&self, cfg: &Config) -> Cache {

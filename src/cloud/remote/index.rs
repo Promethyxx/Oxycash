@@ -1,11 +1,12 @@
 use super::{INDEX, Target, get, inside, marker_body, prune, put, slug_of};
 use crate::cloud::webdav::{
     dav_backup_upload, dav_move_folder, dav_read_index, dav_rename, dav_write_index,
-    dav_write_marker, log_dav,
+    dav_write_marker,
 };
 use crate::layout;
 use crate::profiles::{ProfileEntry, parse_index};
 use crate::security::seal;
+use crate::settings::log_dav;
 use crate::settings::{Config, dav_filename, dav_marker_filename};
 use reqwest::blocking::Client;
 

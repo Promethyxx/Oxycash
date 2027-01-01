@@ -14,7 +14,7 @@ pub fn keep_unreadable(cfg: &Config, path: &std::path::Path) {
     let mut name = path.as_os_str().to_owned();
     name.push(format!(".corrupt-{}", ts_filename()));
     if let Err(e) = std::fs::copy(path, &name) {
-        crate::cloud::webdav::log_dav(cfg, &format!("keep {:?} failed: {}", path, e));
+        crate::settings::log_dav(cfg, &format!("keep {:?} failed: {}", path, e));
     }
 }
 
@@ -52,9 +52,7 @@ fn unlock_passwords(cfg: &mut Config) {
         }
         match secrets::load(account) {
             Ok(found) => *password = found.unwrap_or_default(),
-            Err(e) => {
-                crate::cloud::webdav::log_dav(&log, &format!("vault: read {account} failed: {e}"))
-            }
+            Err(e) => crate::settings::log_dav(&log, &format!("vault: read {account} failed: {e}")),
         }
     }
     unlock_account(cfg, &log);
@@ -66,10 +64,9 @@ fn unlock_passwords(cfg: &mut Config) {
                     cfg.sync_phrases.insert(profile.slug.clone(), phrase);
                 }
                 Ok(None) => {}
-                Err(e) => crate::cloud::webdav::log_dav(
-                    &log,
-                    &format!("vault: read {account} failed: {e}"),
-                ),
+                Err(e) => {
+                    crate::settings::log_dav(&log, &format!("vault: read {account} failed: {e}"))
+                }
             }
         }
     }
@@ -85,7 +82,7 @@ fn vault_token(log: &Config, service: Service) -> String {
     secrets::load(service.name())
         .inspect_err(|e| {
             let line = format!("vault: read {} failed: {e}", service.name());
-            crate::cloud::webdav::log_dav(log, &line);
+            crate::settings::log_dav(log, &line);
         })
         .ok()
         .flatten()
@@ -128,7 +125,7 @@ fn lock_passwords(cfg: &Config) -> Config {
     if let Some(account) = &mut stored.cloud
         && account.service == Service::OneDrive
     {
-        account.token = crate::cloud::oauth::latest(&account.token);
+        account.token = crate::security::renewed::latest(&account.token);
     }
     let account = stored
         .cloud
@@ -148,7 +145,7 @@ fn lock_passwords(cfg: &Config) -> Config {
         match secrets::save(account, password) {
             Ok(()) => password.clear(),
             Err(e) => {
-                crate::cloud::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
+                crate::settings::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
                 refused = true;
             }
         }
@@ -157,7 +154,7 @@ fn lock_passwords(cfg: &Config) -> Config {
         let account = secrets::sync_account(slug);
         secrets::save(&account, phrase)
             .inspect_err(|e| {
-                crate::cloud::webdav::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
+                crate::settings::log_dav(cfg, &format!("vault: save {account} failed: {e}"));
                 refused = true;
             })
             .is_err()
@@ -182,7 +179,7 @@ fn read_config(path: &std::path::Path) -> Config {
         }
         Err(e) => {
             let cfg = Config::default();
-            crate::cloud::webdav::log_dav(&cfg, &format!("config unreadable: {e}"));
+            crate::settings::log_dav(&cfg, &format!("config unreadable: {e}"));
             keep_unreadable(&cfg, path);
             cfg
         }
@@ -191,38 +188,6 @@ fn read_config(path: &std::path::Path) -> Config {
 
 pub fn load_config() -> Config {
     read_config(&default_conf_file())
-}
-
-/// Copy the profile files that the new folder does not have yet.
-pub fn copy_data_files(
-    slugs: &[String],
-    from: &std::path::Path,
-    to: &std::path::Path,
-) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for slug in slugs {
-        let folder = std::path::Path::new(crate::layout::FOLDER).join(slug);
-        let source = from.join(&folder);
-        if source.is_dir() {
-            copy_missing(&source, &to.join(folder))?;
-        }
-    }
-    Ok(())
-}
-
-fn copy_missing(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy_missing(&entry.path(), &target)?;
-        // A reference copy only holds for the folder it was made in
-        } else if !target.exists() && entry.file_name() != crate::shared::BASE_FILE {
-            std::fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
 }
 
 fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
@@ -244,7 +209,7 @@ fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
 
 pub fn save_config(cfg: &Config) {
     if let Err(e) = write_config(&default_conf_file(), cfg) {
-        crate::cloud::webdav::log_dav(cfg, &format!("config not saved: {e}"));
+        crate::settings::log_dav(cfg, &format!("config not saved: {e}"));
     }
 }
 
@@ -349,23 +314,6 @@ mod tests {
             0o700
         );
         std::fs::remove_dir_all(&dir)
-    }
-
-    #[test]
-    fn data_files_follow_the_folder_without_overwriting() -> std::io::Result<()> {
-        let root = std::env::temp_dir().join(format!("oxycash_dir_{}", std::process::id()));
-        let (from, to) = (root.join("from"), root.join("to"));
-        let (a, b) = ("profiles/a/2026/01.json", "profiles/b/config.json");
-        std::fs::create_dir_all(from.join("profiles/a/2026"))?;
-        std::fs::create_dir_all(from.join("profiles/b"))?;
-        std::fs::create_dir_all(to.join("profiles/b"))?;
-        std::fs::write(from.join(a), "old a")?;
-        std::fs::write(from.join(b), "old b")?;
-        std::fs::write(to.join(b), "kept")?;
-        copy_data_files(&["a".into(), "b".into()], &from, &to)?;
-        assert_eq!(std::fs::read_to_string(to.join(a))?, "old a");
-        assert_eq!(std::fs::read_to_string(to.join(b))?, "kept");
-        std::fs::remove_dir_all(root)
     }
 
     #[test]

@@ -5,8 +5,8 @@ use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 
 use crate::callbacks::{Cx, handler};
-use crate::cloud::sync::push_data;
 use crate::i18n::tr;
+use crate::push::push_data;
 use crate::push::push_settings;
 use crate::state::{AppState, lock};
 use crate::storage::{SyncStatus, on_write_failure};
@@ -91,7 +91,7 @@ fn show_closing(w: &AppWindow) {
 
 fn close_when_done(weak: Weak<AppWindow>, state: Arc<Mutex<AppState>>) {
     std::thread::spawn(move || {
-        crate::cloud::sync::flush();
+        crate::sync::flush();
         // Queued after what the flush brought back, which is then part of the backup
         let _ = slint::invoke_from_event_loop(move || {
             let Some(w) = weak.upgrade() else { return };

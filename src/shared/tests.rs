@@ -1,7 +1,8 @@
 use super::*;
 use crate::layout;
+use crate::layout::adopt_base;
+use crate::layout::base_file;
 use crate::settings::{Account, Service};
-use crate::shared::base::base_file;
 
 use std::collections::BTreeMap;
 

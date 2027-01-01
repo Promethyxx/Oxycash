@@ -4,20 +4,21 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use crate::cloud::merge::Conflict;
-use crate::cloud::sync;
-use crate::cloud::webdav::{log_dav, make_client, now_ts};
+use crate::cloud::webdav::{make_client, now_ts};
 use crate::layout;
+use crate::layout::copy_data_files;
 use crate::model::{AppData, apply_recurring};
-use crate::profiles::{ProfileEntry, ProfileSync, index_json, is_empty_data, merge, same_entries};
+use crate::profiles::{ProfileEntry, ProfileSync, is_empty_data};
 use crate::security::crypt;
 use crate::security::secrets;
-use crate::settings::copy_data_files;
+use crate::settings::log_dav;
 use crate::settings::{
     Config, Profile, backup_dir, backup_local, base_dir, load_config, save_config, slugify,
 };
 use crate::settings::{clean_folder, folder_within};
 use crate::shared::{self, SyncError, Synced};
-use crate::years::{self, BASE_YEAR, ProfileBundle};
+use crate::sync::{self, Remote};
+use crate::years::{self, BASE_YEAR, ProfileBundle, damaged_file};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SyncStatus {
@@ -55,12 +56,6 @@ pub struct Storage {
     pub damaged: Option<PathBuf>,
     /// What each save changed, as the budget before and after it
     pub history: Vec<(String, String)>,
-}
-
-pub enum Remote {
-    Synced(Vec<Synced>),
-    Failed(SyncError),
-    Skipped,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -109,45 +104,6 @@ fn backup_on_exit(cfg: &Config, shown: &[(String, String)]) {
             }
         }
     }
-}
-
-/// Merge the local profile list with the one on each server and publish the result.
-pub fn sync_profiles(client: &reqwest::blocking::Client, cfg: &Config) -> Option<ProfileSync> {
-    let servers: Vec<_> = cfg
-        .targets(&cfg.active)
-        .into_iter()
-        .filter(|target| target.adopt(client, cfg).is_ok())
-        .filter_map(|target| {
-            target
-                .read_index(client, cfg)
-                .ok()
-                .map(|index| (target, index))
-        })
-        .collect();
-    if servers.is_empty() {
-        return None;
-    }
-
-    let remote = servers
-        .iter()
-        .filter_map(|(_, index)| index.as_deref())
-        .fold(Vec::new(), |acc, index| merge(&acc, index));
-
-    // A default profile that cannot be read is not an unused one
-    let unused = !crypt::keyless("default")
-        && damaged_file(cfg, "default").is_none()
-        && is_empty_data(&layout::read(cfg, "default").unwrap_or_default());
-    let sync = ProfileSync::new(&cfg.entries(), &remote, unused);
-
-    for (target, index) in &servers {
-        if !index
-            .as_deref()
-            .is_some_and(|i| same_entries(i, &sync.entries))
-        {
-            target.write_index(client, &index_json(&sync.entries), cfg);
-        }
-    }
-    Some(sync)
 }
 
 impl Storage {
@@ -473,13 +429,6 @@ impl Storage {
     }
 
     // ── Import / Export / Reset ───────────────────────────────────────────────
-}
-
-/// The unreadable file of any year of a profile.
-fn damaged_file(cfg: &Config, slug: &str) -> Option<PathBuf> {
-    years::docs(cfg, slug)
-        .iter()
-        .find_map(|doc| layout::damaged(cfg, doc))
 }
 
 /// The profile a data file of the base or backup folder belongs to, under its present name.

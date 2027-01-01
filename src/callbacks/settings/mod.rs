@@ -1,11 +1,11 @@
 // oxycash-rs - callbacks/settings/mod.rs
 // Callbacks: WebDAV1/2 (save/test/clear), currency, language, theme, font scale,
 // profile management, backup toggles, data dir, export/import/reset.
+use crate::callbacks::sync::refresh;
 use crate::error::Error;
 use slint::{ComponentHandle, Global};
 use std::sync::{Arc, Mutex};
 
-use crate::cloud::sync;
 use crate::cloud::webdav::{dav_test_http, make_client};
 use crate::fonts;
 use crate::i18n::{self, tr};
@@ -119,7 +119,7 @@ fn import_folder(w: &AppWindow, state: &Arc<Mutex<AppState>>, dir: &std::path::P
     let slug = st.storage.import_profile(bundle);
     st.storage.switch_profile(&slug);
     drop(st);
-    sync::refresh(w, state, None);
+    refresh(w, state, None);
     show_toast(w, &tr(&lang, "t_import_ok"));
 }
 
@@ -147,7 +147,7 @@ fn import_year_folder(
         show_toast(w, &tr(&lang, "t_invalid"));
         return;
     }
-    sync::refresh(w, state, None);
+    refresh(w, state, None);
     show_toast(w, &tr(&lang, "t_import_ok"));
 }
 
@@ -180,7 +180,7 @@ fn import(w: &AppWindow, state: &Arc<Mutex<AppState>>, raw: &str, slug: &str, ye
         }
     }
     drop(st);
-    sync::refresh(w, state, None);
+    refresh(w, state, None);
     show_toast(w, &tr(&lang, "t_import_ok"));
 }
 

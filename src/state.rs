@@ -2,9 +2,9 @@
 // AppState: shared application state wrapped in Arc<Mutex<AppState>>.
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::cloud::webdav::log_dav;
 use crate::compute::sync_expenses_from_months;
 use crate::model::{Line, Month, Section, position_of};
+use crate::settings::log_dav;
 use crate::storage::Storage;
 
 pub type Shared = Arc<Mutex<AppState>>;
@@ -125,7 +125,7 @@ impl AppState {
 impl AppState {
     /// Keep a change to the lines of the months, and what is computed from them.
     pub fn save_lines(&mut self) {
-        sync_expenses_from_months(self);
+        sync_expenses_from_months(&mut self.storage.data);
         self.storage.save();
     }
 }

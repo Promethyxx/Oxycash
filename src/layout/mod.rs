@@ -6,15 +6,17 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::cloud::webdav::log_dav;
 use crate::model::{AppData, MONTHS};
 use crate::security::crypt;
+use crate::settings::log_dav;
 use crate::settings::{Config, backup_dir, base_dir, keep_unreadable};
-use crate::shared::BASE_FILE;
 use crate::years::{self, BASE_YEAR};
 
 #[cfg(any(test, not(target_os = "android")))]
+mod copy;
 mod import;
+mod reference;
+pub use copy::copy_data_files;
 #[cfg(test)]
 pub use import::export;
 #[cfg(not(target_os = "android"))]
@@ -25,6 +27,9 @@ pub use import::import_year_folder;
 pub use import::is_folder_entry;
 #[cfg(not(target_os = "android"))]
 pub use import::is_profile_folder;
+pub use reference::{
+    BASE_FILE, SEEN_FILE, adopt_base, base_file, forget_seen, move_file, sync_dir, sync_root,
+};
 
 /// The files of a document, named relative to the profile folder.
 pub type Files = BTreeMap<String, String>;
@@ -356,8 +361,7 @@ pub fn missing(cfg: &Config, doc: &str) -> Option<PathBuf> {
     }
     let gone = names(doc).into_iter().find(|name| !there(name))?;
     // A year that was never written misses its only file, unless it was synchronised
-    let written =
-        names(doc).iter().any(there) || crate::shared::sync_dir(cfg, doc).join(BASE_FILE).is_file();
+    let written = names(doc).iter().any(there) || sync_dir(cfg, doc).join(BASE_FILE).is_file();
     written.then(|| dir.join(gone))
 }
 
@@ -488,7 +492,7 @@ pub fn migrate(cfg: &Config) {
     // Moving the sync files does not need the key of a protected profile
     for profile in &cfg.profiles {
         for year in years::all() {
-            crate::shared::adopt_base(cfg, &years::doc(&profile.slug, year));
+            adopt_base(cfg, &years::doc(&profile.slug, year));
         }
     }
     for profile in cfg.profiles.iter().filter(|p| !crypt::keyless(&p.slug)) {

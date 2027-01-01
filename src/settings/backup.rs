@@ -43,7 +43,7 @@ fn prune_backups(cfg: &Config, dir: &std::path::Path, doc: &str) {
         .collect();
     for name in excess_backups(names, doc) {
         if let Err(e) = std::fs::remove_file(dir.join(&name)) {
-            crate::cloud::webdav::log_dav(cfg, &format!("backup {name} not removed: {e}"));
+            crate::settings::log_dav(cfg, &format!("backup {name} not removed: {e}"));
         }
     }
 }
@@ -78,9 +78,9 @@ pub fn backup_local(cfg: &Config, slug: &str, json: &str) {
     let dir = backup_dir(cfg);
     let _ = std::fs::create_dir_all(&dir);
     let fname = format!("oxycash_{}_{}.json", slug, ts_filename());
-    let profile = crate::years::split_doc(slug).0;
+    let profile = crate::model::split_doc(slug).0;
     if let Err(e) = crypt::write(profile, &dir.join(&fname), json) {
-        crate::cloud::webdav::log_dav(cfg, &format!("backup {fname} failed: {e}"));
+        crate::settings::log_dav(cfg, &format!("backup {fname} failed: {e}"));
     }
     prune_backups(cfg, &dir, slug);
 }

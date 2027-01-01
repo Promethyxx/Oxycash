@@ -3,13 +3,18 @@ use crate::settings::Service;
 use slint::{Global, ModelRc, SharedString, VecModel};
 
 use super::month::push_details;
-use crate::callbacks::cloud;
 use crate::cloud::nextcloud;
 use crate::i18n;
 use crate::model::Mode;
 use crate::state::AppState;
 use crate::years;
 use crate::{AppWindow, Choice, Details, ProfileItem, SyncSeal};
+
+pub const NEXTCLOUD: i32 = 0;
+pub const DROPBOX: i32 = 1;
+pub const WEBDAV: i32 = 2;
+pub const ONEDRIVE: i32 = 3;
+pub const GOOGLE: i32 = 4;
 
 const CURRENCIES: [(&str, &str); 10] = [
     ("$", "cur_usd"),
@@ -139,16 +144,16 @@ pub fn push_settings(window: &AppWindow, state: &AppState) {
     let service = cfg.service();
     let (provider, name) = if let Some(service) = service {
         match service {
-            Service::Dropbox => (cloud::DROPBOX, "Dropbox"),
-            Service::OneDrive => (cloud::ONEDRIVE, "OneDrive"),
-            Service::Google => (cloud::GOOGLE, "Google Drive"),
+            Service::Dropbox => (DROPBOX, "Dropbox"),
+            Service::OneDrive => (ONEDRIVE, "OneDrive"),
+            Service::Google => (GOOGLE, "Google Drive"),
         }
     } else if nextcloud_server.is_some() {
-        (cloud::NEXTCLOUD, "Nextcloud")
+        (NEXTCLOUD, "Nextcloud")
     } else if cfg.has_dav() {
-        (cloud::WEBDAV, "WebDAV")
+        (WEBDAV, "WebDAV")
     } else {
-        (cloud::NEXTCLOUD, "WebDAV")
+        (NEXTCLOUD, "WebDAV")
     };
     window.set_cloud_provider(provider);
     window.set_cloud_folder(cfg.folder.as_str().into());

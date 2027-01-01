@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::{AppData, apply_recurring};
+pub use crate::settings::ProfileEntry;
 use crate::settings::{Config, Profile, slugify};
 
 /// Slugs from a server end up in file names and URLs: rewrite them, drop the empty ones.
@@ -13,41 +14,6 @@ fn sane_entry(entry: &ProfileEntry) -> Option<ProfileEntry> {
         renamed_to: entry.renamed_to.as_deref().and_then(sane),
         ..entry.clone()
     })
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ProfileEntry {
-    pub slug: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub updated: u64,
-    #[serde(default)]
-    pub deleted: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub renamed_to: Option<String>,
-}
-
-impl ProfileEntry {
-    pub fn tombstone(slug: &str, updated: u64, renamed_to: Option<String>) -> Self {
-        Self {
-            slug: slug.into(),
-            name: String::new(),
-            updated,
-            deleted: true,
-            renamed_to,
-        }
-    }
-
-    fn live(profile: &Profile) -> Self {
-        Self {
-            slug: profile.slug.clone(),
-            name: profile.name.clone(),
-            updated: profile.updated,
-            deleted: false,
-            renamed_to: None,
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize)]

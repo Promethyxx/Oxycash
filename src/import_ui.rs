@@ -168,7 +168,7 @@ fn run(window: &AppWindow, state: &mut AppState, pending: &Pending) {
     }
     state.ensure_expanded();
     state.storage.save();
-    crate::cloud::sync::push_data(window, state);
+    crate::push::push_data(window, state);
     let lang = state.storage.cfg.lang.clone();
     show_toast(window, &format!("{}: {done}", tr(&lang, "imp_done")));
 }

@@ -1,19 +1,17 @@
-// The tree of the values changed on two devices at once, and the choice between them.
-use std::sync::{Arc, Mutex};
-
+// The tree of the values changed on two devices at once.
 use serde_json::Value;
-use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
+use slint::{Global, ModelRc, SharedString, VecModel};
 
 use crate::cloud::merge::{Conflict, Step};
 use crate::i18n::tr;
 use crate::money::Money;
-use crate::state::{AppState, lock};
+use crate::state::AppState;
 use crate::years;
 use crate::{AppWindow, ConflictRow, Conflicts};
 
-struct Entry {
-    doc: String,
-    conflict: Conflict,
+pub struct Entry {
+    pub doc: String,
+    pub conflict: Conflict,
     /// From the root of the tree down to the value
     names: Vec<String>,
 }
@@ -79,7 +77,7 @@ fn names(lang: &str, doc: &str, path: &[Step]) -> Vec<String> {
 }
 
 /// The pending conflicts in the order of the tree.
-fn entries(state: &AppState) -> Vec<Entry> {
+pub fn entries(state: &AppState) -> Vec<Entry> {
     let lang = &state.storage.cfg.lang;
     let mut entries: Vec<Entry> = state
         .storage
@@ -139,7 +137,7 @@ fn shown(state: &AppState, value: Option<&Value>, date: u64) -> String {
     }
 }
 
-pub fn push(window: &AppWindow, state: &AppState) {
+pub fn push_conflicts(window: &AppWindow, state: &AppState) {
     let entries = entries(state);
     let mut rows = Vec::new();
     let mut above: &[String] = &[];
@@ -173,47 +171,4 @@ pub fn push(window: &AppWindow, state: &AppState) {
     let global = Conflicts::get(window);
     global.set_count(entries.len() as i32);
     global.set_rows(ModelRc::new(VecModel::from(rows)));
-}
-
-fn settle(
-    window: &AppWindow,
-    state: &Arc<Mutex<AppState>>,
-    index: Option<usize>,
-    from_server: bool,
-) {
-    let mut st = lock(state);
-    if st.storage.syncing {
-        return;
-    }
-    let picked: Vec<_> = entries(&st)
-        .into_iter()
-        .enumerate()
-        .filter(|(i, _)| index.is_none_or(|wanted| wanted == *i))
-        .map(|(_, e)| (e.doc, e.conflict))
-        .collect();
-    st.storage.settle(&picked, from_server);
-    crate::cloud::sync::push_data(window, &mut st);
-    push(window, &st);
-}
-
-pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
-    let global = Conflicts::get(window);
-    {
-        let state = state.clone();
-        let weak = window.as_weak();
-        global.on_settle(move |index, from_server| {
-            if let (Some(w), Ok(index)) = (weak.upgrade(), usize::try_from(index)) {
-                settle(&w, &state, Some(index), from_server);
-            }
-        });
-    }
-    {
-        let state = state.clone();
-        let weak = window.as_weak();
-        global.on_settle_all(move |from_server| {
-            if let Some(w) = weak.upgrade() {
-                settle(&w, &state, None, from_server);
-            }
-        });
-    }
 }

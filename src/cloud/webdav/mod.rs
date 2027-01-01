@@ -5,7 +5,8 @@ use crate::error::Error;
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 use crate::i18n::tr;
-use crate::settings::{Config, DavProfile, base_dir, dav_filename, dav_marker_filename};
+use crate::settings::log_dav;
+use crate::settings::{Config, DavProfile, dav_filename, dav_marker_filename};
 
 mod backup;
 mod data;
@@ -21,8 +22,6 @@ const UA: &str = concat!("Oxycash/", env!("CARGO_PKG_VERSION"));
 
 /// A budget or an index is a few kilobytes: anything beyond this is an attack or a mistake.
 const MAX_REMOTE_BYTES: u64 = 32 * 1024 * 1024;
-const MAX_LOG_BYTES: u64 = 1024 * 1024;
-
 /// Read the body of a response, refusing oversized ones.
 pub fn limited_text(response: reqwest::blocking::Response) -> Result<String, Error> {
     read_limited(response, MAX_REMOTE_BYTES)
@@ -150,38 +149,6 @@ fn dav_marker_url(dp: &DavProfile) -> Option<String> {
 
 pub fn auth_header(user: &str, pw: &str) -> String {
     format!("Basic {}", STANDARD.encode(format!("{}:{}", user, pw)))
-}
-
-// ── Logging ───────────────────────────────────────────────────────────────────
-
-pub fn log_dav(cfg: &Config, msg: &str) {
-    let path = base_dir(cfg).join("dav.log");
-    let ts = jiff::ZonedDateTime::now()
-        .strftime("%Y-%m-%d %H:%M:%S")
-        .to_string();
-    let line = format!("[{}] {}\n", ts, msg);
-    let _ = std::fs::create_dir_all(base_dir(cfg));
-    // One rotation keeps the log from growing forever
-    if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_LOG_BYTES) {
-        let _ = std::fs::rename(&path, path.with_extension("log.1"));
-    }
-    let mut options = std::fs::OpenOptions::new();
-    options.create(true).append(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    if let Ok(mut f) = options.open(&path) {
-        // A log written by an earlier version may be readable by others
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
-        }
-        use std::io::Write;
-        let _ = f.write_all(line.as_bytes());
-    }
 }
 
 // ── Connection test ───────────────────────────────────────────────────────────

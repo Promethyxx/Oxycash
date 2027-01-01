@@ -9,17 +9,17 @@ use serde_json::Value;
 
 use crate::cloud::merge::{Conflict, merge, patch, split};
 use crate::cloud::remote::{Tags, Target, Written};
-use crate::cloud::webdav::log_dav;
 use crate::model::AppData;
 use crate::profiles::is_empty_data;
 use crate::settings::Config;
+use crate::settings::log_dav;
 use crate::years;
 
 mod base;
-pub use base::{
-    BASE_FILE, adopt_base, forget_base, last_success, move_base, sync_dir, sync_root, target_id,
-    target_key, write_base,
-};
+pub use crate::layout::sync_root;
+#[cfg(test)]
+pub use crate::layout::{BASE_FILE, sync_dir};
+pub use base::{forget_base, last_success, move_base, target_key, write_base};
 use base::{note_success, read_base};
 
 #[derive(Debug, Clone, Copy, PartialEq)]

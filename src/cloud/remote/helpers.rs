@@ -1,6 +1,6 @@
-use crate::cloud::webdav::log_dav;
 use crate::error::Error;
 use crate::settings::Service;
+use crate::settings::log_dav;
 use crate::settings::{Config, excess_backups};
 use crate::{layout, years};
 use reqwest::blocking::Client;

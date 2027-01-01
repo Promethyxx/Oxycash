@@ -1,4 +1,5 @@
 use super::*;
+use crate::callbacks::sync::refresh;
 use crate::callbacks::{Cx, handler};
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
@@ -25,7 +26,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             } else {
                 st.storage.switch_year(year);
                 drop(st);
-                sync::refresh(&w, &state_ref, None);
+                refresh(&w, &state_ref, None);
             }
         });
     }

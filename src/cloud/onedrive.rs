@@ -427,7 +427,7 @@ mod tests {
         api.provider.vault = Some(secrets::ONEDRIVE);
         let client = client()?;
         delete(&api, &client, "R-od-old", "a.json")?;
-        assert_eq!(oauth::latest("R-od-old"), "R-od-new");
+        assert_eq!(crate::security::renewed::latest("R-od-old"), "R-od-new");
         assert_eq!(
             secrets::load(secrets::ONEDRIVE)?,
             Some("R-od-new".to_string())

@@ -6,8 +6,9 @@ use crate::cloud::webdav::{
 use crate::error::Error;
 use crate::model::Line;
 use crate::settings::{Config, DavProfile};
-use crate::storage::{ProfileChange, Remote, Storage, sync_profiles};
-use crate::{cloud::remote::Expect, cloud::remote::Written, cloud::sync, shared::sync_data};
+use crate::storage::{ProfileChange, Storage};
+use crate::sync::{self, Remote, sync_profiles};
+use crate::{cloud::remote::Expect, cloud::remote::Written, shared::sync_data};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 

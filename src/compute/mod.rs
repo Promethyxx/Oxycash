@@ -2,9 +2,8 @@
 // Pure data computations: monthly summary and frais sync.
 use std::collections::HashMap;
 
-use crate::model::{ExpenseEntry, Line, MONTHS, Month};
+use crate::model::{AppData, ExpenseEntry, Line, MONTHS, Month};
 use crate::money::{Money, split};
-use crate::state::AppState;
 
 mod debts;
 pub use debts::{
@@ -91,13 +90,13 @@ pub fn compute_summary(m: &Month) -> MonthSummary {
 
 /// Rebuild the frais (expenses) table entirely from monthly budget lines.
 /// Called after any line mutation so the expenses tab stays in sync.
-pub fn sync_expenses_from_months(state: &mut AppState) {
+pub fn sync_expenses_from_months(data: &mut AppData) {
     let mut fixed: HashMap<String, [Money; 12]> = HashMap::new();
     let mut occasional: HashMap<String, [Money; 12]> = HashMap::new();
     let mut withdrawals: HashMap<String, [Money; 12]> = HashMap::new();
 
     for (mi, &mk) in MONTHS.iter().enumerate() {
-        let m = match state.storage.data.months.get(mk) {
+        let m = match data.months.get(mk) {
             Some(m) => m,
             None => continue,
         };
@@ -128,9 +127,9 @@ pub fn sync_expenses_from_months(state: &mut AppState) {
         v
     };
 
-    state.storage.data.expenses.fixed = to_vec(fixed);
-    state.storage.data.expenses.occasional = to_vec(occasional);
-    state.storage.data.expenses.withdrawals = to_vec(withdrawals);
+    data.expenses.fixed = to_vec(fixed);
+    data.expenses.occasional = to_vec(occasional);
+    data.expenses.withdrawals = to_vec(withdrawals);
 }
 
 // ── Debts ─────────────────────────────────────────────────────────────────────

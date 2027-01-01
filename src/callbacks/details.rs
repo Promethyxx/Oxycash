@@ -2,9 +2,8 @@
 // Callbacks: line details, categories, reminder delay, profile password.
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
+use crate::callbacks::sync::refresh;
 use crate::callbacks::{Cx, handler};
-use crate::cloud::sync;
-use crate::cloud::webdav::log_dav;
 use crate::compute::link_line_to_debt;
 use crate::i18n::tr;
 use crate::model::{KIND_CREDIT_CARD, KIND_DEBT, Line, MONTHS, Section, parse_due, shift_due};
@@ -12,6 +11,7 @@ use crate::platform::notify;
 use crate::push::{push_categories, push_debts, push_details, push_month};
 use crate::security::applock;
 use crate::security::crypt;
+use crate::settings::log_dav;
 use crate::settings::{ProfileLock, save_config, save_lock};
 use crate::state::{AppState, Shared, lock};
 use crate::ui_helpers::show_toast;
@@ -436,7 +436,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
                 opened(&st);
                 crate::push::show_tutorial_if_due(&w, &st);
                 drop(st);
-                sync::refresh(&w, &state_ref, None);
+                refresh(&w, &state_ref, None);
             }
         });
     }
@@ -457,7 +457,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
                 opened(&st);
             }
             drop(st);
-            sync::refresh(&w, &state_ref, None);
+            refresh(&w, &state_ref, None);
         });
     }
     app_lock.on_set_password(handler!(cx, |w, st, current, new| {

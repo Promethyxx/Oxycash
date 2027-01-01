@@ -1,5 +1,6 @@
 pub mod budget;
 pub mod cloud;
+pub mod conflicts;
 pub mod data;
 pub mod details;
 pub mod exercise;
@@ -7,6 +8,7 @@ pub mod misc;
 pub mod rates;
 pub mod rebates;
 pub mod settings;
+pub mod sync;
 
 use std::sync::Arc;
 

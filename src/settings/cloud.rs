@@ -1,7 +1,6 @@
 // oxycash-rs - settings/cloud.rs
 use super::Config;
 use super::{Account, Service};
-use crate::cloud::remote::Target;
 
 pub const DAV_FOLDER: &str = "oxycash";
 
@@ -76,7 +75,7 @@ pub fn cloud_path(url: &str, folder: &str, in_use: bool) -> String {
 }
 
 /// `oxycash` inside the chosen folder.
-pub(super) fn data_folder(chosen: &str) -> String {
+pub fn data_folder(chosen: &str) -> String {
     let folder = clean_folder(chosen);
     let mut parts: Vec<&str> = folder.split('/').filter(|p| !p.is_empty()).collect();
     if matches!(parts.last(), Some(&DAV_FOLDER | &OLD_DAV_FOLDER)) {
@@ -115,25 +114,6 @@ impl Config {
 
     pub fn service(&self) -> Option<Service> {
         self.account().map(|a| a.service)
-    }
-
-    /// Where a profile is synchronised: the main service first, then WebDAV 2.
-    pub fn targets(&self, slug: &str) -> Vec<Target> {
-        let mut targets = Vec::new();
-        if let Some(account) = self.account() {
-            targets.push(Target::Cloud {
-                service: account.service,
-                token: account.token.clone(),
-                slug: slug.to_string(),
-                folder: data_folder(&self.folder),
-            });
-        } else if self.has_dav() {
-            targets.push(Target::Dav(self.dav_profile(slug)));
-        }
-        if self.has_dav2() {
-            targets.push(Target::Dav(self.dav2_profile(slug)));
-        }
-        targets
     }
 
     /// Build a Profile-shaped struct for dav functions that expect credentials + slug.

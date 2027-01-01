@@ -1,10 +1,10 @@
 // oxycash-rs - oauth.rs
 // Browser sign-in (authorization code + PKCE) with a loopback redirect.
 use crate::error::Error;
+use crate::security::renewed;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::blocking::Client;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
@@ -18,9 +18,6 @@ const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><meta name=viewport 
 You can close this page and go back to the app.</p>";
 
 static ACCESS: Mutex<Vec<Access>> = Mutex::new(Vec::new());
-
-/// Refresh tokens a service replaced, by the one they replace.
-static RENEWED: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 struct Access {
     client_id: String,
@@ -226,22 +223,8 @@ fn token_request(
     serde_json::from_str(&text).map_err(|e| Error::Message(e.to_string()))
 }
 
-/// The refresh token to use in place of `refresh_token`, which a service may have replaced.
-pub fn latest(refresh_token: &str) -> String {
-    let renewed = RENEWED.lock().unwrap_or_else(|e| e.into_inner());
-    renewed
-        .get(refresh_token)
-        .map_or_else(|| refresh_token.to_string(), Clone::clone)
-}
-
 fn renew(provider: &Provider, old: &str, new: &str) {
-    {
-        let mut renewed = RENEWED.lock().unwrap_or_else(|e| e.into_inner());
-        for value in renewed.values_mut().filter(|v| v.as_str() == old) {
-            *value = new.to_string();
-        }
-        renewed.insert(old.to_string(), new.to_string());
-    }
+    renewed::record(old, new);
     if let Some(account) = provider.vault {
         let _ = crate::security::secrets::save(account, new);
     }
@@ -252,7 +235,7 @@ pub fn access_token(
     client: &Client,
     refresh_token: &str,
 ) -> Result<String, Error> {
-    let mut refresh_token = latest(refresh_token);
+    let mut refresh_token = renewed::latest(refresh_token);
     let mut cached = ACCESS.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
     cached.retain(|a| a.expires > now);

@@ -3,35 +3,18 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::RangeInclusive;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use crate::layout;
 use crate::model::{AppData, MONTHS, Section, detect_budget_year, shift_due};
+pub use crate::model::{BASE_YEAR, doc, split_doc};
 use crate::money::Money;
 use crate::settings::Config;
 
-/// The year of the data written before years existed, kept in the profile file.
-pub const BASE_YEAR: i16 = 2026;
-
 /// The years offered in the lists.
 const YEARS: RangeInclusive<i16> = 2000..=2040;
-
-/// The name under which a year of a profile is stored and synchronised.
-pub fn doc(slug: &str, year: i16) -> String {
-    if year == BASE_YEAR {
-        slug.to_string()
-    } else {
-        format!("{slug}-{year}")
-    }
-}
-
-/// The profile and the year behind a document name. Slugs never hold a `-`.
-pub fn split_doc(doc: &str) -> (&str, i16) {
-    doc.rsplit_once('-')
-        .and_then(|(slug, year)| Some((slug, year.parse().ok()?)))
-        .unwrap_or((doc, BASE_YEAR))
-}
 
 fn on_disk(cfg: &Config, slug: &str) -> impl Iterator<Item = i16> {
     YEARS.filter(move |&year| year != BASE_YEAR && layout::exists(cfg, &doc(slug, year)))
@@ -180,6 +163,13 @@ impl AppData {
         }
         next
     }
+}
+
+/// The unreadable file of any year of a profile.
+pub fn damaged_file(cfg: &Config, slug: &str) -> Option<PathBuf> {
+    docs(cfg, slug)
+        .iter()
+        .find_map(|doc| layout::damaged(cfg, doc))
 }
 
 #[cfg(test)]

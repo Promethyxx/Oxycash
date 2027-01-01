@@ -122,13 +122,13 @@ fn set_debt_field(st: &mut AppState, i: usize, f: DebtField, n: usize, v: String
             st.collapse_lines(si);
         }
         st.ensure_expanded();
-        sync_expenses_from_months(st);
+        sync_expenses_from_months(&mut st.storage.data);
     }
     if let Some((id, name)) = rename {
         rename_debt(&mut st.storage.data, &id, &name);
         st.collapse_lines(3);
         st.ensure_expanded();
-        sync_expenses_from_months(st);
+        sync_expenses_from_months(&mut st.storage.data);
     }
     true
 }

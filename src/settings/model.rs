@@ -2,7 +2,41 @@
 use serde::{Deserialize, Serialize};
 
 use crate::model::Tabs;
-use crate::profiles::ProfileEntry;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProfileEntry {
+    pub slug: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub updated: u64,
+    #[serde(default)]
+    pub deleted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renamed_to: Option<String>,
+}
+
+impl ProfileEntry {
+    pub fn tombstone(slug: &str, updated: u64, renamed_to: Option<String>) -> Self {
+        Self {
+            slug: slug.into(),
+            name: String::new(),
+            updated,
+            deleted: true,
+            renamed_to,
+        }
+    }
+
+    pub fn live(profile: &Profile) -> Self {
+        Self {
+            slug: profile.slug.clone(),
+            name: profile.name.clone(),
+            updated: profile.updated,
+            deleted: false,
+            renamed_to: None,
+        }
+    }
+}
 
 /// A service that can replace WebDAV as the main one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,7 +210,7 @@ fn default_lang() -> String {
 }
 
 fn default_year() -> i16 {
-    crate::years::BASE_YEAR
+    crate::model::BASE_YEAR
 }
 
 fn default_month_start() -> u8 {

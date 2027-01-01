@@ -1,10 +1,10 @@
 use slint::{Global, Model};
 
-use crate::cloud::sync_tests::{config, device, open};
 use crate::cloud::test_dav::Server;
 use crate::model::{Line, Mode};
 use crate::money::{self, Money};
 use crate::state::lock;
+use crate::sync_tests::{config, device, open};
 use crate::ui_tests::App;
 use crate::{
     AppLock, ColumnField, Conflicts, DebtExtra, DebtField, Details, Rates, Rebates, SavingField,
@@ -439,7 +439,7 @@ fn a_server_is_saved_then_forgotten() -> Outcome {
     w.set_settings_dav2_enabled(true);
     w.invoke_save_dav2();
     w.invoke_save_requested();
-    crate::cloud::sync::flush();
+    crate::sync::flush();
     assert!(!main.paths().is_empty());
     assert!(!extra.paths().is_empty());
 
@@ -622,7 +622,7 @@ fn two_different_values_are_settled_from_the_screen() -> Outcome {
     w.set_settings_dav_pass("p".into());
     w.invoke_save_dav();
     w.invoke_update_bank(FIXED, "#0".into(), "100".into());
-    crate::cloud::sync::flush();
+    crate::sync::flush();
     open(&mut lock(&app.state).storage)?;
 
     let mut other = device(config(&server, "conflict-other"));
@@ -630,16 +630,16 @@ fn two_different_values_are_settled_from_the_screen() -> Outcome {
     let month = other.data.months.get_mut("MAR").ok_or("MAR")?;
     month.fixed.first_mut().ok_or("line")?.bank = amount("200");
     other.save();
-    crate::cloud::sync::flush();
+    crate::sync::flush();
     server.store().refuse = Some(500);
     w.invoke_update_bank(FIXED, "#0".into(), "300".into());
-    crate::cloud::sync::flush();
+    crate::sync::flush();
     server.store().refuse = None;
     {
         let mut st = lock(&app.state);
         open(&mut st.storage)?;
         assert!(!st.storage.pending_conflicts().is_empty());
-        crate::cloud::conflicts::push(w, &st);
+        crate::push::push_conflicts(w, &st);
     }
     let screen = Conflicts::get(w);
     screen.invoke_settle(0, true);

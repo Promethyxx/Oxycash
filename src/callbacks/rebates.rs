@@ -50,7 +50,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
                 None => st.storage.data.rebates.push(rule),
             }
             st.storage.save();
-            sync_expenses_from_months(&mut st);
+            sync_expenses_from_months(&mut st.storage.data);
             push_rebates(&w, &st);
             push_month(&w, &st);
         }
@@ -62,7 +62,7 @@ pub fn register(window: &AppWindow, state: &Shared) {
         }
         st.storage.data.rebates.remove(row);
         st.storage.save();
-        sync_expenses_from_months(&mut st);
+        sync_expenses_from_months(&mut st.storage.data);
         push_rebates(&w, &st);
         push_month(&w, &st);
     }));

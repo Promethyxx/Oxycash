@@ -108,7 +108,7 @@ fn load_demo(st: &mut crate::state::AppState) {
     ]))
     .unwrap_or_default();
     data.tutorial = Some(false);
-    sync_expenses_from_months(st);
+    sync_expenses_from_months(&mut st.storage.data);
 }
 
 const TABS: [Option<Tab>; 3] = [None, Some(Tab::Expenses), Some(Tab::Charts)];

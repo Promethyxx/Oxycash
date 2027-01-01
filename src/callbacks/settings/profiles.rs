@@ -1,4 +1,5 @@
 use super::*;
+use crate::callbacks::sync::refresh;
 use crate::security::crypt;
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
@@ -18,7 +19,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 st.storage.switch_profile(&slug);
                 crate::push::show_tutorial_if_due(&w, &st);
                 drop(st);
-                sync::refresh(&w, &state_ref, None);
+                refresh(&w, &state_ref, None);
             }
         });
     }
@@ -69,7 +70,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 st.storage.delete_profile(&slug);
                 st.storage.load();
                 drop(st);
-                sync::refresh(&w, &state_ref, None);
+                refresh(&w, &state_ref, None);
                 show_toast(&w, &tr(&lang_of(&state_ref), "t_profile_deleted"));
             }
         });
@@ -99,7 +100,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 .apply_mode(mode);
             st.storage.save();
             drop(st);
-            sync::refresh(&w, &state_ref, None);
+            refresh(&w, &state_ref, None);
             show_toast(
                 &w,
                 &format!("{} : {}", tr(&lang_of(&state_ref), "t_profile_created"), n),
@@ -123,7 +124,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             // (month keys are JAN/FEB/... not slug-based)
             st.storage.load();
             drop(st);
-            sync::refresh(&w, &state_ref, None);
+            refresh(&w, &state_ref, None);
             show_toast(
                 &w,
                 &format!("{} : {}", tr(&lang_of(&state_ref), "t_profile_renamed"), n),

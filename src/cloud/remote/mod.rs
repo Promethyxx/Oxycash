@@ -6,16 +6,52 @@ use std::sync::Mutex;
 
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::cloud::dropbox::Found;
 use crate::cloud::webdav::dav_adopt_folder;
+use crate::layout::SEEN_FILE;
 use crate::settings::Service;
-use crate::settings::{Config, DavProfile, old_folder};
+use crate::settings::{Config, DavProfile, data_folder, old_folder};
 
 mod files;
 mod helpers;
 mod index;
 use helpers::{file_path, get, inside, marker_body, prune, put, slug_of};
+
+impl Config {
+    /// Where a profile is synchronised: the main service first, then WebDAV 2.
+    pub fn targets(&self, slug: &str) -> Vec<Target> {
+        let mut targets = Vec::new();
+        if let Some(account) = self.account() {
+            targets.push(Target::Cloud {
+                service: account.service,
+                token: account.token.clone(),
+                slug: slug.to_string(),
+                folder: data_folder(&self.folder),
+            });
+        } else if self.has_dav() {
+            targets.push(Target::Dav(self.dav_profile(slug)));
+        }
+        if self.has_dav2() {
+            targets.push(Target::Dav(self.dav2_profile(slug)));
+        }
+        targets
+    }
+}
+
+/// What a reference copy belongs to. It has to stay the same from one run and one build to
+/// the next, so it holds no sign-in token.
+pub fn target_id(target: &Target) -> String {
+    let name = match target {
+        Target::Dav(_) => target.key(),
+        Target::Cloud {
+            service, folder, ..
+        } => format!("{} {folder}", service.name()),
+    };
+    let digest = Sha256::digest(name.as_bytes());
+    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
 
 const INDEX: &str = "oxycash_profiles.json";
 
@@ -26,9 +62,6 @@ pub enum Expect {
     Absent,
     Version(String),
 }
-
-/// Name of the files holding what was last read from a server, before the server's mark.
-pub const SEEN_FILE: &str = "seen_";
 
 impl Cache {
     fn tags(&self) -> Tags {

@@ -1,5 +1,6 @@
 use super::*;
 use crate::Tab;
+use crate::callbacks::sync::refresh;
 use crate::callbacks::{Cx, handler};
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
@@ -30,7 +31,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             w.set_settings_backup_dir_display(st.storage.backup_dir_display().into());
             show_toast(&w, &tr(&st.storage.cfg.lang, "t_folder_saved"));
             drop(st);
-            sync::refresh(&w, &state_ref, None);
+            refresh(&w, &state_ref, None);
         });
     }
 
@@ -68,7 +69,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 return;
             };
             lock(&state_ref).storage.switch_year(year);
-            sync::refresh(&w, &state_ref, None);
+            refresh(&w, &state_ref, None);
         });
     }
 

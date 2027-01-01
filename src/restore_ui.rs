@@ -108,7 +108,7 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                 run(&w, &mut st, &pending);
             }
             drop(st);
-            crate::cloud::sync::refresh(&w, &state, None);
+            crate::callbacks::sync::refresh(&w, &state, None);
             Restore::get(&w).set_open(false);
         });
     }

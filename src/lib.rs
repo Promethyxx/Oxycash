@@ -35,6 +35,9 @@ mod shared;
 mod shots;
 mod state;
 mod storage;
+mod sync;
+#[cfg(test)]
+mod sync_tests;
 mod theme;
 mod ui_helpers;
 mod years;
@@ -60,7 +63,7 @@ fn android_main(app: slint::android::AndroidApp) {
         .map_err(|e| e.to_string())
         .and_then(|()| run().map_err(|e| e.to_string()));
     if let Err(e) = result {
-        cloud::webdav::log_dav(&settings::load_config(), &format!("start failed: {e}"));
+        settings::log_dav(&settings::load_config(), &format!("start failed: {e}"));
     }
 }
 
@@ -86,8 +89,8 @@ fn run() -> Result<(), slint::PlatformError> {
 
     setup(&window, &state);
 
-    cloud::sync::watch(&window, &state);
-    cloud::sync::refresh(&window, &state, None);
+    callbacks::sync::watch(&window, &state);
+    callbacks::sync::refresh(&window, &state, None);
     let _reminders = platform::notify::watch();
     #[cfg(target_os = "android")]
     slint::Timer::single_shot(std::time::Duration::from_millis(800), || {
@@ -107,7 +110,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     // Initial data push
     {
         let mut st = lock(state);
-        sync_expenses_from_months(&mut st);
+        sync_expenses_from_months(&mut st.storage.data);
         window.set_app_version(env!("CARGO_PKG_VERSION").into());
         window.set_current_tab(month_key_to_tab(&st.current_month));
         window.set_profile_name(st.storage.active_profile().name.clone().into());
@@ -145,7 +148,7 @@ fn setup(window: &AppWindow, state: &state::Shared) {
     callbacks::rebates::register(window, state);
     callbacks::rates::register(window, state);
     callbacks::exercise::register(window, state);
-    cloud::conflicts::register(window, state);
+    callbacks::conflicts::register(window, state);
     search::register(window, state);
     #[cfg(not(target_os = "android"))]
     import_ui::register(window, state);

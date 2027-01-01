@@ -1,4 +1,5 @@
 use super::*;
+use crate::callbacks::sync::refresh;
 use crate::callbacks::{Cx, handler};
 
 pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
@@ -24,7 +25,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             st.storage.load();
             drop(st);
             let lang = lang_of(&state_ref);
-            sync::refresh(
+            refresh(
                 &w,
                 &state_ref,
                 Some(Box::new(move |w, ok| {
@@ -157,7 +158,7 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             st.storage.load();
             drop(st);
             let lang = lang_of(&state_ref);
-            sync::refresh(
+            refresh(
                 &w,
                 &state_ref,
                 Some(Box::new(move |w, ok| {
