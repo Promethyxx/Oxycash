@@ -67,7 +67,14 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
                     show_toast(&w, &tr(&st.storage.cfg.lang, "t_profile_locked"));
                     return;
                 }
-                st.storage.delete_profile(&slug);
+                if crypt::enabled(&slug) {
+                    show_toast(&w, &tr(&st.storage.cfg.lang, "t_profile_unprotect"));
+                    return;
+                }
+                if !st.storage.delete_profile(&slug) {
+                    show_toast(&w, &tr(&st.storage.cfg.lang, "t_error"));
+                    return;
+                }
                 st.storage.load();
                 drop(st);
                 refresh(&w, &state_ref, None);

@@ -179,7 +179,7 @@ impl Storage {
             return false;
         }
         let slug = self.cfg.active.clone();
-        if !self.keep_copy("reset") {
+        if !self.keep_copy(&slug, "reset") {
             return false;
         }
         for doc in years::docs(&self.cfg, &slug) {
@@ -196,9 +196,8 @@ impl Storage {
         true
     }
 
-    /// A copy of the whole active profile in the backups, named after what is about to happen
-    pub(super) fn keep_copy(&self, reason: &str) -> bool {
-        let slug = &self.cfg.active;
+    /// A copy of a whole profile in the backups, named after what is about to happen
+    pub(super) fn keep_copy(&self, slug: &str, reason: &str) -> bool {
         let dir = backup_dir(&self.cfg);
         let copy = dir.join(format!("oxycash_{slug}_{reason}_{}.json", now_ts()));
         let kept = self.export_profile(slug).is_some_and(|bundle| {
@@ -219,7 +218,7 @@ impl Storage {
     /// once a copy of the profile is kept.
     #[cfg(not(target_os = "android"))]
     pub fn restore(&mut self, incoming: &AppData) -> bool {
-        if crypt::locked(&self.cfg.active) || !self.keep_copy("restore") {
+        if crypt::locked(&self.cfg.active) || !self.keep_copy(&self.cfg.active, "restore") {
             return false;
         }
         self.data.set_year_part(incoming.year_part());

@@ -130,6 +130,39 @@ fn each_profile_and_year_has_its_own_months() -> Result<(), slint::PlatformError
 }
 
 #[test]
+fn deleting_a_profile_asks_first_and_keeps_a_copy() -> Result<(), slint::PlatformError> {
+    let app = App::start()?;
+    app.window.invoke_add_profile("Club".into(), "".into());
+    app.add_fixed_line("Hall");
+    app.window.invoke_tab_changed(crate::Tab::Config);
+    let count = || crate::state::lock(&app.state).storage.cfg.profiles.len();
+
+    app.click("SettingsView::delete-profile-button", 1);
+    app.click("SettingsView::cancel-delete", 0);
+    assert!(app.all("SettingsView::confirm-delete-button").is_empty());
+    assert_eq!(count(), 2);
+
+    app.click("SettingsView::delete-profile-button", 1);
+    app.click("SettingsView::confirm-delete-button", 0);
+    assert_eq!(count(), 1);
+
+    let backups = crate::settings::backup_dir(&crate::state::lock(&app.state).storage.cfg);
+    let copy = std::fs::read_dir(backups)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("oxycash_club_deleted_")
+        })
+        .and_then(|entry| std::fs::read_to_string(entry.path()).ok());
+    assert!(copy.is_some_and(|text| text.contains("Hall")));
+    Ok(())
+}
+
+#[test]
 fn reset_asks_before_erasing() -> Result<(), slint::PlatformError> {
     let app = App::start()?;
     app.add_fixed_line("Rent");

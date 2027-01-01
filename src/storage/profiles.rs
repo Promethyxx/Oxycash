@@ -136,9 +136,17 @@ impl Storage {
         slug
     }
 
-    pub fn delete_profile(&mut self, slug: &str) {
-        if self.cfg.profiles.len() <= 1 || crypt::locked(slug) {
-            return;
+    /// False when nothing was erased. A protected profile is refused: its copy could no longer
+    /// be opened once its password is gone.
+    pub fn delete_profile(&mut self, slug: &str) -> bool {
+        if self.cfg.profiles.len() <= 1 || crypt::enabled(slug) {
+            return false;
+        }
+        let stored = years::docs(&self.cfg, slug)
+            .iter()
+            .any(|doc| layout::exists(&self.cfg, doc));
+        if stored && !self.keep_copy(slug, "deleted") {
+            return false;
         }
         self.cfg.profiles.retain(|p| p.slug != slug);
         self.cfg.removed.retain(|e| e.slug != slug);
@@ -164,6 +172,7 @@ impl Storage {
             self.cfg.active = first.slug.clone();
         }
         save_config(&self.cfg);
+        true
     }
 
     /// Rename a profile: updates name + slug, migrates local file and DAV files.
