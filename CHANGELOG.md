@@ -1,3 +1,17 @@
+## [4.0.4] - 2027-01-01
+
+### 🐛 Bug Fixes
+
+- *(ui)* Name lines, debts and savings by id instead of their place
+
+### 🚜 Refactor
+
+- *(callbacks)* Share the window and state prologue between callbacks
+- *(ui)* Type the edited fields with enums instead of strings
+- *(cloud)* Put Dropbox, OneDrive and Google Drive behind one trait
+- *(settings)* Keep one main account instead of three token fields
+- Make the layers depend one way
+
 ## [4.0.3] - 2026-12-31
 
 ### 📚 Documentation
