@@ -1,6 +1,7 @@
 // oxycash-rs - callbacks/settings/mod.rs
 // Callbacks: WebDAV1/2 (save/test/clear), currency, language, theme, font scale,
 // profile management, backup toggles, data dir, export/import/reset.
+#[cfg(not(target_os = "android"))]
 use crate::callbacks::sync::refresh;
 use crate::error::Error;
 use slint::{ComponentHandle, Global};

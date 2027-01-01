@@ -12,8 +12,8 @@ use crate::settings::log_dav;
 use crate::settings::{Config, backup_dir, base_dir, keep_unreadable};
 use crate::years::{self, BASE_YEAR};
 
-#[cfg(any(test, not(target_os = "android")))]
 mod copy;
+#[cfg(any(test, not(target_os = "android")))]
 mod import;
 mod reference;
 pub use copy::copy_data_files;

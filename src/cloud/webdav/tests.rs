@@ -1,5 +1,6 @@
 use super::*;
 use crate::cloud::webdav::backup::listed_names;
+#[cfg(unix)]
 use crate::settings::base_dir;
 
 #[test]
