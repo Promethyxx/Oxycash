@@ -25,6 +25,7 @@ argon2 = "0.6.0"
 base64 = "0.23"
 chacha20poly1305 = "0.11"
 getrandom = "0.4"
+harfrust = "0.16"
 jiff = "1"
 keyring-core = "1.1"
 lopdf = { version = "0.48.0", default-features = false }
@@ -35,6 +36,7 @@ rust_xlsxwriter = { version = "0.109.0", default-features = false }
 serde      = { version = "1.0.2", features = ["derive"] }
 serde_json = "1.0.1"
 sha2 = "0.11"
+subsetter = "0.2"
 sys-locale = "0.3.2"
 toml = "1"
 url = "2.5"

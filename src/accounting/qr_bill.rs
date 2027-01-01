@@ -380,7 +380,7 @@ pub fn document(bill: &Bill, lang: &str) -> Result<Vec<u8>, Error> {
     let y = block(&mut page, 118.0, y, sizes, words.information, &message);
     block(&mut page, 118.0, y, sizes, words.payer, &payer);
 
-    pdf::document(vec![page])
+    pdf::document(vec![page], "")
 }
 
 #[cfg(test)]

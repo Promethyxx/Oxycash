@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use slint::fontique_012::{fontique, shared_collection};
 
-const FONTS: [&[u8]; 10] = [
+pub(crate) const FONTS: [&[u8]; 10] = [
     include_bytes!("../assets/fonts/NotoSans.ttf"),
     include_bytes!("../assets/fonts/NotoSansDevanagari.ttf"),
     include_bytes!("../assets/fonts/NotoSansSC.ttf"),

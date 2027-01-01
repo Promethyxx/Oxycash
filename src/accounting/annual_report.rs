@@ -13,23 +13,6 @@ const RIGHT: f32 = pdf::WIDTH - 56.0;
 const TOP: f32 = pdf::HEIGHT - 60.0;
 const BOTTOM: f32 = 60.0;
 
-const KEYS: [&str; 14] = [
-    "ex_report",
-    "ex_opening_balance",
-    "ex_income",
-    "ex_spending",
-    "ex_result",
-    "ex_statement",
-    "col_bank",
-    "col_cash",
-    "ex_receivables",
-    "ex_debts",
-    "ex_net",
-    "ex_journal",
-    "ex_signatures",
-    "jr_cancelled",
-];
-
 struct Sheet {
     pages: Vec<Page>,
     page: Page,
@@ -47,7 +30,11 @@ impl Sheet {
 
     fn row(&mut self, label: &str, amount: &str, bold: bool) {
         self.space(16.0);
-        let label: String = label.chars().take(70).collect();
+        let mut label: String = label.chars().take(70).collect();
+        // Wide scripts reach the amount before that
+        while !pdf::printable(&label) && pdf::width(&label, 10.0) > RIGHT - LEFT - 90.0 {
+            label.pop();
+        }
         self.page.text(LEFT, self.y, 10.0, bold, &label);
         self.page.right(RIGHT, self.y, 10.0, bold, amount);
     }
@@ -74,12 +61,6 @@ pub fn build(
     shown: i16,
     exercise: i16,
 ) -> Result<Vec<u8>, Error> {
-    // The fonts of the document cannot write every script
-    let lang = if KEYS.iter().all(|key| pdf::printable(&tr(lang, key))) {
-        lang
-    } else {
-        "en"
-    };
     let books = &data.books;
     let uncategorized = tr(lang, "ex_other");
     let category = |line: &Line| {
@@ -205,7 +186,7 @@ pub fn build(
     }
 
     sheet.pages.push(sheet.page);
-    pdf::document(sheet.pages)
+    pdf::document(sheet.pages, lang)
 }
 
 #[cfg(test)]
