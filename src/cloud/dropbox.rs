@@ -222,7 +222,7 @@ pub fn versions(
     let mut url = format!("{}/list_folder", api.rpc_url);
     let mut argument = serde_json::json!({ "path": format!("/{folder}") });
     let mut names = Vec::new();
-    loop {
+    for _ in 0..super::MAX_PAGES {
         let response = client
             .post(&url)
             .bearer_auth(&token)
@@ -244,6 +244,7 @@ pub fn versions(
         url = format!("{}/list_folder/continue", api.rpc_url);
         argument = serde_json::json!({ "cursor": page["cursor"] });
     }
+    Err(Error::from(super::TOO_MANY_PAGES.to_string()))
 }
 
 pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), Error> {
@@ -329,6 +330,21 @@ pub mod tests {
         let seen = server.join().map_err(|_| "server thread")??;
         assert!(seen[1].starts_with("POST /rpc/list_folder"));
         assert!(seen[2].starts_with("POST /rpc/list_folder/continue"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_listing_that_never_ends_is_given_up() -> Result<(), Error> {
+        let page = r#"{"entries":[],"cursor":"C","has_more":true}"#;
+        let (api, server) = serve(vec![
+            ("200 OK", r#"{"access_token":"A","expires_in":14400}"#),
+            ("200 OK", page),
+            ("200 OK", page),
+            ("200 OK", page),
+        ])?;
+        let client = Client::builder().no_proxy().build()?;
+        assert!(list(&api, &client, "R-endless", "backup").is_err());
+        assert_eq!(server.join().map_err(|_| "server thread")??.len(), 4);
         Ok(())
     }
 

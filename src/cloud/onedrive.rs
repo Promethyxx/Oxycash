@@ -198,7 +198,7 @@ pub fn versions(
         format!("{}:/children?$select=name,eTag&$top=200", item(api, folder))
     };
     let mut names = Vec::new();
-    loop {
+    for _ in 0..super::MAX_PAGES {
         let response = client.get(&url).bearer_auth(&token).send()?;
         let status = response.status();
         if !status.is_success() {
@@ -217,6 +217,7 @@ pub fn versions(
             None => return Ok(names),
         }
     }
+    Err(Error::from(super::TOO_MANY_PAGES.to_string()))
 }
 
 pub fn delete(api: &Api, client: &Client, refresh_token: &str, name: &str) -> Result<(), Error> {
@@ -378,6 +379,20 @@ mod tests {
         let seen = requests(server)?;
         assert!(seen[1].starts_with("GET /root:/oxycash/backup:/children?$select=name"));
         assert!(seen[2].starts_with("GET /next "));
+        Ok(())
+    }
+
+    #[test]
+    fn a_listing_that_never_ends_is_given_up() -> Result<(), Error> {
+        let page = r#"{"value":[],"@odata.nextLink":"{base}/next"}"#;
+        let (api, server) = serve(vec![
+            ("200 OK", TOKEN),
+            ("200 OK", page),
+            ("200 OK", page),
+            ("200 OK", page),
+        ])?;
+        assert!(list(&api, &client()?, "R-od-endless", "p").is_err());
+        assert_eq!(requests(server)?.len(), 4);
         Ok(())
     }
 

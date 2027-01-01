@@ -108,7 +108,7 @@ fn entries(
 ) -> Result<Vec<(String, String, Option<String>)>, Error> {
     let mut found = Vec::new();
     let mut page = String::new();
-    loop {
+    for _ in 0..super::MAX_PAGES {
         let mut params = vec![
             ("spaces", "appDataFolder"),
             ("q", "trashed = false"),
@@ -137,6 +137,7 @@ fn entries(
             None => return Ok(found),
         }
     }
+    Err(Error::from(super::TOO_MANY_PAGES.to_string()))
 }
 
 /// `Ok(None)` when the file does not exist yet.
@@ -437,6 +438,20 @@ mod tests {
             seen[7].starts_with("PATCH /upload/abc?uploadType=media")
                 && seen[7].ends_with("{\"n\":2}")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_listing_that_never_ends_is_given_up() -> Result<(), Error> {
+        let page = r#"{"files":[],"nextPageToken":"N"}"#;
+        let (api, server) = serve(vec![
+            ("200 OK", TOKEN),
+            ("200 OK", page),
+            ("200 OK", page),
+            ("200 OK", page),
+        ])?;
+        assert!(list(&api, &client()?, "R-g-endless", "p").is_err());
+        assert_eq!(server.join().map_err(|_| "server thread")??.len(), 4);
         Ok(())
     }
 
