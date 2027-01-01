@@ -230,7 +230,10 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             let mut st = lock(&state);
             let json = st.storage.data.to_json();
             backup_local(&st.storage.cfg, &st.storage.cfg.active, &json);
-            sync::flush();
+            if !sync::flush() {
+                show_toast(&w, &tr(&st.storage.cfg.lang, "t_sync_busy"));
+                return;
+            }
             st.storage.save_folder(&w.get_cloud_folder());
             st.storage.drop_repeated_folder();
             reload(&w, &state, st);

@@ -407,7 +407,12 @@ impl Storage {
         key: &crypt::Key,
         encrypt: bool,
     ) -> std::io::Result<()> {
-        sync::flush();
+        if !sync::flush() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "synchronisation still running",
+            ));
+        }
         let owned = |name: &str| owner(&self.cfg, name).as_deref() == Some(slug);
         crypt::convert(&base_dir(&self.cfg), &owned, key, encrypt, false)?;
         // Another profile may have left backups behind under a name alike

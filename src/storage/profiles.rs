@@ -210,6 +210,11 @@ impl Storage {
             return new_slug;
         }
 
+        // A save still running would write under the old name again
+        if !sync::flush() {
+            return old_slug.to_string();
+        }
+
         // Local file rename
         move_lock(&mut self.cfg, old_slug, &new_slug);
         let local: Vec<i16> = years::docs(&self.cfg, old_slug)
@@ -223,7 +228,6 @@ impl Storage {
         }
 
         // Remote rename (data file + marker file)
-        sync::flush();
         match make_client() {
             Ok(client) => {
                 for target in self.cfg.targets(old_slug) {

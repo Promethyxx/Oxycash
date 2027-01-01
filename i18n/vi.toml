@@ -314,6 +314,7 @@ t_sync_unreachable = "Không kết nối được máy chủ: hãy kiểm tra m�
 t_sync_refused = "Đăng nhập bị từ chối: kết nối lại hoặc kiểm tra mật khẩu"
 t_sync_server = "Máy chủ báo lỗi: hiện dữ liệu chỉ được lưu tại đây"
 t_sync_unreadable = "Không đọc được tệp trên máy chủ, tệp được giữ nguyên"
+t_sync_busy = "Đang đồng bộ, hãy thử lại sau giây lát"
 lang_auto = "Tự động"
 cur_usd = "Đô la Mỹ"
 cur_eur = "Euro"

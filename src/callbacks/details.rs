@@ -467,6 +467,10 @@ pub fn register(window: &AppWindow, state: &Shared) {
             show_toast(&w, &tr(&lang, "lock_wrong"));
             return;
         }
+        if !crate::sync::flush() {
+            show_toast(&w, &tr(&lang, "t_sync_busy"));
+            return;
+        }
         if change_password(&mut st, &current, &new).is_none() {
             show_toast(&w, &tr(&lang, "t_error"));
             return;

@@ -234,12 +234,15 @@ pub fn queue_load(
     });
 }
 
-/// Wait until every queued job is done.
-pub fn flush() {
+/// Wait until every queued job is done. False when one is still running: what it reads
+/// or writes must not be moved or converted yet.
+pub fn flush() -> bool {
+    flush_within(Duration::from_secs(10))
+}
+
+fn flush_within(limit: Duration) -> bool {
     let (tx, rx) = channel();
-    if queue().send(Job::Flush(tx)).is_ok() {
-        let _ = rx.recv_timeout(Duration::from_secs(10));
-    }
+    queue().send(Job::Flush(tx)).is_ok() && rx.recv_timeout(limit).is_ok()
 }
 
 #[cfg(test)]
@@ -264,6 +267,18 @@ mod tests {
         }
         enqueue(&mut pending, other);
         assert_eq!(pending.len(), 2);
+    }
+
+    #[test]
+    fn a_flush_tells_when_a_job_is_still_running() -> Result<(), &'static str> {
+        let (release, held) = channel::<()>();
+        queue_load(Config::default(), "a".into(), Vec::new(), move |_, _| {
+            let _ = held.recv_timeout(Duration::from_secs(30));
+        });
+        assert!(!flush_within(Duration::from_millis(200)));
+        release.send(()).map_err(|_| "send")?;
+        assert!(flush_within(Duration::from_secs(20)));
+        Ok(())
     }
 
     #[test]

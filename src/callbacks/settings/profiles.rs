@@ -130,12 +130,15 @@ pub(super) fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
             // If slug changed, update active month key prefix is unaffected
             // (month keys are JAN/FEB/... not slug-based)
             st.storage.load();
+            let renamed = st.storage.active_profile().name == n.trim();
             drop(st);
             refresh(&w, &state_ref, None);
-            show_toast(
-                &w,
-                &format!("{} : {}", tr(&lang_of(&state_ref), "t_profile_renamed"), n),
-            );
+            let lang = lang_of(&state_ref);
+            if renamed {
+                show_toast(&w, &format!("{} : {}", tr(&lang, "t_profile_renamed"), n));
+            } else {
+                show_toast(&w, &tr(&lang, "t_sync_busy"));
+            }
         });
     }
 }

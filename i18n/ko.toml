@@ -314,6 +314,7 @@ t_sync_unreachable = "서버에 연결할 수 없습니다. 연결을 확인하�
 t_sync_refused = "로그인이 거부되었습니다. 다시 연결하거나 비밀번호를 확인하세요"
 t_sync_server = "서버에서 오류가 발생했습니다. 지금은 데이터가 이 기기에만 저장됩니다"
 t_sync_unreadable = "서버의 파일을 읽을 수 없어 변경하지 않았습니다"
+t_sync_busy = "동기화가 진행 중입니다. 잠시 후 다시 시도하세요"
 lang_auto = "자동"
 cur_usd = "미국 달러"
 cur_eur = "유로"
