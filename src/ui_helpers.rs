@@ -2,7 +2,7 @@
 // Slint model builders, color/theme helpers, toast, tab↔month-key conversions, status_str.
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 
-use crate::model::{AppData, Line, fmt};
+use crate::model::{AppData, Line, fmt, key_of};
 use crate::money::Money;
 use crate::storage::SyncStatus;
 use crate::theme::{DARK, LIGHT};
@@ -26,7 +26,7 @@ pub fn make_line_items(lines: &[Line], data: &AppData) -> ModelRc<LineItem> {
                 paid: fmt(paid).into(),
                 remaining: fmt(remaining).into(),
                 remaining_val: remaining.to_f32(),
-                idx: i as i32,
+                key: key_of(&l.id, i).into(),
                 has_recurring: has_rec,
                 recurring_freq: rec_freq,
                 checked: l.payments.iter().any(|p| p.quick),

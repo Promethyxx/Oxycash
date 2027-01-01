@@ -189,11 +189,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_delete_debt(move |idx| {
+        window.on_delete_debt(move |key| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             let i = idx as usize;
             if i < st.storage.data.debts.len() {
                 let id = st.storage.data.debts[i].id.clone();
@@ -224,11 +227,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_debt_field(move |idx, field, val| {
+        window.on_update_debt_field(move |key, field, val| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             if set_debt_field(&mut st, idx as usize, field.as_str(), val.to_string()) {
                 st.storage.save();
                 push_debts(&w, &st);
@@ -239,8 +245,11 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
 
     {
         let state_ref = state.clone();
-        window.on_commit_debt_field(move |idx, field, val| {
+        window.on_commit_debt_field(move |key, field, val| {
             let mut st = lock(&state_ref);
+            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             if set_debt_field(&mut st, idx as usize, field.as_str(), val.to_string()) {
                 st.storage.save();
             }
@@ -250,11 +259,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_add_debt_to_month(move |idx, creditor, amounts| {
+        window.on_add_debt_to_month(move |key, creditor, amounts| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             let i = idx as usize;
             if i >= st.storage.data.debts.len() {
                 return;
@@ -289,11 +301,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_apply_debt_recurrence(move |idx, creditor, amount, freq, start| {
+        window.on_apply_debt_recurrence(move |key, creditor, amount, freq, start| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(idx) = st.debt_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             let i = idx as usize;
             let amt = match money::parse(&amount) {
                 Some(v) => v,
@@ -460,11 +475,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_delete_saving(move |idx| {
+        window.on_delete_saving(move |key| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             let i = idx as usize;
             if i < st.storage.data.savings.savings.len() {
                 st.storage.data.savings.savings.remove(i);
@@ -477,11 +495,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_saving_field(move |idx, field, val| {
+        window.on_update_saving_field(move |key, field, val| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             let i = idx as usize;
             if i < st.storage.data.savings.savings.len() {
                 let p = &mut st.storage.data.savings.savings[i];
@@ -510,11 +531,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_toggle_saving(move |idx| {
+        window.on_toggle_saving(move |key| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(idx) = st.saving_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             let i = idx as usize;
             if i < st.storage.data.savings.savings.len() {
                 st.storage.data.savings.savings[i].open = !st.storage.data.savings.savings[i].open;
@@ -527,11 +551,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_add_saving_row(move |pi| {
+        window.on_add_saving_row(move |key| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(pi) = st.saving_pos(&key).map(|i| i as i32) else {
+                return;
+            };
             let i = pi as usize;
             if i < st.storage.data.savings.savings.len() {
                 let name = tr(&st.storage.cfg.lang, "def_item");
@@ -551,13 +578,16 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_delete_saving_row(move |pi, ri| {
+        window.on_delete_saving_row(move |project, row| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
-            let p = pi as usize;
-            let r = ri as usize;
+            let Some((pi, ri)) = st.saving_row_pos(&project, &row) else {
+                return;
+            };
+            let p = pi;
+            let r = ri;
             if p < st.storage.data.savings.savings.len()
                 && r < st.storage.data.savings.savings[p].rows.len()
             {
@@ -571,13 +601,16 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_saving_row_field(move |pi, ri, field, val| {
+        window.on_update_saving_row_field(move |project, row, field, val| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
-            let p = pi as usize;
-            let r = ri as usize;
+            let Some((pi, ri)) = st.saving_row_pos(&project, &row) else {
+                return;
+            };
+            let p = pi;
+            let r = ri;
             if p < st.storage.data.savings.savings.len()
                 && r < st.storage.data.savings.savings[p].rows.len()
             {

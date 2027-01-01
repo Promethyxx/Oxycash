@@ -1,4 +1,4 @@
-use slint::Global;
+use slint::{Global, Model};
 
 use crate::cloud::sync_tests::{config, device, open};
 use crate::cloud::test_dav::Server;
@@ -35,30 +35,43 @@ fn a_line_takes_amounts_and_payments() -> Outcome {
     assert!(!w.invoke_add_line(FIXED, "Rent".into()));
     assert!(!w.invoke_add_line(FIXED, "  ".into()));
 
-    w.invoke_update_bank(FIXED, 0, "1200".into());
-    w.invoke_update_cash(FIXED, 0, "50".into());
-    w.invoke_add_pay(FIXED, 0, "2026-03-01".into(), "1000".into());
-    w.invoke_add_pay(FIXED, 0, "".into(), "not a number".into());
+    w.invoke_update_bank(FIXED, "#0".into(), "1200".into());
+    w.invoke_update_cash(FIXED, "#0".into(), "50".into());
+    w.invoke_add_pay(FIXED, "#0".into(), "2026-03-01".into(), "1000".into());
+    w.invoke_add_pay(FIXED, "#0".into(), "".into(), "not a number".into());
     let rent = line(&app, "MAR", 0).ok_or("no line")?;
     assert_eq!((rent.bank, rent.cash), (amount("1200"), amount("50")));
     assert_eq!(rent.payments.len(), 1);
 
-    w.invoke_toggle_check(FIXED, 0);
+    w.invoke_toggle_check(FIXED, "#0".into());
     let rent = line(&app, "MAR", 0).ok_or("no line")?;
     assert_eq!(rent.remaining(), Money::ZERO);
-    w.invoke_toggle_check(FIXED, 0);
-    w.invoke_delete_pay(FIXED, 0, 0);
+    w.invoke_toggle_check(FIXED, "#0".into());
+    w.invoke_delete_pay(FIXED, "#0".into(), 0);
     let rent = line(&app, "MAR", 0).ok_or("no line")?;
     assert!(rent.payments.is_empty());
 
-    w.invoke_update_name(FIXED, 0, "Flat".into());
-    w.invoke_toggle_line(FIXED, 0);
+    w.invoke_update_name(FIXED, "#0".into(), "Flat".into());
+    w.invoke_toggle_line(FIXED, "#0".into());
     w.invoke_toggle_section(FIXED);
     w.invoke_toggle_register_sort();
     w.invoke_journal_filter("Fl".into(), true, true);
     assert_eq!(line(&app, "MAR", 0).ok_or("no line")?.name, "Flat");
-    w.invoke_delete_line(FIXED, 0);
+    w.invoke_delete_line(FIXED, "#0".into());
     assert!(line(&app, "MAR", 0).is_none());
+    Ok(())
+}
+
+#[test]
+fn an_action_follows_its_line_when_another_one_moves_it() -> Outcome {
+    let app = march_with("Rent")?;
+    let w = &app.window;
+    let rent = w.get_sec2_lines().row_data(0).ok_or("no row")?.key;
+    // As a synchronisation would, while the recurrence window is open
+    assert!(w.invoke_add_line(FIXED, "Electricity".into()));
+    w.invoke_set_recurring(FIXED, rent, 1, false);
+    assert!(line(&app, "MAR", 0).ok_or("MAR")?.recurring.is_none());
+    assert_eq!(line(&app, "APR", 0).ok_or("APR")?.name, "Rent");
     Ok(())
 }
 
@@ -66,22 +79,22 @@ fn a_line_takes_amounts_and_payments() -> Outcome {
 fn a_recurring_line_is_copied_forward_and_removed() -> Outcome {
     let app = march_with("Rent")?;
     let w = &app.window;
-    w.invoke_update_bank(FIXED, 0, "900".into());
-    w.invoke_set_recurring(FIXED, 0, 3, false);
+    w.invoke_update_bank(FIXED, "#0".into(), "900".into());
+    w.invoke_set_recurring(FIXED, "#0".into(), 3, false);
     for month in ["JUN", "SEP", "DEC"] {
         assert_eq!(line(&app, month, 0).ok_or(month)?.bank, amount("900"));
     }
     assert!(line(&app, "APR", 0).is_none());
     assert!(line(&app, "JAN", 0).is_none());
 
-    w.invoke_set_recurring(FIXED, 0, 0, false);
+    w.invoke_set_recurring(FIXED, "#0".into(), 0, false);
     assert!(line(&app, "MAR", 0).ok_or("MAR")?.recurring.is_none());
     assert!(line(&app, "JUN", 0).is_none());
 
-    w.invoke_set_recurring(FIXED, 0, 1, true);
+    w.invoke_set_recurring(FIXED, "#0".into(), 1, true);
     assert!(line(&app, "JAN", 0).is_some());
     w.invoke_tab_changed(Tab::MAI);
-    w.invoke_delete_line(FIXED, 0);
+    w.invoke_delete_line(FIXED, "#0".into());
     assert!(line(&app, "MAI", 0).is_none());
     assert!(line(&app, "JUN", 0).is_none());
     assert!(line(&app, "APR", 0).ok_or("APR")?.recurring.is_none());
@@ -92,7 +105,8 @@ fn a_recurring_line_is_copied_forward_and_removed() -> Outcome {
 fn line_details_and_categories_are_stored() -> Outcome {
     let app = march_with("Power")?;
     let details = Details::get(&app.window);
-    app.window.invoke_set_recurring(FIXED, 0, 1, false);
+    app.window
+        .invoke_set_recurring(FIXED, "#0".into(), 1, false);
     details.invoke_add_category("Energy".into());
     let id = {
         let st = lock(&app.state);
@@ -104,10 +118,10 @@ fn line_details_and_categories_are_stored() -> Outcome {
             .find(|c| c.name == "Energy");
         found.ok_or("no category")?.id.clone()
     };
-    details.invoke_save(FIXED, 0, "bad date".into(), "".into(), "".into());
+    details.invoke_save(FIXED, "#0".into(), "bad date".into(), "".into(), "".into());
     details.invoke_save(
         FIXED,
-        0,
+        "#0".into(),
         "2026-03-15".into(),
         " F-1 ".into(),
         id.as_str().into(),
@@ -119,7 +133,7 @@ fn line_details_and_categories_are_stored() -> Outcome {
     );
     assert!(line(&app, "APR", 0).ok_or("APR")?.due.contains("04"));
 
-    details.invoke_set_line_category(FIXED, 0, "".into());
+    details.invoke_set_line_category(FIXED, "#0".into(), "".into());
     assert!(line(&app, "APR", 0).ok_or("APR")?.category.is_empty());
     details.invoke_rename_category(id.as_str().into(), "Power".into());
     details.invoke_set_category_budget(id.as_str().into(), "80".into());
@@ -146,7 +160,7 @@ fn vat_rates_and_reminder_settings_are_stored() -> Outcome {
         found.ok_or("no rate")?.id.clone()
     };
     details.invoke_update_vat_rate(id.as_str().into(), "Test".into(), "8.1".into());
-    details.invoke_cycle_line_vat(FIXED, 0);
+    details.invoke_cycle_line_vat(FIXED, "#0".into());
     assert!(!line(&app, "MAR", 0).ok_or("MAR")?.vat.is_empty());
     details.invoke_delete_vat_rate(id.as_str().into());
 
@@ -183,7 +197,7 @@ fn a_debt_is_edited_and_spread_over_months() -> Outcome {
         ("note-value:0", "42"),
         ("extra:rate", "1"),
     ] {
-        w.invoke_update_debt_field(0, field.into(), value.into());
+        w.invoke_update_debt_field("#0".into(), field.into(), value.into());
     }
     {
         let st = lock(&app.state);
@@ -192,12 +206,12 @@ fn a_debt_is_edited_and_spread_over_months() -> Outcome {
         assert_eq!(debt.extras, ["rate"]);
         assert_eq!(debt.notes.first().ok_or("note")?.value, "42");
     }
-    w.invoke_update_debt_field(0, "extra:rate".into(), "0".into());
-    w.invoke_update_debt_field(0, "note-del:0".into(), "".into());
-    w.invoke_update_debt_field(9, "rep".into(), "x".into());
-    w.invoke_commit_debt_field(0, "rep".into(), "Agent".into());
+    w.invoke_update_debt_field("#0".into(), "extra:rate".into(), "0".into());
+    w.invoke_update_debt_field("#0".into(), "note-del:0".into(), "".into());
+    w.invoke_update_debt_field("#9".into(), "rep".into(), "x".into());
+    w.invoke_commit_debt_field("#0".into(), "rep".into(), "Agent".into());
 
-    w.invoke_add_debt_to_month(0, "Bank".into(), "100;100;100".into());
+    w.invoke_add_debt_to_month("#0".into(), "Bank".into(), "100;100;100".into());
     {
         let st = lock(&app.state);
         assert!(
@@ -217,15 +231,15 @@ fn a_debt_is_edited_and_spread_over_months() -> Outcome {
             .chain(&jan.withdrawals);
         assert!(spent.any(|l| l.debt_id.is_some()));
     }
-    w.invoke_apply_debt_recurrence(0, "Bank".into(), "nothing".into(), 1, 0);
-    w.invoke_apply_debt_recurrence(0, "Bank".into(), "50".into(), 1, 0);
-    w.invoke_update_debt_field(0, "receivable".into(), "1".into());
+    w.invoke_apply_debt_recurrence("#0".into(), "Bank".into(), "nothing".into(), 1, 0);
+    w.invoke_apply_debt_recurrence("#0".into(), "Bank".into(), "50".into(), 1, 0);
+    w.invoke_update_debt_field("#0".into(), "receivable".into(), "1".into());
     {
         let st = lock(&app.state);
         let jan = st.storage.data.months.get("JAN").ok_or("JAN")?;
         assert!(jan.income.iter().any(|l| l.debt_id.is_some()));
     }
-    w.invoke_delete_debt(0);
+    w.invoke_delete_debt("#0".into());
     let st = lock(&app.state);
     assert_eq!(st.storage.data.debts.len(), 1);
     let jan = st.storage.data.months.get("JAN").ok_or("JAN")?;
@@ -248,14 +262,14 @@ fn savings_projects_and_their_rows_are_edited() -> Outcome {
     let w = &app.window;
     w.invoke_tab_changed(Tab::Savings);
     w.invoke_add_saving();
-    w.invoke_update_saving_field(0, "label".into(), "Trip".into());
-    w.invoke_update_saving_field(0, "montant".into(), "100".into());
-    w.invoke_update_saving_field(0, "cible".into(), "900".into());
-    w.invoke_toggle_saving(0);
-    w.invoke_add_saving_row(0);
-    w.invoke_update_saving_row_field(0, 0, "name".into(), "Train".into());
-    w.invoke_update_saving_row_field(0, 0, "montant".into(), "10".into());
-    w.invoke_update_saving_row_field(0, 0, "cible".into(), "80".into());
+    w.invoke_update_saving_field("#0".into(), "label".into(), "Trip".into());
+    w.invoke_update_saving_field("#0".into(), "montant".into(), "100".into());
+    w.invoke_update_saving_field("#0".into(), "cible".into(), "900".into());
+    w.invoke_toggle_saving("#0".into());
+    w.invoke_add_saving_row("#0".into());
+    w.invoke_update_saving_row_field("#0".into(), "#0".into(), "name".into(), "Train".into());
+    w.invoke_update_saving_row_field("#0".into(), "#0".into(), "montant".into(), "10".into());
+    w.invoke_update_saving_row_field("#0".into(), "#0".into(), "cible".into(), "80".into());
     {
         let st = lock(&app.state);
         let project = st.storage.data.savings.savings.first().ok_or("project")?;
@@ -266,8 +280,8 @@ fn savings_projects_and_their_rows_are_edited() -> Outcome {
         let row = project.rows.first().ok_or("row")?;
         assert_eq!((row.name.as_str(), row.target), ("Train", amount("80")));
     }
-    w.invoke_delete_saving_row(0, 0);
-    w.invoke_delete_saving(0);
+    w.invoke_delete_saving_row("#0".into(), "#0".into());
+    w.invoke_delete_saving("#0".into());
     assert!(lock(&app.state).storage.data.savings.savings.is_empty());
     Ok(())
 }
@@ -308,7 +322,8 @@ fn a_projection_is_built_and_cleared() -> Outcome {
 #[test]
 fn a_discount_is_added_changed_and_removed() -> Outcome {
     let app = march_with("Rent")?;
-    app.window.invoke_update_bank(FIXED, 0, "1000".into());
+    app.window
+        .invoke_update_bank(FIXED, "#0".into(), "1000".into());
     let rebates = Rebates::get(&app.window);
     rebates.invoke_save(-1, false, 0, "0".into(), true, 0, 0);
     rebates.invoke_save(-1, false, 0, "10".into(), true, 0, 0);
@@ -603,7 +618,7 @@ fn two_different_values_are_settled_from_the_screen() -> Outcome {
     w.set_settings_dav_user("u".into());
     w.set_settings_dav_pass("p".into());
     w.invoke_save_dav();
-    w.invoke_update_bank(FIXED, 0, "100".into());
+    w.invoke_update_bank(FIXED, "#0".into(), "100".into());
     crate::cloud::sync::flush();
     open(&mut lock(&app.state).storage)?;
 
@@ -614,7 +629,7 @@ fn two_different_values_are_settled_from_the_screen() -> Outcome {
     other.save();
     crate::cloud::sync::flush();
     server.store().refuse = Some(500);
-    w.invoke_update_bank(FIXED, 0, "300".into());
+    w.invoke_update_bank(FIXED, "#0".into(), "300".into());
     crate::cloud::sync::flush();
     server.store().refuse = None;
     {

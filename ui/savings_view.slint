@@ -11,7 +11,7 @@ export struct SavingsRowItem {
     target: string,
     has-target: bool,
     percent: int,
-    idx: int,
+    key: string,
 }
 
 export struct SavingsEntry {
@@ -20,7 +20,7 @@ export struct SavingsEntry {
     target: string,
     has-target: bool,
     percent: int,
-    idx: int,
+    key: string,
     open: bool,
     rows: [SavingsRowItem],
 }
@@ -52,12 +52,12 @@ export component SavingsView inherits Flickable {
     callback add-project();
     callback export-savings();
     callback import-savings();
-    callback delete-project(int);
-    callback update-project-field(int, string, string);  // proj-idx, field, value
-    callback toggle-project(int);
-    callback add-row(int);            // proj-idx
-    callback delete-row(int, int);    // proj-idx, row-idx
-    callback update-row-field(int, int, string, string);  // proj-idx, row-idx, field, value
+    callback delete-project(string);
+    callback update-project-field(string, string, string);  // proj-idx, field, value
+    callback toggle-project(string);
+    callback add-row(string);            // proj-idx
+    callback delete-row(string, string);    // proj-idx, row-idx
+    callback update-row-field(string, string, string, string);  // proj-idx, row-idx, field, value
 
     VerticalLayout {
         padding: 14px;
@@ -104,7 +104,7 @@ export component SavingsView inherits Flickable {
                             font-weight: 700;
                             color: Palette.text;
                             vertical-alignment: center;
-                            accepted => { root.update-project-field(proj.idx, "label", self.text); }
+                            accepted => { root.update-project-field(proj.key, "label", self.text); }
                         }
                     }
 
@@ -112,7 +112,7 @@ export component SavingsView inherits Flickable {
                     Rectangle {
                         width: 26px; height: 26px; border-radius: 4px;
                         background: proj.open ? Palette.gold.with-alpha(0.2) : transparent;
-                        TouchArea { clicked => { root.toggle-project(proj.idx); } }
+                        TouchArea { clicked => { root.toggle-project(proj.key); } }
                         Text {
                             text: proj.open ? "−" : "+";
                             font-size: 16px + Palette.font-offset; font-weight: 700;
@@ -130,7 +130,7 @@ export component SavingsView inherits Flickable {
                             font-size: 14px + Palette.font-offset; color: Palette.teal;
                             horizontal-alignment: right; input-type: decimal;
                             vertical-alignment: center;
-                            accepted => { root.update-project-field(proj.idx, "montant", self.text); }
+                            accepted => { root.update-project-field(proj.key, "montant", self.text); }
                         }
                     }
 
@@ -145,14 +145,14 @@ export component SavingsView inherits Flickable {
                             font-size: 14px + Palette.font-offset; color: Palette.gold;
                             horizontal-alignment: right; input-type: decimal;
                             vertical-alignment: center;
-                            accepted => { root.update-project-field(proj.idx, "cible", self.text); }
+                            accepted => { root.update-project-field(proj.key, "cible", self.text); }
                         }
                     }
 
                     // Delete
                     Rectangle {
                         width: 26px; height: 26px; border-radius: 4px;
-                        TouchArea { clicked => { root.delete-project(proj.idx); } }
+                        TouchArea { clicked => { root.delete-project(proj.key); } }
                         Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
@@ -205,7 +205,7 @@ export component SavingsView inherits Flickable {
                                         text: row.name;
                                         font-size: 14px + Palette.font-offset; color: Palette.text;
                                         vertical-alignment: center;
-                                        accepted => { root.update-row-field(proj.idx, row.idx, "name", self.text); }
+                                        accepted => { root.update-row-field(proj.key, row.key, "name", self.text); }
                                     }
                                 }
 
@@ -219,7 +219,7 @@ export component SavingsView inherits Flickable {
                                         font-size: 14px + Palette.font-offset; color: Palette.teal;
                                         horizontal-alignment: right; input-type: decimal;
                                         vertical-alignment: center;
-                                        accepted => { root.update-row-field(proj.idx, row.idx, "montant", self.text); }
+                                        accepted => { root.update-row-field(proj.key, row.key, "montant", self.text); }
                                     }
                                 }
 
@@ -235,14 +235,14 @@ export component SavingsView inherits Flickable {
                                         font-size: 14px + Palette.font-offset; color: Palette.gold;
                                         horizontal-alignment: right; input-type: decimal;
                                         vertical-alignment: center;
-                                        accepted => { root.update-row-field(proj.idx, row.idx, "cible", self.text); }
+                                        accepted => { root.update-row-field(proj.key, row.key, "cible", self.text); }
                                     }
                                 }
 
                                 // Delete row
                                 Rectangle {
                                     width: 24px; height: 24px; border-radius: 4px;
-                                    TouchArea { clicked => { root.delete-row(proj.idx, row.idx); } }
+                                    TouchArea { clicked => { root.delete-row(proj.key, row.key); } }
                                     Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
                                 }
                             }
@@ -272,7 +272,7 @@ export component SavingsView inherits Flickable {
                     Rectangle {
                         height: 32px; border-radius: 8px;
                         border-width: 1px; border-color: Palette.card-border;
-                        TouchArea { clicked => { root.add-row(proj.idx); } }
+                        TouchArea { clicked => { root.add-row(proj.key); } }
                         HorizontalLayout {
                             padding-left: 12px; spacing: 6px;
                             Text { text: "+"; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }

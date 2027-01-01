@@ -1,7 +1,7 @@
 // oxycash-rs - push/savings.rs
 use slint::{ModelRc, VecModel};
 
-use crate::model::fmt;
+use crate::model::{fmt, key_of};
 use crate::money::Money;
 use crate::state::AppState;
 use crate::{AppWindow, SavingsEntry, SavingsRowItem};
@@ -43,7 +43,7 @@ pub fn push_savings(window: &AppWindow, state: &AppState) {
                         target: fmt(r.target).into(),
                         has_target: r.target > Money::ZERO,
                         percent: rpct,
-                        idx: ri as i32,
+                        key: key_of(&r.id, ri).into(),
                     }
                 })
                 .collect();
@@ -54,7 +54,7 @@ pub fn push_savings(window: &AppWindow, state: &AppState) {
                 target: fmt(target).into(),
                 has_target: target > Money::ZERO,
                 percent: pct,
-                idx: i as i32,
+                key: key_of(&p.id, i).into(),
                 open: p.open,
                 rows: ModelRc::new(VecModel::from(row_items)),
             }

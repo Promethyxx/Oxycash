@@ -92,12 +92,15 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_toggle_line(move |si, li| {
+        window.on_toggle_line(move |si, key| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
             st.ensure_expanded();
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             if let Some(v) = st
                 .lines_expanded
                 .get_mut(si as usize)
@@ -113,11 +116,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_bank(move |si, li, val| {
+        window.on_update_bank(move |si, key, val| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             if let Some(v) = money::parse(&val) {
                 // Confirming the discounted amount shown must not discount it again
                 if let Some(line) = st.line_mut(si, li)
@@ -137,11 +143,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_cash(move |si, li, val| {
+        window.on_update_cash(move |si, key, val| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             if let Some(v) = money::parse(&val) {
                 if let Some(line) = st.line_mut(si, li)
                     && v != line.cash
@@ -160,11 +169,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_update_name(move |si, li, val| {
+        window.on_update_name(move |si, key, val| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             let debt_id = st
                 .sec_lines(si as usize)
                 .get(li as usize)
@@ -189,11 +201,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_delete_line(move |si, li| {
+        window.on_delete_line(move |si, key| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             let mk = st.current_month.clone();
             let src_mi = MONTHS.iter().position(|&m| m == mk.as_str()).unwrap_or(0);
             let section = Section::at(si);
@@ -295,11 +310,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_delete_pay(move |si, li, pi| {
+        window.on_delete_pay(move |si, key, pi| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             let Some(line) = st.line_mut(si, li) else {
                 return;
             };
@@ -316,11 +334,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_add_pay(move |si, li, date, amt| {
+        window.on_add_pay(move |si, key, date, amt| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             if let Some(amount) = money::parse(&amt) {
                 let d = if date.is_empty() {
                     today()
@@ -346,11 +367,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_toggle_check(move |si, li| {
+        window.on_toggle_check(move |si, key| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             {
                 let Some(line) = st.sec_lines_mut(si as usize).get_mut(li as usize) else {
                     return;
@@ -380,11 +404,14 @@ pub fn register(window: &AppWindow, state: &Arc<Mutex<AppState>>) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        window.on_set_recurring(move |si, li, freq, include_past| {
+        window.on_set_recurring(move |si, key, freq, include_past| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             let mk = st.current_month.clone();
             let src_mi = MONTHS.iter().position(|&m| m == mk.as_str()).unwrap_or(0);
 

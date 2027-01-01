@@ -233,11 +233,14 @@ pub fn register(window: &AppWindow, state: &Shared) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        details.on_save(move |si, li, due, doc, category| {
+        details.on_save(move |si, key, due, doc, category| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             let lang = st.storage.cfg.lang.clone();
             let Some(due) = parse_due(&due) else {
                 show_toast(&w, &tr(&lang, "t_bad_date"));
@@ -252,11 +255,14 @@ pub fn register(window: &AppWindow, state: &Shared) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        details.on_set_line_category(move |si, li, category| {
+        details.on_set_line_category(move |si, key, category| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             let debt_category = st.storage.data.categories.iter().any(|c| {
                 c.id == category.as_str() && (c.kind == KIND_DEBT || c.kind == KIND_CREDIT_CARD)
             });
@@ -274,11 +280,14 @@ pub fn register(window: &AppWindow, state: &Shared) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        details.on_link_line_debt(move |si, li, debt_id, kind| {
+        details.on_link_line_debt(move |si, key, debt_id, kind| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             let month = st.current_month.clone();
             let linked = link_line_to_debt(
                 &mut st.storage.data,
@@ -358,11 +367,14 @@ pub fn register(window: &AppWindow, state: &Shared) {
     {
         let state_ref = state.clone();
         let ww = window.as_weak();
-        details.on_cycle_line_vat(move |si, li| {
+        details.on_cycle_line_vat(move |si, key| {
             let Some(w) = ww.upgrade() else {
                 return;
             };
             let mut st = lock(&state_ref);
+            let Some(li) = st.line_pos(si, &key).map(|li| li as i32) else {
+                return;
+            };
             let Some(current) = st.line_mut(si, li).map(|l| l.vat.clone()) else {
                 return;
             };

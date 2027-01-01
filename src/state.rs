@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::cloud::webdav::log_dav;
-use crate::model::{Line, Month, Section};
+use crate::model::{Line, Month, Section, position_of};
 use crate::storage::Storage;
 
 pub type Shared = Arc<Mutex<AppState>>;
@@ -92,6 +92,28 @@ impl AppState {
         if let Some(lines) = self.lines_expanded.get_mut(si) {
             lines.clear();
         }
+    }
+
+    pub fn line_pos(&self, si: i32, key: &str) -> Option<usize> {
+        position_of(
+            self.sec_lines(si as usize).iter().map(|l| l.id.as_str()),
+            key,
+        )
+    }
+
+    pub fn debt_pos(&self, key: &str) -> Option<usize> {
+        position_of(self.storage.data.debts.iter().map(|d| d.id.as_str()), key)
+    }
+
+    pub fn saving_pos(&self, key: &str) -> Option<usize> {
+        let projects = &self.storage.data.savings.savings;
+        position_of(projects.iter().map(|p| p.id.as_str()), key)
+    }
+
+    pub fn saving_row_pos(&self, project: &str, row: &str) -> Option<(usize, usize)> {
+        let p = self.saving_pos(project)?;
+        let rows = &self.storage.data.savings.savings.get(p)?.rows;
+        Some((p, position_of(rows.iter().map(|r| r.id.as_str()), row)?))
     }
 
     pub fn line_mut(&mut self, si: i32, li: i32) -> Option<&mut Line> {

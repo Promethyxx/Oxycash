@@ -29,7 +29,7 @@ export struct DebtItem {
     show-neg: bool,
     show-status: bool,
     notes: [NoteItem],
-    idx: int,
+    key: string,
     planned: string,
     paid: string,
     left: string,
@@ -89,11 +89,11 @@ component DebtCard inherits Rectangle {
     in property <string>   currency;
     in property <bool>     invoice: false;
 
-    callback update-field(int, string, string);  // idx, field-name, value
-    callback delete(int);
-    callback commit-field(int, string, string);
-    callback add-to-month(int, string, string);
-    callback apply-recurrence(int, string, string, int, int);
+    callback update-field(string, string, string);  // idx, field-name, value
+    callback delete(string);
+    callback commit-field(string, string, string);
+    callback add-to-month(string, string, string);
+    callback apply-recurrence(string, string, string, int, int);
     in-out property <bool>   rec-open: false;
     in-out property <string> rec-amount: "";
     in-out property <int>    rec-fi: 0;
@@ -122,7 +122,7 @@ component DebtCard inherits Rectangle {
                 border-width: 1px;
                 border-color: (debt.receivable ? 1 : 0) == i ? (i == 1 ? Palette.green : Palette.danger) : Palette.card-border;
                 background: (debt.receivable ? 1 : 0) == i ? (i == 1 ? Palette.green : Palette.danger).with-alpha(0.2) : transparent;
-                TouchArea { clicked => { root.update-field(debt.idx, "receivable", i == 1 ? "1" : "0"); } }
+                TouchArea { clicked => { root.update-field(debt.key, "receivable", i == 1 ? "1" : "0"); } }
                 Text {
                     text: lbl;
                     font-size: 13px + Palette.font-offset;
@@ -140,7 +140,7 @@ component DebtCard inherits Rectangle {
             border-width: 1px;
             border-color: debt.card ? Palette.teal : Palette.card-border;
             background: debt.card ? Palette.teal.with-alpha(0.2) : transparent;
-            TouchArea { clicked => { root.update-field(debt.idx, "kind", debt.card ? "0" : "1"); } }
+            TouchArea { clicked => { root.update-field(debt.key, "kind", debt.card ? "0" : "1"); } }
             Text {
                 text: I18n.cat-credit-card;
                 font-size: 13px + Palette.font-offset;
@@ -168,8 +168,8 @@ component DebtCard inherits Rectangle {
                     color: Palette.text;
                     vertical-alignment: center;
                     horizontal-alignment: left;
-                    accepted => { root.update-field(debt.idx, "creditor", self.text); }
-                    changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "creditor", self.text); } }
+                    accepted => { root.update-field(debt.key, "creditor", self.text); }
+                    changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "creditor", self.text); } }
                 }
             }
 
@@ -195,7 +195,7 @@ component DebtCard inherits Rectangle {
                 height: 28px;
                 border-radius: 6px;
                 background: transparent;
-                TouchArea { clicked => { root.delete(debt.idx); } }
+                TouchArea { clicked => { root.delete(debt.key); } }
                 Text {
                     text: "x";
                     font-size: 14px + Palette.font-offset;
@@ -222,8 +222,8 @@ component DebtCard inherits Rectangle {
                     font-size: 14px + Palette.font-offset;
                     color: Palette.text2;
                     vertical-alignment: center;
-                    accepted => { root.update-field(debt.idx, "rep", self.text); }
-                    changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "rep", self.text); } }
+                    accepted => { root.update-field(debt.key, "rep", self.text); }
+                    changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "rep", self.text); } }
                 }
             }
         }
@@ -246,8 +246,8 @@ component DebtCard inherits Rectangle {
                     vertical-alignment: center;
                     horizontal-alignment: right;
                     input-type: decimal;
-                    accepted => { root.update-field(debt.idx, "balance", self.text); }
-                    changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "balance", self.text); } }
+                    accepted => { root.update-field(debt.key, "balance", self.text); }
+                    changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "balance", self.text); } }
                 }
             }
             Text { text: root.invoice ? I18n.inv-due : I18n.deb-date; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; width: root.invoice ? 80px : 40px; overflow: elide; }
@@ -263,8 +263,8 @@ component DebtCard inherits Rectangle {
                     font-size: 14px + Palette.font-offset;
                     color: Palette.text3;
                     vertical-alignment: center;
-                    accepted => { root.update-field(debt.idx, "date", self.text); }
-                    changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "date", self.text); } }
+                    accepted => { root.update-field(debt.key, "date", self.text); }
+                    changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "date", self.text); } }
                 }
             }
         }
@@ -307,7 +307,7 @@ component DebtCard inherits Rectangle {
                 background: Palette.teal;
                 TouchArea {
                     clicked => {
-                        root.add-to-month(debt.idx, ti-creditor.text,
+                        root.add-to-month(debt.key, ti-creditor.text,
                             a0 + ";" + a1 + ";" + a2 + ";" + a3 + ";" + a4 + ";" + a5 + ";"
                             + a6 + ";" + a7 + ";" + a8 + ";" + a9 + ";" + a10 + ";" + a11);
                     }
@@ -408,7 +408,7 @@ component DebtCard inherits Rectangle {
                         horizontal-stretch: 1; height: 34px; border-radius: 8px; background: Palette.blue;
                         TouchArea {
                             clicked => {
-                                root.apply-recurrence(debt.idx, ti-creditor.text, root.rec-amount,
+                                root.apply-recurrence(debt.key, ti-creditor.text, root.rec-amount,
                                     [1, 2, 3, 6, 12][root.rec-fi], root.rec-start);
                                 root.rec-open = false;
                             }
@@ -451,7 +451,7 @@ component DebtCard inherits Rectangle {
                         border-width: 1px;
                         border-color: on ? Palette.teal : Palette.card-border;
                         background: on ? Palette.teal.with-alpha(0.2) : transparent;
-                        TouchArea { clicked => { root.update-field(debt.idx, "extra:" + (i == 0 ? "pursuit" : (i == 1 ? "balance-ok" : "status")), on ? "0" : "1"); } }
+                        TouchArea { clicked => { root.update-field(debt.key, "extra:" + (i == 0 ? "pursuit" : (i == 1 ? "balance-ok" : "status")), on ? "0" : "1"); } }
                         Text { text: chip; font-size: 13px + Palette.font-offset; font-weight: 600; color: on ? Palette.teal : Palette.text2; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle {
@@ -459,7 +459,7 @@ component DebtCard inherits Rectangle {
                         height: 28px;
                         border-radius: 5px;
                         background: Palette.blue;
-                        TouchArea { clicked => { root.update-field(debt.idx, "note-add", ""); } }
+                        TouchArea { clicked => { root.update-field(debt.key, "note-add", ""); } }
                         Text { text: "+ " + I18n.deb-new-field; font-size: 13px + Palette.font-offset; font-weight: 700; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
@@ -474,7 +474,7 @@ component DebtCard inherits Rectangle {
                         border-width: 1px;
                         border-color: on ? Palette.teal : Palette.card-border;
                         background: on ? Palette.teal.with-alpha(0.2) : transparent;
-                        TouchArea { clicked => { root.update-field(debt.idx, "extra:" + (i == 0 ? "rate" : "fee"), on ? "0" : "1"); } }
+                        TouchArea { clicked => { root.update-field(debt.key, "extra:" + (i == 0 ? "rate" : "fee"), on ? "0" : "1"); } }
                         Text { text: chip; font-size: 13px + Palette.font-offset; font-weight: 600; color: on ? Palette.teal : Palette.text2; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
                     }
                 }
@@ -494,8 +494,8 @@ component DebtCard inherits Rectangle {
                         font-size: 14px + Palette.font-offset;
                         color: Palette.text2;
                         vertical-alignment: center;
-                        accepted => { root.update-field(debt.idx, "pursuit", self.text); }
-                        changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "pursuit", self.text); } }
+                        accepted => { root.update-field(debt.key, "pursuit", self.text); }
+                        changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "pursuit", self.text); } }
                     }
                 }
                 }
@@ -516,8 +516,8 @@ component DebtCard inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-alignment: right;
                         input-type: decimal;
-                        accepted => { root.update-field(debt.idx, "balance-ok", self.text); }
-                        changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "balance-ok", self.text); } }
+                        accepted => { root.update-field(debt.key, "balance-ok", self.text); }
+                        changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "balance-ok", self.text); } }
                     }
                 }
                 }
@@ -538,8 +538,8 @@ component DebtCard inherits Rectangle {
                             vertical-alignment: center;
                             horizontal-alignment: right;
                             input-type: decimal;
-                            accepted => { root.update-field(debt.idx, "rate", self.text); }
-                            changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "rate", self.text); } }
+                            accepted => { root.update-field(debt.key, "rate", self.text); }
+                            changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "rate", self.text); } }
                         }
                     }
                 }
@@ -560,8 +560,8 @@ component DebtCard inherits Rectangle {
                             vertical-alignment: center;
                             horizontal-alignment: right;
                             input-type: decimal;
-                            accepted => { root.update-field(debt.idx, "fee", self.text); }
-                            changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "fee", self.text); } }
+                            accepted => { root.update-field(debt.key, "fee", self.text); }
+                            changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "fee", self.text); } }
                         }
                     }
                 }
@@ -585,8 +585,8 @@ component DebtCard inherits Rectangle {
                         font-size: 14px + Palette.font-offset;
                         color: Palette.text2;
                         vertical-alignment: center;
-                        accepted => { root.update-field(debt.idx, "status", self.text); }
-                        changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "status", self.text); } }
+                        accepted => { root.update-field(debt.key, "status", self.text); }
+                        changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "status", self.text); } }
                     }
                 }
                 }
@@ -605,8 +605,8 @@ component DebtCard inherits Rectangle {
                             font-weight: 600;
                             color: Palette.text3;
                             vertical-alignment: center;
-                            accepted => { root.update-field(debt.idx, "note-label:" + n, self.text); }
-                            changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "note-label:" + n, self.text); } }
+                            accepted => { root.update-field(debt.key, "note-label:" + n, self.text); }
+                            changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "note-label:" + n, self.text); } }
                         }
                         if note.label == "" : Text { text: I18n.deb-new-field; x: 6px; font-size: 13px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
                     }
@@ -622,13 +622,13 @@ component DebtCard inherits Rectangle {
                             font-size: 14px + Palette.font-offset;
                             color: Palette.text2;
                             vertical-alignment: center;
-                            accepted => { root.update-field(debt.idx, "note-value:" + n, self.text); }
-                            changed has-focus => { if !self.has-focus { root.commit-field(debt.idx, "note-value:" + n, self.text); } }
+                            accepted => { root.update-field(debt.key, "note-value:" + n, self.text); }
+                            changed has-focus => { if !self.has-focus { root.commit-field(debt.key, "note-value:" + n, self.text); } }
                         }
                     }
                     Rectangle {
                         width: 28px; height: 28px; border-radius: 6px;
-                        TouchArea { clicked => { root.update-field(debt.idx, "note-del:" + n, ""); } }
+                        TouchArea { clicked => { root.update-field(debt.key, "note-del:" + n, ""); } }
                         Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
@@ -652,11 +652,11 @@ export component DebtsView inherits Flickable {
 
     callback add-debt();
     callback add-invoice();
-    callback delete-debt(int);
-    callback update-debt-field(int, string, string);  // idx, field, value
-    callback commit-debt-field(int, string, string);
-    callback add-debt-to-month(int, string, string);
-    callback apply-debt-recurrence(int, string, string, int, int);
+    callback delete-debt(string);
+    callback update-debt-field(string, string, string);  // idx, field, value
+    callback commit-debt-field(string, string, string);
+    callback add-debt-to-month(string, string, string);
+    callback apply-debt-recurrence(string, string, string, int, int);
     callback export-debts();
     callback import-debts();
 

@@ -8,7 +8,7 @@ import { I18n } from "i18n.slint";
 
 export struct LineItem {
     name: string, bank: string, cash: string, paid: string, remaining: string,
-    remaining-val: float, idx: int, has-recurring: bool, recurring-freq: int,
+    remaining-val: float, key: string, has-recurring: bool, recurring-freq: int,
     checked: bool, has-debt: bool,
     due: string, doc-number: string, category: string, category-id: string, vat: string,
 }
@@ -116,7 +116,7 @@ component LineDetails inherits VerticalLayout {
     property <string> doc: line.doc-number;
     property <string> category-id: line.category-id;
     property <string> category-name: line.category;
-    function save() { Details.save(root.sec-idx, root.line.idx, root.due, root.doc, root.category-id); }
+    function save() { Details.save(root.sec-idx, root.line.key, root.due, root.doc, root.category-id); }
     spacing: 6px;
 
     Rectangle { height: 28px;
@@ -144,7 +144,7 @@ component LineDetails inherits VerticalLayout {
             }
         }
         if Details.accounting && Details.vat-rows.length > 0 : Rectangle { height: 32px; border-radius: 6px; border-width: 1px; border-color: Palette.card-border;
-            TouchArea { clicked => { Details.cycle-line-vat(root.sec-idx, root.line.idx); } }
+            TouchArea { clicked => { Details.cycle-line-vat(root.sec-idx, root.line.key); } }
             Text { x: 8px; height: parent.height; text: I18n.vat + "  " + root.line.vat; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; }
         }
         Rectangle { height: 34px; border-radius: 8px; background: Palette.gold;
@@ -157,9 +157,9 @@ component LineDetails inherits VerticalLayout {
 // ── Sub-panel (payments + add form) ──────────────────────────────
 component SubPanel inherits Rectangle {
     in property <[PaymentItem]> payments; in property <string> currency;
-    in property <int> sec-idx; in property <int> line-idx; in property <LineItem> line;
+    in property <int> sec-idx; in property <string> line-key; in property <LineItem> line;
     in-out property <string> new-date; in-out property <string> new-amount;
-    callback delete-pay(int, int, int); callback add-pay(int, int, string, string);
+    callback delete-pay(int, string, int); callback add-pay(int, string, string, string);
 
     background: Palette.card; border-width: 1px; border-color: Palette.card-border;
     VerticalLayout {
@@ -167,7 +167,7 @@ component SubPanel inherits Rectangle {
         if payments.length == 0 : Text { text: I18n.pay-no; font-size: 14px + Palette.font-offset; color: Palette.text3; horizontal-alignment: center; height: 28px; }
         for pay in payments : PayRow {
             date: pay.date; amount-str: pay.amount + " " + currency; positive: pay.positive; idx: pay.idx;
-            delete-clicked(i) => { root.delete-pay(sec-idx, line-idx, i); }
+            delete-clicked(i) => { root.delete-pay(sec-idx, line-key, i); }
         }
         Rectangle { height: 1px; background: Palette.card-border; }
         // Labels
@@ -184,7 +184,7 @@ component SubPanel inherits Rectangle {
                 TextInput { text <=> new-amount; font-size: 14px + Palette.font-offset; color: Palette.teal; horizontal-alignment: right; input-type: decimal; vertical-alignment: center; }
             }
             Rectangle { width: 36px; border-radius: 6px; background: Palette.teal;
-                TouchArea { clicked => { root.add-pay(sec-idx, line-idx, new-date, new-amount); new-amount = ""; } }
+                TouchArea { clicked => { root.add-pay(sec-idx, line-key, new-date, new-amount); new-amount = ""; } }
                 Text { text: "+"; font-size: 16px + Palette.font-offset; font-weight: 700; color: #1a1a1a; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
@@ -214,13 +214,13 @@ component CategoryCell inherits Rectangle {
                 VerticalLayout { padding: 4px; spacing: 0px;
                     if root.debt-kind == "" : VerticalLayout {
                         Rectangle { height: 28px;
-                            TouchArea { clicked => { Details.set-line-category(root.sec-idx, root.line.idx, ""); category-popup.close(); } }
+                            TouchArea { clicked => { Details.set-line-category(root.sec-idx, root.line.key, ""); category-popup.close(); } }
                             Text { x: 8px; height: parent.height; text: I18n.det-none; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
                         }
                         for item in Details.categories : Rectangle { height: 28px;
                             TouchArea { clicked => {
                                 if (item.kind == "") {
-                                    Details.set-line-category(root.sec-idx, root.line.idx, item.id);
+                                    Details.set-line-category(root.sec-idx, root.line.key, item.id);
                                     category-popup.close();
                                 } else {
                                     root.debt-kind = item.kind;
@@ -237,11 +237,11 @@ component CategoryCell inherits Rectangle {
                             Text { x: 8px; height: parent.height; text: "◂  " + root.debt-kind-name; font-size: 14px + Palette.font-offset; color: Palette.text3; vertical-alignment: center; }
                         }
                         for choice in Details.debt-choices : Rectangle { height: choice.kind == root.debt-kind ? 28px : 0px; visible: choice.kind == root.debt-kind;
-                            TouchArea { clicked => { Details.link-line-debt(root.sec-idx, root.line.idx, choice.id, root.debt-kind); category-popup.close(); } }
+                            TouchArea { clicked => { Details.link-line-debt(root.sec-idx, root.line.key, choice.id, root.debt-kind); category-popup.close(); } }
                             Text { x: 8px; height: parent.height; text: choice.name; font-size: 14px + Palette.font-offset; color: Palette.text; vertical-alignment: center; overflow: elide; }
                         }
                         Rectangle { height: 28px;
-                            TouchArea { clicked => { Details.link-line-debt(root.sec-idx, root.line.idx, "", root.debt-kind); category-popup.close(); } }
+                            TouchArea { clicked => { Details.link-line-debt(root.sec-idx, root.line.key, "", root.debt-kind); category-popup.close(); } }
                             Text { x: 8px; height: parent.height; text: "+ " + root.debt-kind-name; font-size: 14px + Palette.font-offset; font-weight: 600; color: Palette.teal; vertical-alignment: center; }
                         }
                     }
@@ -258,12 +258,12 @@ component LineRow inherits Rectangle {
     in property <int> sec-idx; in property <color> accent;
     in-out property <string> new-date; in-out property <string> new-amount;
 
-    callback toggle(int);
-    callback update-bank(int, int, string); callback update-cash(int, int, string);
-    callback update-name(int, int, string); callback delete-line(int, int);
-    callback delete-pay(int, int, int); callback add-pay(int, int, string, string);
-    callback open-recurring(int, int, int);
-    callback toggle-check(int, int);
+    callback toggle(string);
+    callback update-bank(int, string, string); callback update-cash(int, string, string);
+    callback update-name(int, string, string); callback delete-line(int, string);
+    callback delete-pay(int, string, int); callback add-pay(int, string, string, string);
+    callback open-recurring(int, string, int);
+    callback toggle-check(int, string);
 
     background: transparent;
     VerticalLayout { spacing: 0px;
@@ -272,7 +272,7 @@ component LineRow inherits Rectangle {
             background: Palette.card; border-width: 1px;
             border-color: expanded ? Palette.gold : Palette.card-border;
 
-            TouchArea { clicked => { root.toggle(line.idx); } }
+            TouchArea { clicked => { root.toggle(line.key); } }
 
             VerticalLayout { padding-left: 12px; padding-right: 8px; padding-top: 6px; padding-bottom: 6px; spacing: 4px;
                 HorizontalLayout { spacing: 4px;
@@ -280,20 +280,20 @@ component LineRow inherits Rectangle {
                         wrap: word-wrap; min-width: 40px; min-height: 28px;
                         horizontal-stretch: 1; vertical-alignment: center;
                         preferred-width: 0px;
-                        accepted => { root.update-name(sec-idx, line.idx, self.text); }
+                        accepted => { root.update-name(sec-idx, line.key, self.text); }
                     }
                     if Details.inline-category : CategoryCell { line: line; sec-idx: sec-idx; align: left; }
                     Rectangle { width: Details.inline-category ? 72px : 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
                         TextInput { text: line.bank; font-size: 14px + Palette.font-offset; color: Palette.blue;
                             horizontal-alignment: right; input-type: decimal; vertical-alignment: center;
-                            accepted => { root.update-bank(sec-idx, line.idx, self.text); } }
+                            accepted => { root.update-bank(sec-idx, line.key, self.text); } }
                     }
                     Rectangle { width: Details.inline-category ? 72px : 58px; height: 28px; border-radius: 5px; border-width: 1px;
                         border-color: Palette.card-border; background: #00000030;
                         TextInput { text: line.cash; font-size: 14px + Palette.font-offset; color: Palette.amber;
                             horizontal-alignment: right; input-type: decimal; vertical-alignment: center;
-                            accepted => { root.update-cash(sec-idx, line.idx, self.text); } }
+                            accepted => { root.update-cash(sec-idx, line.key, self.text); } }
                     }
                     Rectangle { width: Details.inline-category ? 72px : 58px; height: 28px; background: transparent;
                         Text { text: line.paid; font-size: 14px + Palette.font-offset; font-weight: 700; color: Palette.teal; horizontal-alignment: right; vertical-alignment: center; }
@@ -308,7 +308,7 @@ component LineRow inherits Rectangle {
                     alignment: Details.inline-category ? LayoutAlignment.start : LayoutAlignment.stretch;
                     Rectangle { width: 28px; height: 28px; border-radius: 4px;
                         background: line.checked ? Palette.teal.with-alpha(0.2) : transparent;
-                        check := TouchArea { clicked => { root.toggle-check(sec-idx, line.idx); } }
+                        check := TouchArea { clicked => { root.toggle-check(sec-idx, line.key); } }
                         Path {
                             x: 7px; y: 8px; width: 14px; height: 12px;
                             viewbox-width: 14; viewbox-height: 12;
@@ -319,21 +319,21 @@ component LineRow inherits Rectangle {
                     }
                     Rectangle { width: 28px; height: 28px; border-radius: 4px;
                         background: expanded ? Palette.gold.with-alpha(0.2) : transparent;
-                        TouchArea { clicked => { root.toggle(line.idx); } }
+                        TouchArea { clicked => { root.toggle(line.key); } }
                         Text { text: expanded ? "−" : "+"; font-size: 16px + Palette.font-offset; font-weight: 700;
                             color: expanded ? Palette.gold : Palette.text3;
                             horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle { width: 28px; height: 28px; border-radius: 4px;
                         background: line.has-recurring ? Palette.blue.with-alpha(0.2) : transparent;
-                        TouchArea { clicked => { root.open-recurring(sec-idx, line.idx, line.has-recurring ? line.recurring-freq : 3); } }
+                        TouchArea { clicked => { root.open-recurring(sec-idx, line.key, line.has-recurring ? line.recurring-freq : 3); } }
                         RepeatIcon {
                             x: 7px; y: 7px;
                             stroke: line.has-recurring ? Palette.blue : Palette.text3;
                         }
                     }
                     Rectangle { width: 28px; height: 28px; border-radius: 4px;
-                        TouchArea { clicked => { root.delete-line(sec-idx, line.idx); } }
+                        TouchArea { clicked => { root.delete-line(sec-idx, line.key); } }
                         Text { text: "x"; font-size: 14px + Palette.font-offset; color: Palette.danger; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     if !Details.inline-category : CategoryCell { line: line; sec-idx: sec-idx; align: right; }
@@ -342,7 +342,7 @@ component LineRow inherits Rectangle {
             }
         }
         if expanded : SubPanel {
-            payments: payments; currency: currency; sec-idx: sec-idx; line-idx: line.idx; line: line;
+            payments: payments; currency: currency; sec-idx: sec-idx; line-key: line.key; line: line;
             new-date <=> new-date; new-amount <=> new-amount;
             delete-pay(s,l,i) => { root.delete-pay(s,l,i); }
             add-pay(s,l,d,a)  => { root.add-pay(s,l,d,a); }
@@ -357,12 +357,12 @@ component Section inherits Rectangle {
     in property <[LineItem]> lines; in property <int> sec-idx;
     in property <[bool]> expanded-lines; in property <[[PaymentItem]]> all-payments;
 
-    callback toggle-section(int); callback toggle-line(int, int);
-    callback update-bank(int, int, string); callback update-cash(int, int, string);
-    callback update-name(int, int, string); callback delete-line(int, int);
-    callback add-line(int, string) -> bool; callback delete-pay(int, int, int);
-    callback add-pay(int, int, string, string); callback open-recurring(int, int, int);
-    callback toggle-check(int, int);
+    callback toggle-section(int); callback toggle-line(int, string);
+    callback update-bank(int, string, string); callback update-cash(int, string, string);
+    callback update-name(int, string, string); callback delete-line(int, string);
+    callback add-line(int, string) -> bool; callback delete-pay(int, string, int);
+    callback add-pay(int, string, string, string); callback open-recurring(int, string, int);
+    callback toggle-check(int, string);
 
     background: transparent;
     border-radius: 12px; border-width: 2px; border-color: accent;
@@ -387,7 +387,7 @@ component Section inherits Rectangle {
             for line[i] in lines : LineRow {
                 line: line; currency: currency; expanded: expanded-lines[i];
                 payments: all-payments[i]; sec-idx: sec-idx; accent: accent;
-                toggle(idx) => { root.toggle-line(sec-idx, idx); }
+                toggle(key) => { root.toggle-line(sec-idx, key); }
                 update-bank(s,l,v) => { root.update-bank(s,l,v); }
                 update-cash(s,l,v)   => { root.update-cash(s,l,v); }
                 update-name(s,l,v)   => { root.update-name(s,l,v); }
@@ -453,20 +453,20 @@ export component MonthView inherits Rectangle {
     // Recurring popup state (root-level)
     in-out property <bool> rec-popup-open: false;
     in-out property <int>  rec-popup-sec: 0;
-    in-out property <int>  rec-popup-line: 0;
+    in-out property <string> rec-popup-line;
     in-out property <int>  rec-popup-freq: 3;
     in-out property <bool> rec-popup-past: false;
     in-out property <string> rec-popup-name: "";
     in-out property <bool> show-register: false;
 
-    callback save-requested(); callback toggle-section(int); callback toggle-line(int, int);
-    callback update-bank(int, int, string); callback update-cash(int, int, string);
-    callback update-name(int, int, string); callback delete-line(int, int);
-    callback add-line(int, string) -> bool; callback delete-pay(int, int, int);
-    callback add-pay(int, int, string, string);
-    callback set-recurring(int, int, int, bool);  // sec, line, freq, include-past
+    callback save-requested(); callback toggle-section(int); callback toggle-line(int, string);
+    callback update-bank(int, string, string); callback update-cash(int, string, string);
+    callback update-name(int, string, string); callback delete-line(int, string);
+    callback add-line(int, string) -> bool; callback delete-pay(int, string, int);
+    callback add-pay(int, string, string, string);
+    callback set-recurring(int, string, int, bool);  // sec, line, freq, include-past
     callback toggle-register-sort();
-    callback toggle-check(int, int);
+    callback toggle-check(int, string);
 
     // Scrollable content
     Flickable {

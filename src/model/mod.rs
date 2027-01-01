@@ -58,6 +58,27 @@ pub use rates::*;
 pub use savings::*;
 pub use tabs::*;
 
+// --- Keys
+/// What the interface calls an entry by: its id, or its place until it is first saved.
+pub fn key_of(id: &str, index: usize) -> String {
+    if id.is_empty() {
+        format!("#{index}")
+    } else {
+        id.to_string()
+    }
+}
+
+/// Where the entry called `key` is now.
+pub fn position_of<'a>(mut ids: impl Iterator<Item = &'a str>, key: &str) -> Option<usize> {
+    match key.strip_prefix('#') {
+        Some(place) => {
+            let place = place.parse().ok()?;
+            ids.nth(place).map(|_| place)
+        }
+        None => ids.position(|id| id == key),
+    }
+}
+
 // --- Primitives
 pub(super) fn is_false(b: &bool) -> bool {
     !*b

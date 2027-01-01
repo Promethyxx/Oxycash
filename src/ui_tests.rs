@@ -98,7 +98,7 @@ fn adding_a_line_shows_it_and_saves_it() -> Result<(), slint::PlatformError> {
 fn ticking_a_line_pays_it_and_unticking_removes_the_payment() -> Result<(), slint::PlatformError> {
     let app = App::start()?;
     app.add_fixed_line("Rent");
-    app.window.invoke_update_bank(2, 0, "1450".into());
+    app.window.invoke_update_bank(2, "#0".into(), "1450".into());
     let paid = || lock(&app.state).sec_lines(2).first().map(|l| l.paid());
 
     app.click("LineRow::check", 0);

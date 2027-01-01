@@ -4,7 +4,7 @@ use slint::{ModelRc, SharedString, VecModel};
 use crate::compute::{
     INVOICE_OVERDUE, debt_charges, debt_month_amounts, debt_stats, invoice_state,
 };
-use crate::model::{KIND_CREDIT_CARD, MONTHS, Mode, detect_budget_month, fmt, parse_due};
+use crate::model::{KIND_CREDIT_CARD, MONTHS, Mode, detect_budget_month, fmt, key_of, parse_due};
 use crate::money::Money;
 use crate::state::AppState;
 use crate::{AppWindow, DebtItem, NoteItem};
@@ -109,7 +109,7 @@ pub fn push_debts(window: &AppWindow, state: &AppState) {
                         })
                         .collect::<Vec<_>>(),
                 )),
-                idx: i as i32,
+                key: key_of(&d.id, i).into(),
                 planned: fmt(ds.planned).into(),
                 paid: fmt(ds.paid).into(),
                 left: fmt(left.max(Money::ZERO)).into(),
