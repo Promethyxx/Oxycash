@@ -227,7 +227,7 @@ impl Snapshot {
     #[cfg(target_os = "android")]
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
         let text = serde_json::to_string(self).map_err(std::io::Error::other)?;
-        std::fs::write(dir.join(SNAPSHOT_FILE), text)
+        crate::security::crypt::replace(&dir.join(SNAPSHOT_FILE), &text)
     }
 
     #[cfg(target_os = "android")]
@@ -244,7 +244,7 @@ pub fn is_done(dir: &Path, today: jiff::civil::Date) -> bool {
 }
 
 pub fn mark_done(dir: &Path, today: jiff::civil::Date) {
-    if let Err(e) = std::fs::write(dir.join(DONE_FILE), today.to_string()) {
+    if let Err(e) = crate::security::crypt::replace(&dir.join(DONE_FILE), &today.to_string()) {
         eprintln!("notifications: {e}");
     }
 }

@@ -68,7 +68,7 @@ impl Cache {
 
     pub fn save(&self) -> Result<(), Error> {
         let text = serde_json::to_string(self)?;
-        std::fs::write(crate::settings::app_dir().join(CACHE_FILE), text)
+        crate::security::crypt::replace(&crate::settings::app_dir().join(CACHE_FILE), &text)
             .map_err(|e| Error::Message(e.to_string()))
     }
 
